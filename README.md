@@ -19,3 +19,7 @@ node --test tests/*.test.mjs
 Open-Meteo (previsión y altitud del terreno), OpenStreetMap (mapa) y Overpass (fuentes, superficie y nombres de puertos).
 
 Notas de funcionamiento y decisiones tomadas: `docs/NOTAS.md`.
+
+## Licencia
+
+Código bajo licencia MIT (ver `LICENSE`). Las fuentes Inter y Saira conservan sus propias licencias en `fonts/`.
