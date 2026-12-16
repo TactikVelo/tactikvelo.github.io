@@ -33,7 +33,7 @@ header.top .mark { width: 34px; height: 34px; border-radius: 0; }
 header.top h1 .word { font-family: var(--font-display); font-stretch: 125%; font-weight: 800; letter-spacing: .06em; font-size: 1.15rem; color: var(--text); }
 header.top h1 .word b { font-weight: 800; background: var(--grad-brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
 /* botón principal: volt con brillo; texto oscuro */
-.btn.primary, .btn.go, .barbtn.cc { background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: var(--glow-volt); }
+.btn.primary, .btn.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: var(--glow-volt); }
 .btn { border-color: var(--line-strong); }
 .btn.ghost { border-color: transparent; }
 /* tarjetas */
@@ -53,8 +53,6 @@ header.top h1 .word b { font-weight: 800; background: var(--grad-brand); -webkit
 .leaflet-container .leaflet-control-attribution a { color: var(--link); }
 :root:not([data-theme="light"]) .leaflet-overlay-pane path { filter: drop-shadow(0 0 3px rgba(0, 0, 0, .55)); }
 /* barra de abajo */
-.bottombar, .bar { background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
-.barbtn { background: var(--card-2); color: var(--text); border: 1px solid var(--line-strong); }
 /* perfil */
 :root { --prof-base: #3a4a63; --prof-line: #e8edf6; }
 :root[data-theme="light"] { --prof-base: #d7dde3; --prof-line: #1d2b36; }
@@ -80,3 +78,41 @@ details.fact[data-k="luz"] summary b { color: var(--k-luz); }
 :root[data-theme="light"] .pick .ic { color: var(--navy); background: var(--accent-2); }
 :root[data-theme="light"] .leaflet-container .leaflet-control-attribution { background: rgba(255, 255, 255, .8); }
 :root[data-theme="light"] details.fact[data-k="luz"] summary b { color: #8a6a00; }
+
+/* ---------- iconos de línea ---------- */
+svg.ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; }
+.btn svg.ic, .linkbtn svg.ic { margin-right: .3em; }
+.cardhead h3 svg.ic, .sect svg.ic { color: var(--link); margin-right: .15em; }
+.installrow .ic-lg svg.ic { width: 1.7em; height: 1.7em; color: var(--volt); }
+.cnum.fuente { background: var(--card); border-color: var(--cyan); color: var(--cyan); }
+.cnum.fuente svg.ic { width: 14px; height: 14px; margin: 0; }
+.maptools a svg.ic, .btn.icon-only svg.ic { width: 18px; height: 18px; margin: 0; vertical-align: middle; }
+.mini-list svg.ic { color: var(--link); }
+dialog .linkbtn svg.ic { width: 1.3em; height: 1.3em; margin: 0; }
+
+/* ---------- barra inferior de pestañas ---------- */
+body.has-bar { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; display: grid; grid-template-columns: 1fr 1fr 1.15fr 1fr 1fr; align-items: end; gap: 2px;
+  padding: .35rem .5rem calc(.4rem + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
+.tabbar::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--grad-brand); opacity: .45; }
+.tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; min-height: 54px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .7rem; font-weight: 700; letter-spacing: .03em; border-radius: var(--r-s); cursor: pointer; }
+.tab svg.ic { width: 24px; height: 24px; vertical-align: 0; stroke-width: 1.8; }
+.tab.on { color: var(--text); }
+.tab.on::after { content: ""; position: absolute; top: 2px; width: 22px; height: 3px; border-radius: 3px; background: var(--grad-brand); }
+.tab.on svg.ic { color: var(--link); }
+:root[data-theme="light"] .tab.on svg.ic { color: var(--navy); }
+.tab-go { margin-top: -18px; min-height: 66px; }
+.tab-go svg.ic { width: 28px; height: 28px; padding: 14px; box-sizing: content-box; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: var(--glow-volt), 0 6px 18px rgba(0, 0, 0, .4); stroke-width: 2; }
+.tab-go span { color: var(--text); }
+.tab-go:active svg.ic { transform: scale(.94); }
+#top, #mapcard, details.sec { scroll-margin-top: 70px; }
+/* hoja «Llevar y compartir» */
+dialog .sheet h3 { display: flex; justify-content: space-between; align-items: center; }
+.sheetgrid { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .4rem; }
+.sheetbtn { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; padding: .9rem; min-height: 96px; text-align: left; font: inherit; color: var(--text); background: var(--card-2); border: 1px solid var(--line-strong); border-radius: var(--r); cursor: pointer; }
+.sheetbtn svg.ic { width: 26px; height: 26px; color: var(--link); margin-bottom: .2rem; }
+.sheetbtn b { font-size: .98rem; } .sheetbtn small { color: var(--muted); font-size: .76rem; }
+.sheetbtn.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: var(--glow-volt); }
+.sheetbtn.go svg.ic, .sheetbtn.go small { color: var(--on-accent); }
+:root[data-theme="light"] .sheetbtn svg.ic { color: var(--navy); }
+@media (min-width: 720px) { .tabbar { left: 50%; right: auto; width: 520px; transform: translateX(-50%); border-radius: var(--r-l) var(--r-l) 0 0; border: 1px solid var(--line); border-bottom: 0; } }

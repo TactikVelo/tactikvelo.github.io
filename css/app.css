@@ -175,11 +175,6 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .sechead .sect small { color: var(--muted); font-size: .85rem; }
 .sechead .ver { flex: none; border: 1.5px solid var(--accent); border-radius: 8px; padding: .35rem .8rem; font-weight: 700; }
 body.has-bar { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
-.bottombar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; display: flex; gap: .6rem; padding: .6rem 16px calc(.6rem + env(safe-area-inset-bottom));
-  background: var(--card); box-shadow: 0 -4px 14px rgb(0 0 0 / .12); }
-.barbtn { flex: 1; min-height: 50px; border-radius: 10px; font: inherit; font-weight: 800; font-size: .95rem; white-space: nowrap; cursor: pointer; padding: 0 .6rem; }
-.barbtn.cc { background: var(--accent); border: 0; color: var(--on-accent); }
-.barbtn.share { background: var(--card); color: var(--text); border: 1.5px solid var(--text); }
 /* Ficha de la subida elegida */
 .climbs-row .climb.sel { outline: 2.5px solid var(--accent); outline-offset: -1px; }
 .climbcard { background: var(--card); border-radius: 14px; box-shadow: var(--rs-shadow, 0 2px 8px rgb(0 0 0 / .08)); padding: .8rem .9rem; margin: .4rem 0 1rem; }

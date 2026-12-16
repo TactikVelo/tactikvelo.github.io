@@ -60,8 +60,29 @@ const WP_TYPES = [
 const wpType = (id) => WP_TYPES.find((t) => t[0] === id) || WP_TYPES[WP_TYPES.length - 1];
 
 // ---------- Estado ----------
-const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16', hist: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z' };
+const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16', hist: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  route: 'M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7',
+  map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14',
+  wind: 'M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5',
+  cloud: 'M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6 1.2A3.4 3.4 0 0 1 17 18z',
+  fork: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-3 4-3 7 0 2 1 3 3 3v8',
+  bottle: 'M10 3h4M10 3v3l-2 3v10a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V9l-2-3V3M8 12h8',
+  drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  share: 'M12 16V4M7 9l5-5 5 5M5 14v5h14v-5',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  clip: 'M9 4h6v3H9zM7 5H5v16h14V5h-2M8 12h8M8 16h5',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9.5v.01',
+  phone: 'M8 3h8v18H8zM11 18h2',
+  flag: 'M5 21V4M5 5h12l-2 4 2 4H5',
+  watch: 'M9 3h6l1 3H8zM8 18h8l-1 3H9zM7 6h10v12H7zM12 9v3l2 1',
+  refresh: 'M20 12a8 8 0 1 0-3 6.2M20 5v5h-5',
+  pin: 'M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  locate: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+  close: 'M6 6l12 12M18 6 6 18' };
 const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SVG[k]}"/></svg>`;
+/** Icono de línea suelto (hereda el color del texto). */
+const ic = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${SVG[k]}"/></svg>`;
 const S = {
   id: null, name: '', raw: null, reversed: false, track: null, climbs: [], samples: [], tl: null, etas: [], along: null,
   surf: null, sLoading: false, sErr: '', sProg: '',
@@ -460,7 +481,7 @@ function renderHome() {
 const APP_URL = () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let INSTALL_EVT = null;
-const installRow = () => (isStandalone() ? '' : `<div class="installrow"><span>📲</span><span><b>Instala TactikVelo en el móvil</b><small>Como una app más en tu móvil.</small></span><button class="btn small" data-act="install">Instalar</button></div>`);
+const installRow = () => (isStandalone() ? '' : `<div class="installrow"><span class="ic-lg">${ic('phone')}</span><span><b>Instala TactikVelo en el móvil</b><small>Como una app más en tu móvil.</small></span><button class="btn small" data-act="install">Instalar</button></div>`);
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); INSTALL_EVT = e; });
 window.addEventListener('appinstalled', () => { INSTALL_EVT = null; document.querySelector('.installrow')?.remove(); toast('App instalada'); });
 async function installApp() {
@@ -583,6 +604,23 @@ function renderSetup() {
 }
 
 // ---------- Planificación ----------
+/** Marca la pestaña de la sección que se está viendo: la última cuyo borde superior ya ha pasado del 45 % de la pantalla. */
+let tabsOnScroll = null;
+function tabsWatch() {
+  const ids = ['top', 'mapcard', 'sec-tiempo', 'sec-avit'];
+  if (tabsOnScroll) window.removeEventListener('scroll', tabsOnScroll);
+  let queued = false;
+  const pinta = () => {
+    queued = false;
+    let act = 'top';
+    for (const id of ids) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= innerHeight * 0.45) act = id; }
+    if (window.scrollY < 80) act = 'top';
+    document.querySelectorAll('.tabbar .tab[data-t]').forEach((t) => { const on = t.dataset.t === act; t.classList.toggle('on', on); if (on) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current'); });
+  };
+  tabsOnScroll = () => { if (!queued) { queued = true; requestAnimationFrame(pinta); } };
+  window.addEventListener('scroll', tabsOnScroll, { passive: true });
+  pinta();
+}
 function renderPlan() {
   document.getElementById('change').hidden = false;
   windAnimStop();
@@ -602,7 +640,7 @@ function renderPlan() {
       <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button><small class="muted">Qué se ve en el mapa: botón «Capas», arriba a la derecha del mapa.</small></div>
     </section>
     <section class="card2" id="profbox">
-      <div class="cardhead"><h3>El perfil</h3><button class="btn small icon-only" data-act="prof-full" aria-label="Perfil a pantalla completa" title="Pantalla completa">⛶</button></div>
+      <div class="cardhead"><h3>El perfil</h3><button class="btn small icon-only" data-act="prof-full" aria-label="Perfil a pantalla completa" title="Pantalla completa">${ic('expand')}</button></div>
       <div id="rangebar"></div>
       <div class="prof-tools"><div class="tg"><span class="lbl">Eje</span><div class="seg mini" id="profaxis"></div></div><div class="tg"><span class="lbl">Color</span><div class="seg mini" id="profcolor"></div></div></div>
       <p id="pinfo" class="readout">Toca el perfil para ver la hora, el tiempo y el viento en ese punto.</p>
@@ -614,8 +652,15 @@ function renderPlan() {
     <div id="fountains"></div>
     <div id="rest"></div>
     ${foot()}
-    <div class="bottombar"><button class="barbtn cc" data-act="bar-export">Al ciclocomputador</button><button class="barbtn share" data-act="card">⇪ Compartir</button></div>`;
+    <nav class="tabbar" aria-label="Secciones del plan">
+      <button type="button" class="tab on" data-act="tab" data-t="top" aria-current="true">${ic('route')}<span>Ruta</span></button>
+      <button type="button" class="tab" data-act="tab" data-t="mapcard">${ic('map')}<span>Mapa</span></button>
+      <button type="button" class="tab tab-go" data-act="llevar" aria-label="Llevar y compartir">${ic('share')}<span>Llevar</span></button>
+      <button type="button" class="tab" data-act="tab" data-t="sec-tiempo">${ic('cloud')}<span>Tiempo</span></button>
+      <button type="button" class="tab" data-act="tab" data-t="sec-avit">${ic('fork')}<span>Comida</span></button>
+    </nav>`;
   document.body.classList.add('has-bar');
+  tabsWatch();
   initMap();
   update();
   fetchFountains().then(() => fetchSurface());
@@ -711,8 +756,8 @@ function initMap() {
   // botones del mapa: pantalla completa y dónde estoy (a la izquierda, con el zoom)
   const Tools = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
     const box = L.DomUtil.create('div', 'leaflet-bar maptools');
-    box.innerHTML = `<a href="#" role="button" data-act="map-full" title="Pantalla completa" aria-label="Mapa a pantalla completa">⛶</a>
-      <a href="#" role="button" data-act="map-me" title="Dónde estoy" aria-label="Dónde estoy">⌖</a>`;
+    box.innerHTML = `<a href="#" role="button" data-act="map-full" title="Pantalla completa" aria-label="Mapa a pantalla completa">${ic('expand')}</a>
+      <a href="#" role="button" data-act="map-me" title="Dónde estoy" aria-label="Dónde estoy">${ic('locate')}</a>`;
     L.DomEvent.disableClickPropagation(box);
     return box;
   } });
@@ -846,7 +891,7 @@ function drawMap() {
       .bindPopup(`<b>Toma ${i + 1} · ${hm(S.start + f.ms)}</b><br>${f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${esc(it.food?.name || '?')}`).join(' + ')}<br>km ${km(f.d)} · ${int(f.grams)} g<br><button class="linkbtn" data-act="toma-open" data-i="${i}">Cambiar</button>`).addTo(mapLayer);
   });
   if (S.showFont) fountains().forEach((f) => {
-    L.marker([f.lat, f.lon], { icon: L.divIcon({ className: '', iconSize: [22, 22], html: '<div class="cnum fuente">💧</div>' }) })
+    L.marker([f.lat, f.lon], { icon: L.divIcon({ className: '', iconSize: [22, 22], html: `<div class="cnum fuente">${ic('drop')}</div>` }) })
       .bindPopup(`<b>${esc(f.name || f.kind)}</b><br>km ${km(f.d)} · ${hm(at(f.d))}<br>${f.off < 30 ? 'En la ruta' : `A ${int(f.off)} m de la ruta`}`).addTo(mapLayer);
   });
   const s = P[0], e = P[P.length - 1];
@@ -1080,7 +1125,7 @@ function toggleProfFull() {
   const box = document.getElementById('profbox');
   const on = !box.classList.contains('full');
   box.classList.toggle('full', on); document.body.classList.toggle('noscroll', on);
-  const btn = box.querySelector('[data-act=prof-full]'); if (btn) btn.textContent = on ? '✕' : '⛶';
+  const btn = box.querySelector('[data-act=prof-full]'); if (btn) btn.innerHTML = on ? ic('close') : ic('expand');
 }
 function catLegend() {
   const cats = [...new Set(shown().map(catOf))].sort((a, b) => ['', '4', '3', '2', '1', 'HC'].indexOf(a) - ['', '4', '3', '2', '1', 'HC'].indexOf(b));
@@ -1224,7 +1269,7 @@ function windPopup(d, w) {
     : r.kind === 'favor' ? `<b class="k-favor">A favor</b>: te empuja como ${int(Math.max(0, -r.head))} km/h`
     : `<b class="k-lateral">Cruzado</b> desde la ${r.side}${Math.abs(r.head) >= 3 ? `, algo ${r.head > 0 ? 'de cara' : 'a favor'}` : ''}`;
   return `<div class="wpop"><b>km ${km(d)} · ${hm(at(d))}</b><br>
-    💨 ${int(w.wind)} km/h del ${compass(w.windFrom)} · rachas ${int(w.gust)} km/h<br>${how}<br>
+    ${ic('wind')} ${int(w.wind)} km/h del ${compass(w.windFrom)} · rachas ${int(w.gust)} km/h<br>${how}<br>
     <small class="muted">${int(w.temp)} °C · lluvia ${int(w.rainProb ?? 0)} %</small></div>`;
 }
 /** Marca un punto de la ruta en el perfil, en el mapa y en las gráficas del tiempo. */
@@ -1254,7 +1299,7 @@ function renderFountains() {
   if (!el) return;
   const list = S.fountains ? fountains() : [];
   const when = S.fountains ? new Date(S.fountains.at).toLocaleDateString('es-ES') : '';
-  el.innerHTML = `<div class="card2"><div class="cardhead"><h3>💧 Fuentes${S.fountains ? ` (${list.length})` : ''}</h3><label class="check sw"><input type="checkbox" id="showfont" ${S.showFont ? 'checked' : ''}> En mapa y perfil</label></div>
+  el.innerHTML = `<div class="card2"><div class="cardhead"><h3>${ic('drop')} Fuentes${S.fountains ? ` (${list.length})` : ''}</h3><label class="check sw"><input type="checkbox" id="showfont" ${S.showFont ? 'checked' : ''}> En mapa y perfil</label></div>
     ${S.fLoading ? '<p class="hint">Buscando fuentes de agua en OpenStreetMap… (puede tardar unos segundos por cada 30 km)</p>' : ''}
     ${S.fErr ? `<p class="warn">${esc(S.fErr)}</p>` : ''}
     ${S.fountains ? `<p>${list.length ? `<b>${list.length}</b> fuente${list.length > 1 ? 's' : ''}` : 'Ninguna fuente'} a menos de 500 m de la ruta <span class="muted">(datos de OpenStreetMap del ${when})</span>.
@@ -1521,8 +1566,8 @@ function fuelHtml(tomas) {
     ${F.onlyStock ? `<div class="stock">${eatable.filter((f) => f.on).map((f) => `<div class="carry"><b>${f.icon} ${esc(f.name)}</b><span class="stepper"><button class="icon-btn" data-act="stock" data-id="${esc(f.id)}" data-n="-1">−</button><b>${F.stock[f.id] || 0}</b><button class="icon-btn" data-act="stock" data-id="${esc(f.id)}" data-n="1">+</button></span></div>`).join('')}</div>` : ''}
 
     <h3>Avituallamientos de la carrera</h3>
-    ${sts.length ? `<ul class="mini-list stations">${sts.map((x) => `<li><div><b>🏁 ${esc(x.name)}</b><small class="muted">km ${km(x.d)} · ${hm(S.start + x.ms)}</small>
-        <div class="strow"><label class="check"><input type="checkbox" data-stwater="${x.i}" ${x.water ? 'checked' : ''}> 💧 Relleno</label>
+    ${sts.length ? `<ul class="mini-list stations">${sts.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">km ${km(x.d)} · ${hm(S.start + x.ms)}</small>
+        <div class="strow"><label class="check"><input type="checkbox" data-stwater="${x.i}" ${x.water ? 'checked' : ''}> ${ic('drop')} Relleno</label>
         <select data-stfood="${x.i}" aria-label="Comida en ${esc(x.name)}">${FOOD_AT.map(([v, l]) => `<option value="${v}" ${x.food === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
         <button class="btn small ghost" data-act="del-wp" data-i="${x.i}" aria-label="Quitar ${esc(x.name)}">✕</button></li>`).join('')}</ul>`
       : '<p class="hint">Si la carrera tiene avituallamientos, apúntalos y el plan los tiene en cuenta: rellenas los bidones allí y, si quieres, comes de lo que dan.</p>'}
@@ -1540,10 +1585,10 @@ function fuelHtml(tomas) {
       ? `Te quedas sin agua hacia el <b>km ${km(runKm)}</b> (${hm(S.start + drink.runOut)}). Para toda la salida necesitas unos ${nf1.format(drink.need / 1000)} l y llevas ${nf1.format(drink.carried / 1000)} l.`
       : `Te llega el agua para toda la salida (unos ${nf1.format(drink.need / 1000)} l${nRef ? `, con ${nRef} relleno${nRef > 1 ? 's' : ''}${stRef.length ? ` (${stRef.length} en avituallamientos)` : ''}` : ''}).`}</p>
     ${drink.runOut !== null && !F.bottlesN ? '<p class="hint">Sin bidones: añade al menos uno arriba.</p>' : ''}
-    ${stNext ? `<button class="btn small" data-act="st-water" data-i="${stNext.i}">🏁 Rellenar en el avituallamiento del km ${km(stNext.d)}</button>` : ''}
+    ${stNext ? `<button class="btn small" data-act="st-water" data-i="${stNext.i}">${ic('flag')} Rellenar en el avituallamiento del km ${km(stNext.d)}</button>` : ''}
     ${drink.runOut !== null && F.bottlesN && runKm > 500 ? `<div class="row">${fNext && fNext.d > 300 ? `<button class="btn small" data-act="refill-add" data-d="${fNext.d}">💧 Rellenar en la fuente del km ${km(fNext.d)}</button>` : ''}
       <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Rellenar en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}${fNext ? '' : ' (en un pueblo o bar)'}</button></div>` : ''}
-    ${F.refills.length ? `<ul class="mini-list">${F.refills.map((r, i) => `<li><div><b>💧 Relleno en el km ${km(R.distAtTime(S.track.points, S.tl.t, r.ms))}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(byId[F.refillWith]?.name || 'agua').toLowerCase()}</small></div><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
+    ${F.refills.length ? `<ul class="mini-list">${F.refills.map((r, i) => `<li><div><b>${ic('drop')} Relleno en el km ${km(R.distAtTime(S.track.points, S.tl.t, r.ms))}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(byId[F.refillWith]?.name || 'agua').toLowerCase()}</small></div><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
 
     <h3>Reparto de las tomas</h3>
     <div class="seg narrow"><button data-feedmode="smart" class="${S.feedMode === 'smart' ? 'on' : ''}">Inteligente</button><button data-feedmode="manual" class="${S.feedMode === 'manual' ? 'on' : ''}">Cada X min</button></div>
@@ -1566,8 +1611,8 @@ function fuelHtml(tomas) {
 
     <h3>Lista para llevar</h3>
     <ul class="packlist">${pack.map((x) => `<li><span>${x.f.icon}</span><b>${x.n}×</b> ${esc(x.f.name)}</li>`).join('')}
-      <li><span>${byId[F.drink]?.icon || '💧'}</span><b>${F.bottlesN}×</b> bidón de ${F.bottleMl} ml con ${esc((byId[F.drink]?.name || 'agua').toLowerCase())}</li>
-      ${F.refills.length ? `<li><span>💧</span>${F.refills.length} relleno${F.refills.length > 1 ? 's' : ''} con ${esc((byId[F.refillWith]?.name || 'agua').toLowerCase())}</li>` : ''}</ul>
+      <li><span>${byId[F.drink]?.icon || ic('drop')}</span><b>${F.bottlesN}×</b> bidón de ${F.bottleMl} ml con ${esc((byId[F.drink]?.name || 'agua').toLowerCase())}</li>
+      ${F.refills.length ? `<li><span>${ic('drop')}</span>${F.refills.length} relleno${F.refills.length > 1 ? 's' : ''} con ${esc((byId[F.refillWith]?.name || 'agua').toLowerCase())}</li>` : ''}</ul>
     <button class="btn small" data-act="pack-copy">Copiar la lista</button>
     <p class="hint">Guía orientativa: los gramos son los habituales de cada alimento; cámbialos por los de tu marca en «Elegir y editar». El sodio y lo que bebes varían mucho de una persona a otra.</p>
     <button class="linkbtn" data-act="feed-off">Quitar el avituallamiento</button>`;
@@ -1643,13 +1688,13 @@ function renderRest() {
       <button class="btn primary" data-act="gpx">Descargar .gpx</button>
       <h3 style="margin-top:1rem">Pásasela a tu grupeta</h3>
       <p class="hint">Una ficha en imagen con el mapa del viento, el perfil con las subidas y el tiempo, lista para el grupo de WhatsApp.</p>
-      <button class="btn wa" data-act="card">🖼️ Crear la ficha para compartir</button>
-      <button class="btn" data-act="chuleta" style="margin-top:.5rem">📋 Chuleta: puertos y comida para llevar</button>
+      <button class="btn wa" data-act="card">${ic('image')} Crear la ficha para compartir</button>
+      <button class="btn" data-act="chuleta" style="margin-top:.5rem">${ic('clip')} Chuleta: puertos y comida para llevar</button>
       <label class="check"><input type="checkbox" data-exp="cardgpx" ${S.exp.cardgpx ? 'checked' : ''}> Adjuntar también el .gpx</label>
       <button class="linkbtn" data-act="whatsapp">Enviar solo el texto por WhatsApp</button>
       <h3 style="margin-top:1rem">Enlace del plan</h3>
       <p class="hint">Quien lo abra ve esta misma ruta con tu hora y tu ritmo, sin subir ningún archivo. No se guarda en ningún servidor: va todo dentro del enlace.</p>
-      <div class="row"><button class="btn" data-act="link-copy">🔗 Copiar enlace</button><button class="btn" data-act="link-share">Compartir enlace</button></div>
+      <div class="row"><button class="btn" data-act="link-copy">${ic('link')} Copiar enlace</button><button class="btn" data-act="link-share">Compartir enlace</button></div>
     </div></details>
     <details class="sec" id="sec-compare" data-sec="compare" ${S.open.compare ? 'open' : ''}><summary class="sechead"><span class="stepb">6</span><span class="sect"><b>Después de la salida</b><small>Compara lo previsto con lo que has hecho y afina tu ritmo</small></span><span class="ver">${S.open.compare ? 'Cerrar' : 'Ver'}</span></summary>
       <p class="hint">Sube la actividad que grabó tu ciclocomputador (.fit o .gpx con horas). La app la sitúa sobre esta ruta, te dice cuánto te has desviado de lo previsto y, si quieres, ajusta tu ritmo para la próxima.</p>
@@ -1885,8 +1930,8 @@ async function openCard() {
       <div class="cardprev"><img src="${CARD.url}" alt="Ficha de la ruta: mapa con el viento, perfil y tiempo"></div>
       <button class="btn wa block" data-act="card-share">Compartir${S.exp.cardgpx ? ' con el .gpx' : ''}</button>
       <button class="btn block" data-act="card-save">Descargar la imagen</button>
-      <button class="btn block" data-act="chuleta">📋 Chuleta: puertos y comida para llevar</button>
-      <button class="btn block" data-act="link-share">🔗 Compartir el enlace del plan</button></div>`;
+      <button class="btn block" data-act="chuleta">${ic('clip')} Chuleta: puertos y comida para llevar</button>
+      <button class="btn block" data-act="link-share">${ic('link')} Compartir el enlace del plan</button></div>`;
   } catch (e) {
     dialog.innerHTML = `<div class="dlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close">✕</button></h3><p class="warn">No se ha podido crear la imagen (${esc(e.message)}).</p></div>`;
   }
@@ -1990,6 +2035,29 @@ document.addEventListener('click', async (e) => {
   else if (act === 'fuentes-reload') fetchFountains(true);
   else if (act === 'fuente-go') { focusAt(+b.dataset.d); document.getElementById('profile').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (act === 'surf-reload') fetchSurface(true);
+  else if (act === 'tab') {
+    const id = b.dataset.t;
+    if (id.startsWith('sec-')) { S.view = 'completa'; S.open[id.slice(4)] = true; update(); }
+    if (id === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
+    else document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  else if (act === 'llevar') {
+    dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+      <div class="sheetgrid">
+        <button class="sheetbtn go" data-act="llevar-go" data-do="export">${ic('watch')}<b>Al ciclocomputador</b><small>.gpx con avisos</small></button>
+        <button class="sheetbtn" data-act="llevar-go" data-do="card">${ic('image')}<b>Ficha</b><small>imagen para compartir</small></button>
+        <button class="sheetbtn" data-act="llevar-go" data-do="chuleta">${ic('clip')}<b>Chuleta</b><small>puertos y comida</small></button>
+        <button class="sheetbtn" data-act="llevar-go" data-do="link">${ic('link')}<b>Enlace</b><small>el plan, sin archivo</small></button>
+      </div></div>`;
+    dialog.showModal();
+  }
+  else if (act === 'llevar-go') {
+    const what = b.dataset.do; dialog.close();
+    if (what === 'export') { S.view = 'completa'; S.open.export = true; update(); document.getElementById('sec-export')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else if (what === 'card') openCard();
+    else if (what === 'chuleta') openChuleta();
+    else if (what === 'link') linkAction(true);
+  }
   else if (act === 'bar-export') { S.view = 'completa'; S.open.export = true; update(); document.getElementById('sec-export')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   else if (act === 'sol') {   // «Modo sol»: tema claro para leerla a pleno sol; el oscuro es el de siempre
     const sol = document.documentElement.dataset.theme !== 'light';

@@ -45,3 +45,15 @@ test('el nombre es TactikVelo y no queda rastro de nombres anteriores', () => {
   }
   assert.match(read('brand.js'), /name: 'TactikVelo'/);
 });
+
+test('los iconos de línea que usa la interfaz existen y la barra apunta a secciones reales', () => {
+  const app = read('app.js');
+  const bloqueSvg = app.slice(app.indexOf('const SVG = {'), app.indexOf('const svg = '));
+  const claves = new Set([...bloqueSvg.matchAll(/^\s*(?:const SVG = \{)?\s*(\w+):\s*'/gm)].map((m) => m[1]));
+  const usados = new Set([...app.matchAll(/\bic\('(\w+)'\)/g)].map((m) => m[1]));
+  for (const k of usados) assert.ok(claves.has(k), `falta el icono «${k}» en SVG`);
+  for (const id of ['top', 'mapcard', 'sec-tiempo', 'sec-avit']) {
+    assert.match(app, new RegExp(`data-t="${id}"`), `la barra no tiene la pestaña ${id}`);
+    assert.match(app, new RegExp(`id="${id}"`), `no existe la sección ${id}`);
+  }
+});
