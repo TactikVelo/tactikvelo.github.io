@@ -1367,36 +1367,46 @@ function renderClimbs() {
 function climbCard() {
   const c = S.climbs[S.climbSel];
   if (!c) return '';
-  const P = S.track.points, det = R.climbDetail(P, c), k = catOf(c);
+  const P = S.track.points, det = R.climbDetail(P, c), k = catOf(c), i = S.climbs.indexOf(c);
   const what = c.kind === 'puerto' || c.gain >= 100 ? 'Puerto' : 'Repecho';
-  const hard = [det.hardest1k && `Kilómetro más duro: <b>${pct(det.hardest1k.grade)}</b> (km ${km(det.hardest1k.d0)}–${km(det.hardest1k.d1)})`,
-    det.hardest500 && `500 m más duros: <b>${pct(det.hardest500.grade)}</b>`, `Rampa máx.: <b>${pct(c.max)}</b> (100 m)`].filter(Boolean);
+  // dureza: la cifra va en tinta normal y el color de la pendiente en un punto (los colores de pendiente no dan contraste como texto)
+  const tile = (g, big, label) => `<div class="hd"><b><i style="background:${R.gradeColor(g)}"></i>${big}</b><small>${label}</small></div>`;
+  const hard = [
+    det.hardest1k && c.length >= 1300 && tile(det.hardest1k.grade, pct(det.hardest1k.grade), `Kilómetro más duro<br>km ${km(det.hardest1k.d0)}–${km(det.hardest1k.d1)}`),
+    det.hardest500 && c.length >= 700 && tile(det.hardest500.grade, pct(det.hardest500.grade), '500 m más duros'),
+    tile(c.max, pct(c.max), 'Rampa máxima<br>(100 m)'),
+  ].filter(Boolean);
   const inWalls = S.walls.filter((w) => w.start < c.end && w.end > c.start);
-  if (inWalls.length) hard.push(`<span class="wallnote">Muros (más del 12 %): ${inWalls.map((w) => `km ${km(w.start)} · ${nf1.format(w.avg * 100)} % · ${int(Math.round(w.length / 10) * 10)} m`).join('; ')}</span>`);
+  const w = wxAt(c.end);
+  const wind = w && w.wind != null && w.rel ? `<span class="cw"><i style="background:${pal()[w.rel.kind]}"></i>${int(w.wind)} km/h ${KIND_TXT[w.rel.kind] || ''} en la cima${w.temp != null ? ` · ${int(w.temp)} °C` : ''}</span>` : '';
   // perfil del puerto: barras por tramo, coloreadas por pendiente y con el % encima
-  const W = 640, H = 220, L = 34, Rr = 8, T = 26, B = 30;
+  const W = 360, H = 210, L = 32, Rr = 6, T = 24, B = 28;
   const lo = Math.floor((R.pointAt(P, c.start).es - 10) / 50) * 50, hi = Math.ceil((c.top + 25) / 50) * 50;
   const x = (d) => L + ((d - c.start) / (c.end - c.start || 1)) * (W - L - Rr), y = (e) => T + (1 - (e - lo) / (hi - lo || 1)) * (H - T - B);
   let bars = '';
-  for (const s of det.splits) {
-    const e0 = R.pointAt(P, s.d0).es, e1 = R.pointAt(P, s.d1).es, col = R.gradeColor(s.grade);
-    let pts = `${x(s.d0)},${H - B} `;
-    for (let d = s.d0; d < s.d1; d += 25) pts += `${x(d).toFixed(1)},${y(R.pointAt(P, d).es).toFixed(1)} `;
-    pts += `${x(s.d1)},${y(e1)} ${x(s.d1)},${H - B}`;
-    bars += `<polygon points="${pts}" fill="${col}" stroke="var(--card)" stroke-width="1.5"/>`;
-    if (x(s.d1) - x(s.d0) > 26) bars += `<text x="${(x(s.d0) + x(s.d1)) / 2}" y="${Math.min(y(e0), y(e1)) - 6}" text-anchor="middle" class="pc">${nf1.format(s.grade * 100)}</text>`;
+  for (const sp of det.splits) {
+    const e0 = R.pointAt(P, sp.d0).es, e1 = R.pointAt(P, sp.d1).es, col = R.gradeColor(sp.grade);
+    let pts = `${x(sp.d0)},${H - B} `;
+    for (let d = sp.d0; d < sp.d1; d += 25) pts += `${x(d).toFixed(1)},${y(R.pointAt(P, d).es).toFixed(1)} `;
+    pts += `${x(sp.d1)},${y(e1)} ${x(sp.d1)},${H - B}`;
+    bars += `<polygon points="${pts}" fill="${col}" stroke="var(--surface)" stroke-width="1.5"/>`;
+    if (x(sp.d1) - x(sp.d0) > 24) bars += `<text x="${(x(sp.d0) + x(sp.d1)) / 2}" y="${Math.min(y(e0), y(e1)) - 6}" text-anchor="middle" class="pc">${nf1.format(sp.grade * 100)}</text>`;
   }
   const ticks = [];
   for (let e = lo; e <= hi; e += Math.max(50, Math.ceil((hi - lo) / 4 / 50) * 50)) ticks.push(`<line x1="${L}" x2="${W - Rr}" y1="${y(e)}" y2="${y(e)}" stroke="var(--line)"/><text x="${L - 4}" y="${y(e) + 4}" text-anchor="end">${e}</text>`);
   let lastX = -99;
-  const kms = det.splits.map((s) => { const xx = x(s.d0); if (xx - lastX < 34 || x(c.end) - xx < 40) return ''; lastX = xx; return `<text x="${xx}" y="${H - B + 14}" text-anchor="middle">${km(s.d0)}</text>`; }).join('') + `<text x="${x(c.end)}" y="${H - B + 14}" text-anchor="end">${km(c.end)}</text>`;
+  const kms = det.splits.map((sp) => { const xx = x(sp.d0); if (xx - lastX < 38 || x(c.end) - xx < 42) return ''; lastX = xx; return `<text x="${xx}" y="${H - B + 15}" text-anchor="middle">${km(sp.d0)}</text>`; }).join('') + `<text x="${x(c.end)}" y="${H - B + 15}" text-anchor="end">${km(c.end)}</text>`;
+  const step = det.splits.length ? det.splits[0].d1 - det.splits[0].d0 : 0;
   return `<div class="climbcard">
-    <div class="cc-head"><span class="n" style="background:${catColor(c)};color:${catInk(c)}">${climbNo(c)}</span><div>${climbName(c) ? `<b class="ccname">${esc(climbName(c))}</b>` : ''}<b>${what} ${k ? `de ${R.catLabel(k).toLowerCase()}` : 'sin categoría'}</b> <button class="linkbtn small" data-act="climb-rename" data-i="${S.climbs.indexOf(c)}">${climbName(c) ? 'Cambiar nombre' : 'Ponerle nombre'}</button>
-      <small>km ${km(c.start)} → ${km(c.end)} · ${km(c.length)} km al ${pct(c.avg)} · ${int(c.gain)} m · cima a ${int(c.top)} m</small>
-      <small>Pasas de ${hm(at(c.start))} a ${hm(at(c.end))} (${dur(at(c.end) - at(c.start))})</small></div></div>
-    <p class="cc-hard">${hard.join(' · ')}</p>
-    <svg class="climbsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Perfil de la subida con la pendiente de cada tramo">${ticks.join('')}${bars}${kms}</svg>
-    <div class="legend"><span><i style="background:var(--g1)"></i>&lt; 3 %</span><span><i style="background:var(--g2)"></i>3-6 %</span><span><i style="background:var(--g3)"></i>6-9 %</span><span><i style="background:var(--g4)"></i>9-12 %</span><span><i style="background:var(--g5)"></i>&gt; 12 %</span><span class="muted">Tramos de ${det.splits.length && det.splits[0].d1 - det.splits[0].d0 >= 950 ? '1 km' : `${int(det.splits[0]?.d1 - det.splits[0]?.d0 || 0)} m`}</span></div>
+    <div class="cc-head"><span class="n" style="background:${catColor(c)};color:${catInk(c)}">${climbNo(c)}</span>
+      <div class="cc-ttl">${climbName(c) ? `<b class="ccname">${esc(climbName(c))}</b>` : ''}<b>${what} ${k ? `de ${R.catLabel(k).toLowerCase()}` : 'sin categoría'}</b><small>km ${km(c.start)} → ${km(c.end)}</small></div>
+      <button class="chipbtn" data-act="climb-rename" data-i="${i}">${climbName(c) ? 'Cambiar nombre' : 'Ponerle nombre'}</button></div>
+    <div class="cc-stats"><div><b>${km(c.length)}<small> km</small></b><span>Longitud</span></div><div><b>${pct(c.avg)}</b><span>Pendiente media</span></div><div><b>${int(c.gain)}<small> m</small></b><span>Desnivel</span></div><div><b>${int(c.top)}<small> m</small></b><span>Altitud de la cima</span></div></div>
+    <p class="cc-when">Pasas de <b>${hm(at(c.start))}</b> a <b>${hm(at(c.end))}</b> (${dur(at(c.end) - at(c.start))})</p>${wind ? `<p class="cc-wind">${wind}</p>` : ''}
+    <div class="cc-hard">${hard.join('')}</div>
+    ${inWalls.length ? `<div class="wallband"><b>Muros (más del 12 %)</b>${inWalls.map((m) => `<span>km ${km(m.start)} · ${nf1.format(m.avg * 100)} % · ${int(Math.round(m.length / 10) * 10)} m</span>`).join('')}</div>` : ''}
+    <svg class="climbsvg" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ticks.join('')}${bars}${kms}</svg>
+    <div class="legend"><span><i style="background:var(--g1)"></i>&lt; 3 %</span><span><i style="background:var(--g2)"></i>3-6 %</span><span><i style="background:var(--g3)"></i>6-9 %</span><span><i style="background:var(--g4)"></i>9-12 %</span><span><i style="background:var(--g5)"></i>&gt; 12 %</span><span class="muted">Tramos de ${step >= 950 ? '1 km' : `${int(step)} m`}</span></div>
   </div>`;
 }
 
