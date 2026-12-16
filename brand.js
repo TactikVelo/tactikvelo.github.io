@@ -1,13 +1,21 @@
-// Roadbook · la marca dibujada en el lienzo (sin imágenes externas): cuadrado violeta, carretera blanca en S y chincheta amarilla.
-export const BRAND = { name: 'Roadbook', accent: '#5b3df5', yellow: '#ffd23f', ink: '#17181b' };
+// TactikVelo · la marca dibujada en el lienzo con los mismos trazos que icons/mark.svg (sin imágenes externas).
+export const BRAND = {
+  name: 'TactikVelo', tagline: 'Planificador táctico de rutas',
+  navy: '#0B111E', volt: '#D2FF00', cyan: '#00E5FF', slate: '#233044', white: '#FFFFFF',
+};
+const TRAZOS = [
+  [5, 'M17 12H51l-6 8'], [5, 'M39 12 21 54'], [4.5, 'M47.5 31.7A13 13 0 1 1 28.8 47.4'],
+  [3.5, 'M33 28 41 43'], [2.5, 'M44 8l3-4 3 4M3 24h11M1 30h13M5 36h9'],
+];
+/** Dibuja la marca (sin fondo) dentro de un cuadrado de lado `s` con su esquina en (x, y). */
 export function drawMark(ctx, x, y, s) {
-  const k = s / 100, X = (v) => x + v * k, Y = (v) => y + v * k;
+  const k = s / 64;
   ctx.save();
-  ctx.fillStyle = BRAND.accent; ctx.beginPath(); ctx.roundRect(x, y, s, s, 22 * k); ctx.fill();
-  ctx.lineCap = 'round'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 12 * k; ctx.beginPath(); ctx.moveTo(X(27), Y(76)); ctx.bezierCurveTo(X(74), Y(69), X(22), Y(45), X(68), Y(35)); ctx.stroke();
-  ctx.setLineDash([5 * k, 6 * k]); ctx.strokeStyle = BRAND.accent; ctx.lineWidth = 2 * k; ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = BRAND.ink; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(X(27), Y(76), 5.5 * k, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = BRAND.yellow; ctx.beginPath(); ctx.moveTo(X(68), Y(36)); ctx.lineTo(X(59), Y(22)); ctx.arc(X(68), Y(19), 10.5 * k, 2.57, 0.57, false); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = BRAND.accent; ctx.beginPath(); ctx.arc(X(68), Y(19), 3.6 * k, 0, 7); ctx.fill();
+  ctx.translate(x, y); ctx.scale(k, k); ctx.translate(5, 1.5);
+  const g = ctx.createLinearGradient(6, 8, 58, 58);
+  g.addColorStop(0, BRAND.cyan); g.addColorStop(1, BRAND.volt);
+  ctx.strokeStyle = g; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.fillStyle = 'none';
+  for (const [w, d] of TRAZOS) { ctx.lineWidth = w; ctx.stroke(new Path2D(d)); }
+  ctx.fillStyle = BRAND.volt; ctx.beginPath(); ctx.arc(41, 43, 3, 0, 7); ctx.fill();
   ctx.restore();
 }

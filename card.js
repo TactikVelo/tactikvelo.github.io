@@ -4,9 +4,9 @@ import * as R from './logic.js';
 import { BRAND, drawMark } from './brand.js';
 
 const W = 1080, M = 48;
-const C = { ink: '#17181b', muted: '#5c6068', line: '#e4e2dc', accent: '#5b3df5', cyan: '#1493c9', sil: '#e7e5df',
-  cara: '#d92d20', lateral: '#f08c2a', favor: '#16a34a', poco: '#9aa4ad', none: '#5c6068', orange: '#e8711a' };
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const C = { ink: '#F2F5FA', muted: '#98A6BC', line: '#2B3A52', accent: '#00E5FF', cyan: '#00E5FF', sil: '#1b2740', bg: '#0B111E', panel: '#182236',
+  cara: '#FF5A4E', lateral: '#FFA94D', favor: '#3DDC84', poco: '#8A94A6', none: '#8A94A6', orange: '#FF9F43' };
+const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const hm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const kindColor = (w) => (w && w.wind !== undefined ? C[w.rel.kind] : C.none);
 
@@ -57,7 +57,7 @@ async function drawMap(ctx, d, y0, H) {
 
   ctx.save();
   ctx.beginPath(); ctx.rect(0, y0, W, H); ctx.clip();
-  ctx.fillStyle = '#e9eef0'; ctx.fillRect(0, y0, W, H);
+  ctx.fillStyle = '#0e1626'; ctx.fillRect(0, y0, W, H);
   const jobs = [];
   for (let tx = Math.floor(left / 256); tx <= Math.floor((left + W / s) / 256); tx++) {
     for (let ty = Math.floor(top / 256); ty <= Math.floor((top + H / s) / 256); ty++) {
@@ -66,17 +66,20 @@ async function drawMap(ctx, d, y0, H) {
     }
   }
   let tiles = 0;
+  // mapa nocturno: las mismas teselas de OpenStreetMap con filtro (donde el navegador no lo admite, salen tal cual)
+  if ('filter' in ctx) ctx.filter = 'invert(1) hue-rotate(180deg) saturate(.35) brightness(.88) contrast(.95)';
   for (const { img, tx, ty } of await Promise.all(jobs)) {
     if (!img) continue;
     tiles++;
     ctx.drawImage(img, (tx * 256 - left) * s, (ty * 256 - top) * s + y0, 256 * s + 0.6, 256 * s + 0.6);
   }
-  ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(0, y0, W, H);
+  if ('filter' in ctx) ctx.filter = 'none';
+  ctx.fillStyle = 'rgba(11,17,30,.18)'; ctx.fillRect(0, y0, W, H);
 
   // track: borde blanco y encima un tramo por punto de previsión, con el color de su viento
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const path = (a, b) => { ctx.beginPath(); for (let i = a; i <= b; i++) { const [x, y] = proj(P[i]); if (i === a) ctx.moveTo(x, y); else ctx.lineTo(x, y); } };
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 13; path(0, P.length - 1); ctx.stroke();
+  ctx.strokeStyle = C.bg; ctx.lineWidth = 13; path(0, P.length - 1); ctx.stroke();
   const cuts = d.samples.map((q) => q.d);
   ctx.lineWidth = 8;
   for (let k = 0; k < cuts.length - 1; k++) {
@@ -97,13 +100,13 @@ async function drawMap(ctx, d, y0, H) {
       const size = 30 + Math.min(26, w.wind * 0.9);
       ctx.save(); ctx.translate(x, y); ctx.rotate(((w.windFrom + 180) * Math.PI) / 180); ctx.scale(size / 24, size / 24); ctx.translate(-12, -12);
       const a = new Path2D('M12 1.5 21.5 12.5h-5.8V22.5H8.3V12.5H2.5Z');
-      ctx.fillStyle = '#fff'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.fill(a); ctx.stroke(a);
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = C.bg; ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.fill(a); ctx.stroke(a);
       ctx.restore();
     }
   }
   const dot = (p, fill, label) => { const [x, y] = proj(p); ctx.beginPath(); ctx.arc(x, y, 13, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = `700 15px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(label, x, y + 5); };
-  dot(P[P.length - 1], '#111', 'F'); dot(P[0], C.favor, 'S');
+  dot(P[P.length - 1], '#233044', 'F'); dot(P[0], C.favor, 'S');
   // atribución
   ctx.font = `20px ${FONT}`; ctx.textAlign = 'right';
   const at = '© OpenStreetMap', tw = ctx.measureText(at).width;
@@ -120,10 +123,11 @@ async function drawMap(ctx, d, y0, H) {
  * Devuelve { blob, canvas, tiles } (tiles = teselas del mapa que se han podido cargar).
  */
 export async function buildCard(d) {
+  try { await Promise.all([document.fonts.load('800 40px Inter'), document.fonts.load('700 28px Inter')]); } catch { /* sin fuentes: sale con la del sistema */ }
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = 2700;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, cv.height);
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, cv.height);
   ctx.textBaseline = 'alphabetic';
   let y = M;
 

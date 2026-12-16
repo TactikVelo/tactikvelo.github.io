@@ -1,4 +1,4 @@
-/* Roadbook · estilos propios de las pantallas (los colores salen de css/tokens.css). */
+/* TactikVelo · estilos propios de las pantallas (los colores salen de css/tokens.css). */
 :root {
   --head: #d92d20; --cross: #d4a20b; --tail: #16a34a;
   --g1: #4caf50; --g2: #e6c229; --g3: #f08c2a; --g4: #d9342b; --g5: #8b1a1a;
@@ -115,9 +115,6 @@ label.inline input { width: auto; flex: 1; min-width: 4rem; }
 .carry .stepper .icon-btn { width: 38px; height: 38px; }
 .carry .tot { min-width: 3.5rem; text-align: right; }
 /* Primer menú, mejor hora, perfil y subidas */
-:root { --prof-base: #d7dde3; --prof-line: #1d2b36; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --prof-base: #3a4651; --prof-line: #dfe7ec; } }
-:root[data-theme="dark"] { --prof-base: #3a4651; --prof-line: #dfe7ec; }
 .lbl { font-size: .85rem; font-weight: 600; color: var(--muted); margin: .8rem 0 .2rem; }
 .unit { display: flex; align-items: center; gap: .4rem; }
 .unit input { flex: 1; min-width: 0; }

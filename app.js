@@ -7,12 +7,20 @@ import { buildCheatSheet } from './chuleta.js';
 const main = document.getElementById('main');
 const dialog = document.getElementById('dialog');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Datos de la versión anterior (claves ruta-*): se copian una sola vez a tv-* sin borrar las originales.
+try {
+  if (localStorage.getItem('tv-ultima') === null) {
+    for (const k of ['recientes', 'ultima', 'despensa', 'calibrado', 'daltonismo', 'fuentes', 'superficie']) {
+      const v = localStorage.getItem(`ruta-${k}`); if (v !== null) localStorage.setItem(`tv-${k}`, v);
+    }
+  }
+} catch { /* sin almacenamiento */ }
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch { /* sin almacenamiento */ } },
 };
-const K_REC = 'ruta-recientes', K_LAST = 'ruta-ultima';
+const K_REC = 'tv-recientes', K_LAST = 'tv-ultima';
 
 // ---------- Formatos ----------
 const nf1 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
@@ -68,7 +76,7 @@ const S = {
   exp: { wps: true, climbs: false, tomas: false, times: false, fuentes: true, walls: true }, walls: [], wallsWhy: '', cursorD: null,
   charts: ['viento', 'temp', 'lluvia', 'humedad', 'uv'], bgProfile: true, tCursor: null,
   profAxis: 'km', showFont: true, showKm: false, zoomOn: false, zoomW: 5, zoomLock: null,
-  mapFood: true, mapWps: true, mapClimbs: true, mapArrows: true, windAnim: false, open: {}, cb: (() => { try { return localStorage.getItem('ruta-daltonismo') === '1'; } catch { return false; } })(),
+  mapFood: true, mapWps: true, mapClimbs: true, mapArrows: true, windAnim: false, open: {}, cb: (() => { try { return localStorage.getItem('tv-daltonismo') === '1'; } catch { return false; } })(),
 };
 let meMarker = null;
 let map = null, mapLayer = null, arrowLayer = null, kmLayer = null, cursorMarker = null, fitted = false;
@@ -216,8 +224,8 @@ async function overpass(query, timeoutMs = 75000) {
 }
 
 /** Fuentes de agua de OpenStreetMap a menos de 500 m (se guardan por ruta; «Buscar las más recientes» las vuelve a pedir). */
-const K_FONT = 'ruta-osm3'; // fuentes y, en la misma consulta, collados, picos y poblaciones (puertos y perfil)
-store.del('ruta-fuentes'); store.del('ruta-osm2'); // cachés anteriores: sin ciudades ni habitantes
+const K_FONT = 'tv-osm3'; // fuentes y, en la misma consulta, collados, picos y poblaciones (puertos y perfil)
+store.del('tv-fuentes'); store.del('tv-osm2'); // cachés anteriores: sin ciudades ni habitantes
 async function fetchFountains(force = false) {
   if (S.fLoading || !S.full) return;
   const cache = store.get(K_FONT, {});
@@ -236,7 +244,7 @@ async function fetchFountains(force = false) {
   update();
 }
 /** Firme de la ruta (carretera, pista, sendero) desde OpenStreetMap, por trozos de ~30 km; se guarda por ruta y sentido. */
-const K_SURF = 'ruta-superficie';
+const K_SURF = 'tv-superficie';
 const surfKey = () => `${S.id}|${S.reversed ? 'r' : 'n'}`;
 async function fetchSurface(force = false) {
   if (S.sLoading || !S.full) return;
@@ -451,7 +459,7 @@ function renderHome() {
 const APP_URL = () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let INSTALL_EVT = null;
-const installRow = () => (isStandalone() ? '' : `<div class="installrow"><span>📲</span><span><b>Instala Roadbook en el móvil</b><small>Como una app más en tu móvil.</small></span><button class="btn small" data-act="install">Instalar</button></div>`);
+const installRow = () => (isStandalone() ? '' : `<div class="installrow"><span>📲</span><span><b>Instala TactikVelo en el móvil</b><small>Como una app más en tu móvil.</small></span><button class="btn small" data-act="install">Instalar</button></div>`);
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); INSTALL_EVT = e; });
 window.addEventListener('appinstalled', () => { INSTALL_EVT = null; document.querySelector('.installrow')?.remove(); toast('App instalada'); });
 async function installApp() {
@@ -460,7 +468,7 @@ async function installApp() {
     try { ev.prompt(); await ev.userChoice; return; } catch { /* sin aviso del navegador: instrucciones */ }
   }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  dialog.innerHTML = `<div class="dlg"><h3>Instalar Roadbook <button class="linkbtn" data-act="close">✕</button></h3>
+  dialog.innerHTML = `<div class="dlg"><h3>Instalar TactikVelo <button class="linkbtn" data-act="close">✕</button></h3>
     ${ios ? `<ol class="steps"><li>Abre esta página en <b>Safari</b>.</li><li>Toca <b>Compartir</b> (el cuadrado con la flecha).</li><li>Elige <b>Añadir a pantalla de inicio</b>.</li></ol>`
       : `<ol class="steps"><li>Abre esta página en <b>Chrome</b>.</li><li>Toca el menú <b>⋮</b> de arriba a la derecha.</li><li>Elige <b>Instalar aplicación</b> (o «Añadir a pantalla de inicio»).</li></ol>`}
     <p class="hint">Si usas otro navegador y no aparece, prueba con Chrome (Android) o Safari (iPhone).</p>
@@ -469,7 +477,7 @@ async function installApp() {
   if (!dialog.open) dialog.showModal();
 }
 const foot = () => `<p class="foot">Previsión: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.
-  El track y tus ajustes se guardan solo en este dispositivo. · <button class="linkbtn" data-act="cb">Colores para daltonismo: ${S.cb ? 'sí' : 'no'}</button></p>`;
+  El track y tus ajustes se guardan solo en este dispositivo. · <button class="linkbtn" data-act="cb">Colores para daltonismo: ${S.cb ? 'sí' : 'no'}</button> · <button class="linkbtn" data-act="sol">Modo sol: ${document.documentElement.dataset.theme === 'light' ? 'sí' : 'no'}</button></p>`;
 
 async function readFile(file) {
   try {
@@ -1317,7 +1325,7 @@ function climbCard() {
 
 // ---------- Tiempo, avituallamiento y exportar ----------
 // ---------- Avituallamiento: despensa, bidones y plan por toma ----------
-const K_PANTRY = 'ruta-despensa';
+const K_PANTRY = 'tv-despensa';
 const FUEL_DEF = () => ({ v: 2, bottlesN: 2, bottleMl: 600, drink: 'isot', refillWith: 'agua', mlh: null, refills: [], onlyStock: false, stock: {}, tomas: null });
 /** Despensa (global, en este dispositivo): alimentos por defecto con tus cambios y los que añadas, y cuáles usas. */
 function pantry() {
@@ -1694,7 +1702,7 @@ function shareText() {
 }
 
 // ---------- Después de la salida: comparar y calibrar ----------
-const K_CAL = 'ruta-calibrado';
+const K_CAL = 'tv-calibrado';
 const calList = () => { const v = store.get(K_CAL, []); return Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []; };
 /** Tu ritmo calibrado para este terreno y modo: la mediana de las últimas 5 salidas sin grupo ni mucho viento de cara. */
 function calibrated(terrain, mode) {
@@ -1782,7 +1790,7 @@ async function openChuleta() {
     const { blob } = await buildCheatSheet({
       name: S.name, start: S.start, total: S.tl.total, track: S.track, tl: S.tl, puertos, items,
       marks: { tomas: S.feeding ? feeding().map((f) => f.d) : [], aguas: [...fts.map((f) => f.d), ...refills.map((r) => r.d)], muros: S.walls.map((w) => [w.start, w.end]) },
-      footer: `Planificada con Roadbook · ${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` });
+      footer: `Planificada con TactikVelo · ${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` });
     if (CHU.url) URL.revokeObjectURL(CHU.url);
     CHU.blob = blob; CHU.url = URL.createObjectURL(blob);
     if (!dialog.open) return;
@@ -1982,7 +1990,14 @@ document.addEventListener('click', async (e) => {
   else if (act === 'fuente-go') { focusAt(+b.dataset.d); document.getElementById('profile').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (act === 'surf-reload') fetchSurface(true);
   else if (act === 'bar-export') { S.view = 'completa'; S.open.export = true; update(); document.getElementById('sec-export')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-  else if (act === 'cb') { S.cb = !S.cb; try { localStorage.setItem('ruta-daltonismo', S.cb ? '1' : '0'); } catch { /* sin almacenamiento */ } render(); }
+  else if (act === 'sol') {   // «Modo sol»: tema claro para leerla a pleno sol; el oscuro es el de siempre
+    const sol = document.documentElement.dataset.theme !== 'light';
+    if (sol) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem('tv-theme', sol ? 'light' : 'dark'); } catch { /* sin almacenamiento */ }
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = sol ? '#F4F6FA' : '#0B111E';
+    render();
+  }
+  else if (act === 'cb') { S.cb = !S.cb; try { localStorage.setItem('tv-daltonismo', S.cb ? '1' : '0'); } catch { /* sin almacenamiento */ } render(); }
   else if (act === 'prof-axis') { S.profAxis = b.dataset.v; saveLast(); renderProfile(); }
   else if (act === 'prof-full') toggleProfFull();
   else if (act === 'map-full') { e.preventDefault(); document.getElementById('mapwrap').classList.toggle('full'); document.body.classList.toggle('noscroll'); setTimeout(() => map.invalidateSize(), 50); }

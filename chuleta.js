@@ -4,8 +4,8 @@ import * as R from './logic.js';
 import { BRAND, drawMark } from './brand.js';
 
 const W = 900, M = 40;
-const C = { ink: '#17181b', muted: '#5c6068', line: '#e4e2dc', accent: '#5b3df5', sil: '#e7e5df', red: '#c1121f', blue: '#1e88e5', band: '#f3f2ee' };
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const C = { ink: '#17181b', muted: '#5c6068', line: '#e4e2dc', accent: '#0B111E', sil: '#e7e5df', red: '#c1121f', blue: '#1e88e5', band: '#f3f2ee' };
+const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const hm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const nf1 = (v) => v.toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const kmf = (m) => nf1(m / 1000);
@@ -30,6 +30,7 @@ function wrap(ctx, text, maxW, maxLines = 3) {
  * Devuelve { blob, canvas }.
  */
 export async function buildCheatSheet(d) {
+  try { await Promise.all([document.fonts.load('800 40px Inter'), document.fonts.load('700 28px Inter')]); } catch { /* sin fuentes: sale con la del sistema */ }
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = 9000;
   const ctx = cv.getContext('2d');

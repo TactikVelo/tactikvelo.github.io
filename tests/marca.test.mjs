@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const tokens = read('css/tokens.css');
+
+/** Valor de una variable dentro de un bloque (`:root {` o `:root[data-theme="light"] {`). */
+function bloque(inicio) {
+  const i = tokens.indexOf(inicio); assert.ok(i >= 0, `falta el bloque ${inicio}`);
+  return tokens.slice(i, tokens.indexOf('}', i));
+}
+const variable = (b, n) => { const m = b.match(new RegExp(`--${n}:\\s*(#[0-9a-fA-F]{6})`)); assert.ok(m, `falta --${n}`); return m[1]; };
+const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const contraste = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+
+test('la paleta de marca es la de TactikVelo', () => {
+  const o = bloque(':root {');
+  assert.equal(variable(o, 'navy').toUpperCase(), '#0B111E');
+  assert.equal(variable(o, 'volt').toUpperCase(), '#D2FF00');
+  assert.equal(variable(o, 'cyan').toUpperCase(), '#00E5FF');
+  assert.equal(variable(o, 'slate').toUpperCase(), '#233044');
+});
+
+test('contraste del texto (WCAG AA, 4,5:1) en modo oscuro y en modo sol', () => {
+  for (const [nombre, b] of [['oscuro', bloque(':root {')], ['sol', bloque(':root[data-theme="light"] {')]]) {
+    for (const [t, f] of [['text', 'bg'], ['text', 'card'], ['muted', 'card'], ['muted', 'bg'], ['on-accent', 'accent'], ['link', 'card'], ['bad', 'card'], ['ok', 'card']]) {
+      const c = contraste(variable(b, t), variable(b, f));
+      assert.ok(c >= 4.5, `${nombre}: --${t} sobre --${f} = ${c.toFixed(2)}:1`);
+    }
+  }
+});
+
+test('sin fuentes ni recursos de estilo externos: todo se sirve desde el proyecto', () => {
+  for (const f of ['index.html', 'css/base.css', 'css/app.css', 'css/estilo.css', 'css/tokens.css']) {
+    const s = read(f);
+    assert.ok(!/fonts\.googleapis|fonts\.gstatic|cdn\./i.test(s), `${f}: recurso externo`);
+  }
+  assert.ok(readdirSync(new URL('../fonts/', import.meta.url)).some((n) => n.startsWith('saira')));
+});
+
+test('el nombre es TactikVelo y no queda rastro de nombres anteriores', () => {
+  for (const f of ['index.html', 'manifest.webmanifest', 'brand.js', 'app.js', 'card.js', 'chuleta.js', 'logic.js']) {
+    assert.ok(!/roadbook/i.test(read(f)), `${f} nombra a Roadbook`);
+  }
+  assert.match(read('brand.js'), /name: 'TactikVelo'/);
+});

@@ -1,4 +1,4 @@
-/* Roadbook · aspecto de los componentes: tarjetas limpias, acento violeta liso y cifras grandes. Se carga después de ruta.css. */
+/* TactikVelo · aspecto de los componentes: tarjetas limpias, acento violeta liso y cifras grandes. Se carga después de ruta.css. */
 .step { border-top: 0; margin: 1.5rem 0 .7rem; padding-top: 0; align-items: center; gap: .65rem; }
 .step b { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: .95rem; color: var(--on-accent); background: var(--accent); }
 .step h2 { font-size: 1.05rem; letter-spacing: .03em; text-transform: uppercase; color: var(--rs-step); font-weight: 800; margin: 0; }
@@ -22,3 +22,43 @@ details.fact[data-k="subida"] { border-left-color: var(--k-subida); }
 details.fact[data-k="viento"] summary b { color: var(--k-viento); } details.fact[data-k="temp"] summary b { color: var(--k-temp); }
 details.fact[data-k="lluvia"] summary b { color: var(--k-lluvia); } details.fact[data-k="luz"] summary b { color: #b88a00; } details.fact[data-k="subida"] summary b { color: var(--k-subida); }
 .btn.pacing-go { background: var(--accent-2); color: var(--accent-ink); border-color: transparent; box-shadow: none; }
+
+/* ---------- TactikVelo: identidad ---------- */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+a { color: var(--link); }
+/* cabecera: pizarra con un filo de degradado de marca */
+header.top { background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 0; }
+header.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--grad-brand); opacity: .55; }
+header.top .mark { width: 34px; height: 34px; border-radius: 0; }
+header.top h1 .word { font-family: var(--font-display); font-stretch: 125%; font-weight: 800; letter-spacing: .06em; font-size: 1.15rem; color: var(--text); }
+header.top h1 .word b { font-weight: 800; background: var(--grad-brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* botón principal: volt con brillo; texto oscuro */
+.btn.primary, .btn.go, .barbtn.cc { background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: var(--glow-volt); }
+.btn { border-color: var(--line-strong); }
+.btn.ghost { border-color: transparent; }
+/* tarjetas */
+.pick, .panel, .chosen, .resume, .facts, details.fact, .daycard { background: var(--card); }
+.pick h3, .pick b { color: var(--text); }
+.pick .ic { background: color-mix(in srgb, var(--volt) 12%, var(--card)); color: var(--volt); }
+.step b { background: var(--grad-brand); color: var(--navy); }
+.step h2 { font-family: var(--font-display); font-stretch: 115%; letter-spacing: .08em; color: var(--text); }
+.facts b { font-family: var(--font-display); font-stretch: 100%; font-size: 1.15rem; letter-spacing: .01em; }
+.seg { background: var(--card-2); }
+.seg button { color: var(--muted); }
+.seg button.on { background: var(--accent); color: var(--on-accent); box-shadow: var(--glow-volt); }
+/* mapa nocturno: las mismas teselas de OpenStreetMap con filtro; la ruta y las flechas van en otras capas y no se tocan */
+:root:not([data-theme="light"]) .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.35) brightness(.88) contrast(.95); }
+:root:not([data-theme="light"]) .leaflet-container { background: #0e1626; }
+.leaflet-container .leaflet-control-attribution { background: rgba(11, 17, 30, .7); color: var(--muted); }
+.leaflet-container .leaflet-control-attribution a { color: var(--link); }
+:root:not([data-theme="light"]) .leaflet-overlay-pane path { filter: drop-shadow(0 0 3px rgba(0, 0, 0, .55)); }
+/* barra de abajo */
+.bottombar, .bar { background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
+.barbtn { background: var(--card-2); color: var(--text); border: 1px solid var(--line-strong); }
+/* perfil */
+:root { --prof-base: #3a4a63; --prof-line: #e8edf6; }
+:root[data-theme="light"] { --prof-base: #d7dde3; --prof-line: #1d2b36; }
+/* avisos y pie */
+.warn { background: var(--warn-bg); }
+.installrow button, .installrow .btn { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .001ms !important; transition-duration: .001ms !important; } }

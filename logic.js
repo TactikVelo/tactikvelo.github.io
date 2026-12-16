@@ -217,7 +217,7 @@ export function toGPX(name, points, waypoints = [], { startMs = null, t = null }
   const base = startMs !== null && t ? pastStart(startMs) : null;
   const time = (i) => (base !== null ? `<time>${new Date(base + t[i]).toISOString().replace(/\.\d{3}Z$/, 'Z')}</time>` : '');
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Roadbook" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="TactikVelo" xmlns="http://www.topografix.com/GPX/1/1">
 <metadata><name>${xmlEsc(name)}</name></metadata>
 ${waypoints.map((w) => `<wpt lat="${w.lat.toFixed(6)}" lon="${w.lon.toFixed(6)}"><name>${xmlEsc(w.name)}</name>${w.desc ? `<desc>${xmlEsc(w.desc)}</desc>` : ''}<sym>${xmlEsc(w.sym || 'Flag, Blue')}</sym></wpt>`).join('\n')}
 <trk><name>${xmlEsc(name)}</name><trkseg>

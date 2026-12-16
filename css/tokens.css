@@ -1,34 +1,47 @@
-/* Roadbook · colores, tipografía y medidas. Todo lo demás los usa; para cambiar el aspecto, empieza aquí. */
+/* TactikVelo · colores, tipografía y medidas. Todo lo demás los usa; para cambiar el aspecto, empieza aquí.
+   La marca (volt, cian) es solo de controles y logotipo: los datos (viento, temperatura…) tienen sus propios colores. */
 :root {
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: Saira, Inter, system-ui, sans-serif;
   --fs-1: .72rem; --fs-2: .8rem; --fs-3: .88rem; --fs-4: .95rem; --fs-5: 1.05rem; --fs-6: 1.2rem; --fs-7: 1.5rem; --fs-8: 2rem;
-  --r-s: 10px; --r: 14px; --r-l: 20px; --r-sm: var(--r-s); --r-md: var(--r); --radius: var(--r); --rs-r: var(--r);
+  --r-xs: 6px; --r-s: 10px; --r: 16px; --r-l: 24px; --r-pill: 999px;
+  --r-sm: var(--r-s); --r-md: var(--r); --radius: var(--r); --rs-r: var(--r);
   --tabs-h: 0px;
 
-  --bg: #f6f5f2; --card: #ffffff; --text: #17181b; --muted: #5c6068; --line: #e4e2dc;
-  --accent: #5b3df5; --on-accent: #ffffff; --accent-2: #eeebff; --accent-ink: #4328d6;
-  --ok: #1b7f3b; --bad: #b42318; --danger: var(--bad); --warn-bg: #fff6db; --warn-line: #f0c36d;
-  --sh-1: 0 1px 2px rgba(20, 20, 30, .06); --sh-2: 0 6px 20px rgba(20, 20, 30, .08);
+  /* marca */
+  --navy: #0B111E; --volt: #D2FF00; --cyan: #00E5FF; --slate: #233044;
+  --grad-brand: linear-gradient(135deg, #00E5FF 0%, #D2FF00 100%);
+
+  /* modo oscuro (identidad, siempre por defecto) */
+  --bg: #0B111E; --surface: #121A2B; --card: #182236; --card-2: #233044; --text: #F2F5FA; --muted: #98A6BC; --faint: #70809A;
+  --line: #2B3A52; --line-strong: #4A5B78;
+  --accent: #D2FF00; --on-accent: #0B111E; --accent-2: #1d2a1a; --accent-ink: #D2FF00; --link: #00E5FF; --focus: #00E5FF;
+  --ok: #3DDC84; --bad: #FF6A5E; --danger: var(--bad); --warn: #FFB020; --warn-bg: #2A2312; --warn-line: #6b5520;
+  --sh-1: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 1px 2px rgba(0, 0, 0, .4);
+  --sh-2: 0 12px 32px rgba(0, 0, 0, .45);
+  --glow-volt: 0 0 0 1px rgba(210, 255, 0, .35), 0 0 18px rgba(210, 255, 0, .22);
+  --glow-cyan: 0 0 0 1px rgba(0, 229, 255, .35), 0 0 16px rgba(0, 229, 255, .2);
+  --ease: cubic-bezier(.2, .8, .2, 1); --t-fast: 120ms; --t: 220ms;
 
   /* nombres que usa la hoja de la app */
-  --rs-card: var(--card); --rs-tint: var(--accent-2); --rs-shadow: var(--sh-2); --rs-num: var(--text); --rs-step: var(--accent-ink);
-  --rs-grad: var(--accent);
+  --rs-card: var(--card); --rs-tint: var(--card-2); --rs-shadow: var(--sh-2); --rs-num: var(--text); --rs-step: var(--volt);
+  --rs-grad: var(--grad-brand);
 
   /* datos: cada magnitud tiene su color y no se reutiliza para la marca */
-  --k-viento: #1493c9; --k-temp: #e8711a; --k-lluvia: #3a6fd6; --k-luz: #e6b300; --k-subida: #d9342b;
+  --k-viento: #4FA3FF; --k-temp: #FF9F43; --k-lluvia: #7C9CFF; --k-luz: #FFD54A; --k-subida: #FF5C5C;
+  --w-cara: #FF5A4E; --w-lateral: #FFA94D; --w-favor: #3DDC84; --w-poco: #8A94A6;
+  color-scheme: dark;
+}
+/* «Modo sol»: claro, para leerla a pleno sol. Se elige a mano en el menú. */
+:root[data-theme="light"] {
+  --bg: #F4F6FA; --surface: #EAEEF5; --card: #FFFFFF; --card-2: #EAEEF5; --text: #0B111E; --muted: #4B5870; --faint: #6B7890;
+  --line: #D5DCE8; --line-strong: #A9B4C6;
+  --accent: #0B111E; --on-accent: #D2FF00; --accent-2: #E6EBF3; --accent-ink: #0B111E; --link: #0077A8; --focus: #0077A8;
+  --ok: #1b7f3b; --bad: #b42318; --warn: #8a5a00; --warn-bg: #fff6db; --warn-line: #f0c36d;
+  --sh-1: 0 1px 2px rgba(11, 17, 30, .08); --sh-2: 0 8px 24px rgba(11, 17, 30, .12);
+  --glow-volt: none; --glow-cyan: none;
+  --rs-step: var(--navy);
+  --k-viento: #1493c9; --k-temp: #e8711a; --k-lluvia: #3a6fd6; --k-luz: #c99700; --k-subida: #d9342b;
+  --w-cara: #d92d20; --w-lateral: #e07a14; --w-favor: #16a34a; --w-poco: #7a8594;
   color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0f1012; --card: #1a1c20; --text: #eceded; --muted: #a1a6ae; --line: #2c2f35;
-    --accent: #a594ff; --on-accent: #120a33; --accent-2: #24204a; --accent-ink: #c4b9ff;
-    --ok: #5fcf8a; --bad: #ff8a7a; --warn-bg: #2e2610; --warn-line: #6b5520;
-    --sh-1: none; --sh-2: 0 6px 20px rgba(0, 0, 0, .45); color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0f1012; --card: #1a1c20; --text: #eceded; --muted: #a1a6ae; --line: #2c2f35;
-  --accent: #a594ff; --on-accent: #120a33; --accent-2: #24204a; --accent-ink: #c4b9ff;
-  --ok: #5fcf8a; --bad: #ff8a7a; --warn-bg: #2e2610; --warn-line: #6b5520;
-  --sh-1: none; --sh-2: 0 6px 20px rgba(0, 0, 0, .45); color-scheme: dark;
 }

@@ -1,14 +1,14 @@
 {
-  "name": "Roadbook",
-  "short_name": "Roadbook",
-  "description": "Planifica tu salida en bici: viento, tiempo, luz, subidas y avituallamiento a la hora a la que pasas por cada sitio.",
+  "name": "TactikVelo",
+  "short_name": "TactikVelo",
+  "description": "Planificador táctico de rutas en bici: viento, tiempo, luz, subidas y avituallamiento a la hora a la que pasas por cada sitio.",
   "lang": "es",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f6f5f2",
-  "theme_color": "#ffffff",
+  "background_color": "#0B111E",
+  "theme_color": "#0B111E",
   "icons": [
     {
       "src": "icons/icon-192.png",
