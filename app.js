@@ -638,7 +638,7 @@ function renderPlan() {
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
-        <div class="windbadge" id="windbadge" hidden></div></div>
+        <div class="windbadge" id="windbadge" role="img" hidden></div></div>
       <details class="more"><summary>¿Qué significan los colores?</summary><p class="hint" id="mapexp"></p></details>
       <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button><small class="muted">Qué se ve en el mapa: botón «Capas», arriba a la derecha del mapa.</small></div>
     </section>
@@ -854,9 +854,18 @@ function windBadge() {
   const el = document.getElementById('windbadge');
   if (!el) return;
   const d = S.cursorD ?? 0, w = wxAt(d);
-  if (!w || w.wind === undefined) { el.hidden = true; return; }
+  if (!w || w.wind == null || w.windFrom == null || !w.rel) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = `<svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 2 20 20 12 15 4 20Z"/></svg><b>${compass(w.windFrom)} ${int(w.wind)} km/h</b>`;
+  const col = pal()[w.rel.kind], dif = Math.round(w.rel.diff), north = (((w.windFrom - dif) % 360) + 360) % 360, rn = (360 - north) % 360;
+  const kind = KIND_TXT[w.rel.kind] || '', gust = w.gust != null ? ` · rachas ${int(w.gust)}` : '';
+  // brújula con la bici siempre hacia arriba, en el centro: la flecha de color sale del lado de donde te llega el viento.
+  // La N va fuera del aro, para que la flecha no la tape nunca.
+  el.innerHTML = `<svg class="compass" viewBox="-7 -7 78 78" aria-hidden="true"><circle cx="32" cy="32" r="29" class="cring"/>
+      <g transform="rotate(${rn} 32 32)"><text x="32" y="-1.5" text-anchor="middle" dominant-baseline="central" class="cn" transform="rotate(${-rn} 32 -1.5)">N</text></g>
+      <g transform="rotate(${dif} 32 32)"><path d="M32 8v10M26.5 13l5.5 6.5 5.5-6.5" fill="none" stroke="${col}" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <path d="M32 24 36.5 40 32 37 27.5 40Z" class="cbike"/></svg>
+    <span class="ctxt"><b class="cnum2">${int(w.wind)}<small> km/h</small></b><span class="ckind"><i style="background:${col}"></i>${kind}</span><small>del ${compass(w.windFrom)}${gust}</small></span>`;
+  el.setAttribute('aria-label', `Viento ${int(w.wind)} km/h ${kind}, del ${compass(w.windFrom)}${w.gust != null ? `, rachas ${int(w.gust)} km/h` : ''}`);
   el.title = S.cursorD === null ? 'Viento al salir' : `Viento en el km ${km(d)}`;
 }
 
@@ -1325,7 +1334,7 @@ function climbMini(c) {
     cols += `<polygon points="${x(i).toFixed(1)},${H} ${x(i).toFixed(1)},${y(es[i]).toFixed(1)} ${x(i + 1).toFixed(1)},${y(es[i + 1]).toFixed(1)} ${x(i + 1).toFixed(1)},${H}" fill="${R.gradeColor(g)}"/>`;
   }
   const line = es.map((e, i) => `${x(i).toFixed(1)},${y(e).toFixed(1)}`).join(' ');
-  return `<svg class="cmini" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${cols}<polyline points="${line}" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linejoin="round" opacity=".85"/><circle cx="${W - 3}" cy="${y(es[n]).toFixed(1)}" r="3" fill="var(--cyan)" stroke="var(--card)" stroke-width="1.2"/></svg>`;
+  return `<svg class="cmini" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${cols}<polyline points="${line}" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linejoin="round" opacity=".85"/><line x1="${W - 2}" x2="${W - 2}" y1="${(y(es[n]) - 6).toFixed(1)}" y2="${(y(es[n]) + 6).toFixed(1)}" stroke="var(--link)" stroke-width="2.6" stroke-linecap="round"/></svg>`;
 }
 const KIND_TXT = { cara: 'de cara', lateral: 'lateral', favor: 'a favor', poco: 'poco viento' };
 function renderClimbs() {
@@ -1346,8 +1355,8 @@ function renderClimbs() {
     ${list.length ? `<div class="climbs-row">${list.map((c) => {
       const w = wxAt(c.end), i = S.climbs.indexOf(c);
       const k = catOf(c), what = c.kind === 'puerto' || c.gain >= 100 ? 'Puerto' : 'Repecho';
-      const wind = w && w.wind !== undefined ? `<span class="cw"><i style="background:${pal()[w.rel.kind]}"></i>${int(w.wind)} km/h ${KIND_TXT[w.rel.kind] || ''} · ${int(w.temp)} °C</span>` : '';
-      return `<button class="climb${i === S.climbSel ? ' sel' : ''}" data-act="climb-go" data-i="${i}" data-d="${c.start}" aria-label="Subida ${climbNo(c)}, km ${km(c.start)}">
+      const wind = w && w.wind != null && w.rel ? `<span class="cw"><i style="background:${pal()[w.rel.kind]}"></i>${int(w.wind)} km/h ${KIND_TXT[w.rel.kind] || ''}${w.temp != null ? ` · ${int(w.temp)} °C` : ''}</span>` : '';
+      return `<button class="climb${i === S.climbSel ? ' sel' : ''}" data-act="climb-go" data-i="${i}" data-d="${c.start}">
         <span class="ctop"><span class="n" style="background:${catColor(c)};color:${catInk(c)}">${climbNo(c)}</span><span class="cttl">${climbName(c) ? `<b class="cname">${esc(climbName(c))}</b>` : ''}<b>km ${km(c.start)}</b></span><span class="ccat">${k ? (k === 'HC' ? 'HC' : `${k}ª`) : what}</span></span>
         ${climbMini(c)}
         <span class="cnums"><b>${km(c.length)} km</b><b>${pct(c.avg)}</b><b>${int(c.gain)} m</b></span>
@@ -1452,6 +1461,10 @@ function feedTimelineHtml(tomas, F) {
     ...F.refills.map((r) => ({ ms: r.ms, tipo: 'relleno', d: R.distAtTime(S.track.points, S.tl.t, r.ms) })),
   ].sort((a, b) => a.ms - b.ms);
   const pos = (ms) => Math.max(0, Math.min(100, (ms / T) * 100)).toFixed(2);
+  // escala: 170 px por hora, o más si hay dos nodos muy juntos (cada uno mide 62 px)
+  let gap = Infinity;
+  for (let k = 1; k < nodos.length; k++) gap = Math.min(gap, Math.max(60000, nodos[k].ms - nodos[k - 1].ms));
+  const pxh = Math.round(Math.min(480, Math.max(170, (66 * 3600000) / gap)));
   const horas = Array.from({ length: Math.floor(hrs) }, (_, h) => h + 1).filter((h) => h * 3600000 < T - 600000)
     .map((h) => `<i class="fh" style="left:${pos(h * 3600000)}%"><b>${h} h</b></i>`).join('');
   const html = nodos.map((n) => n.tipo === 'toma'
@@ -1459,7 +1472,7 @@ function feedTimelineHtml(tomas, F) {
     : `<div class="fn relleno" style="left:${pos(n.ms)}%"><span class="fb">${ic('drop')}</span><span class="fd"></span><b>${hm(S.start + n.ms)}</b><small>km ${km(n.d)}</small><small class="g">relleno</small></div>`).join('');
   return `<div class="ftl" role="group" aria-label="Línea de tiempo del avituallamiento">
     <div class="ftl-ends"><span>${ic('flag')} Salida ${hm(S.start)}</span><span>Meta ${hm(S.start + T)} ${ic('flag')}</span></div>
-    <div class="ftl-scroll"><div class="ftl-in" style="--hrs:${hrs.toFixed(2)}"><span class="fline"></span>${horas}${html}</div></div>
+    <div class="ftl-scroll"><div class="ftl-in" style="--hrs:${hrs.toFixed(2)};--pxh:${pxh}px"><span class="fline"></span>${horas}${html}</div></div>
     <p class="hint ftl-hint">Desliza hacia los lados · toca una toma para cambiarla</p></div>`;
 }
 const tomaLabel = (f) => R.fuelLabel(f.items, foodsById());

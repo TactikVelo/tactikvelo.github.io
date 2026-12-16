@@ -122,7 +122,7 @@ dialog .sheet h3 { display: flex; justify-content: space-between; align-items: c
 .ftl-ends { display: flex; justify-content: space-between; gap: .5rem; padding: 0 .9rem .5rem; font-size: .78rem; font-weight: 700; letter-spacing: .04em; color: var(--muted); }
 .ftl-ends svg.ic { width: 1em; height: 1em; color: var(--link); }
 .ftl-scroll { overflow-x: auto; padding: 0 44px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
-.ftl-in { position: relative; height: 146px; width: max(100%, calc(var(--hrs) * 170px)); }
+.ftl-in { position: relative; height: 146px; width: max(100%, calc(var(--hrs) * var(--pxh, 170px))); }
 .fline { position: absolute; left: 0; right: 0; top: 53px; height: 4px; border-radius: 4px; background: var(--grad-brand); box-shadow: 0 0 12px rgba(0, 229, 255, .35); }
 .fh { position: absolute; top: 47px; width: 1px; height: 16px; background: var(--line-strong); opacity: .8; }
 .fh b { position: absolute; top: 78px; left: -14px; width: 28px; text-align: center; font: 600 .62rem var(--font); color: var(--faint); }
@@ -169,3 +169,30 @@ dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: in
 .climb small { color: var(--muted); font-size: .74rem; }
 .climb .cw { display: flex; align-items: center; gap: .35rem; font-size: .74rem; color: var(--text); }
 .climb .cw i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+
+/* ---------- brújula de viento ---------- */
+.windbadge { right: 10px; bottom: 28px; gap: .55rem; padding: .4rem .7rem .4rem .45rem; background: color-mix(in srgb, var(--surface) 90%, transparent); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: var(--sh-2); }
+.windbadge .compass { width: 68px; height: 68px; flex: none; fill: none; }
+.compass .cring { fill: color-mix(in srgb, var(--navy) 55%, transparent); stroke: var(--line-strong); stroke-width: 1.5; }
+:root[data-theme="light"] .compass .cring { fill: var(--card-2); }
+.compass .cn { font: 800 9px var(--font-display); fill: var(--link); }
+.compass .cbike { fill: var(--text); stroke: var(--text); stroke-width: 1; stroke-linejoin: round; }
+.windbadge .ctxt { display: flex; flex-direction: column; line-height: 1.1; }
+.windbadge .cnum2 { font: 800 1.6rem var(--font-display); letter-spacing: .01em; }
+.windbadge .cnum2 small { font: 600 .7rem var(--font); color: var(--muted); margin-left: .1rem; }
+.windbadge .ckind { display: flex; align-items: center; gap: .35rem; font: 800 .8rem var(--font-display); letter-spacing: .06em; text-transform: uppercase; margin-top: .1rem; color: var(--text); }
+.windbadge .ckind i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.windbadge .ctxt > small { font-size: .7rem; color: var(--muted); margin-top: .15rem; }
+
+@media (max-width: 380px) {
+  .windbadge .compass { width: 46px; height: 46px; }
+  .windbadge .ctxt > small { display: none; }
+  .windbadge .cnum2 { font-size: 1.25rem; }
+  .windbadge .ckind { font-size: .7rem; }
+}
+/* Modo sol: el volt y el cian no se ven sobre fondo claro */
+:root[data-theme="light"] .fn .fb, :root[data-theme="light"] .fn .fd { border-color: var(--navy); box-shadow: none; }
+:root[data-theme="light"] .fn.relleno .fb, :root[data-theme="light"] .fn.relleno .fd { border-color: var(--link); color: var(--link); }
+:root[data-theme="light"] .fline { background: linear-gradient(90deg, var(--link), var(--navy)); }
+:root[data-theme="light"] .fh b { color: var(--muted); }
+:root[data-theme="light"] .fn small.g { color: var(--navy); }

@@ -158,7 +158,6 @@ body.noscroll { overflow: hidden; }
 .maptools a.on { background: #e3f1fd; }
 .windbadge { position: absolute; right: 10px; bottom: 26px; z-index: 500; display: flex; gap: .4rem; align-items: center; background: rgba(255,255,255,.94); color: #111;
   padding: .35rem .6rem; border-radius: 10px; box-shadow: 0 2px 8px rgb(0 0 0 / .25); font-size: .9rem; }
-.windbadge svg { width: 18px; height: 18px; fill: #17181b; }
 .windanim { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 .prof-head { justify-content: space-between; margin-top: 1rem; }
 .prof-tools { gap: .5rem; margin: .4rem 0; }
