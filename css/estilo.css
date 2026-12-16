@@ -116,3 +116,40 @@ dialog .sheet h3 { display: flex; justify-content: space-between; align-items: c
 .sheetbtn.go svg.ic, .sheetbtn.go small { color: var(--on-accent); }
 :root[data-theme="light"] .sheetbtn svg.ic { color: var(--navy); }
 @media (min-width: 720px) { .tabbar { left: 50%; right: auto; width: 520px; transform: translateX(-50%); border-radius: var(--r-l) var(--r-l) 0 0; border: 1px solid var(--line); border-bottom: 0; } }
+
+/* ---------- línea de tiempo del avituallamiento ---------- */
+.ftl { margin: .8rem 0 .4rem; padding: .7rem 0 .5rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.ftl-ends { display: flex; justify-content: space-between; gap: .5rem; padding: 0 .9rem .5rem; font-size: .78rem; font-weight: 700; letter-spacing: .04em; color: var(--muted); }
+.ftl-ends svg.ic { width: 1em; height: 1em; color: var(--link); }
+.ftl-scroll { overflow-x: auto; padding: 0 44px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.ftl-in { position: relative; height: 146px; width: max(100%, calc(var(--hrs) * 170px)); }
+.fline { position: absolute; left: 0; right: 0; top: 53px; height: 4px; border-radius: 4px; background: var(--grad-brand); box-shadow: 0 0 12px rgba(0, 229, 255, .35); }
+.fh { position: absolute; top: 47px; width: 1px; height: 16px; background: var(--line-strong); opacity: .8; }
+.fh b { position: absolute; top: 78px; left: -14px; width: 28px; text-align: center; font: 600 .62rem var(--font); color: var(--faint); }
+.fn { position: absolute; top: 0; transform: translateX(-50%); width: 62px; display: flex; flex-direction: column; align-items: center; border: 0; background: none; color: var(--text); font: inherit; padding: 0; cursor: pointer; }
+.fn .fb { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; margin-bottom: 8px; background: var(--card-2); border: 1.5px solid var(--volt); font-size: 1.15rem; line-height: 1; box-shadow: var(--glow-volt); }
+.fn.relleno .fb { border-color: var(--cyan); color: var(--cyan); box-shadow: var(--glow-cyan); }
+.fn .fb svg.ic { width: 20px; height: 20px; margin: 0; }
+.fn .fd { width: 14px; height: 14px; border-radius: 50%; background: var(--navy); border: 3px solid var(--volt); margin-bottom: 4px; position: relative; z-index: 1; }
+.fn.relleno .fd { border-color: var(--cyan); }
+.fn.aviso .fb { border-style: dashed; }
+.fn b { font: 700 .82rem var(--font-display); letter-spacing: .02em; }
+.fn small { font-size: .68rem; color: var(--muted); line-height: 1.25; }
+.fn small.g { color: var(--link); font-weight: 700; }
+.fn:active .fb { transform: scale(.94); }
+.ftl-hint { padding: 0 .9rem; margin: .2rem 0 0; }
+:root[data-theme="light"] .fn .fd { background: #fff; }
+:root[data-theme="light"] .fline { box-shadow: none; }
+
+/* ---------- correcciones de la revisión de la barra ---------- */
+body.has-bar .toast { bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 950; }
+:root[data-theme="light"] .sheetbtn svg.ic { color: inherit; }
+:root[data-theme="light"] .sheetbtn:not(.go) svg.ic { color: var(--navy); }
+@media (max-height: 520px) { body.has-bar .tabbar { display: none; } }
+body.has-bar:has(input:focus, select:focus, textarea:focus) .tabbar { display: none; }
+dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
+:root[data-theme="light"] .installrow .ic-lg svg.ic { color: var(--navy); }
+:root[data-theme="light"] .cnum.fuente { color: var(--link); border-color: var(--link); }
+.tabbar, header.top { -webkit-backdrop-filter: blur(12px); }
+.tagline { margin: .2rem 0 .4rem; font: 700 .72rem var(--font-display); font-stretch: 112%; letter-spacing: .14em; text-transform: uppercase; background: var(--grad-brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root[data-theme="light"] .tagline { background: none; color: var(--muted); }

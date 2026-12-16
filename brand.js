@@ -1,6 +1,6 @@
 // TactikVelo · la marca dibujada en el lienzo con los mismos trazos que icons/mark.svg (sin imágenes externas).
 export const BRAND = {
-  name: 'TactikVelo', tagline: 'Planificador táctico de rutas',
+  name: 'TactikVelo', tagline: 'Planificador táctico de rutas · Estrategia y logística',
   navy: '#0B111E', volt: '#D2FF00', cyan: '#00E5FF', slate: '#233044', white: '#FFFFFF',
 };
 const TRAZOS = [

@@ -6,6 +6,7 @@ import { buildCheatSheet } from './chuleta.js';
 
 const main = document.getElementById('main');
 const dialog = document.getElementById('dialog');
+dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Datos de la versión anterior (claves ruta-*): se copian una sola vez a tv-* sin borrar las originales.
 try {
@@ -458,7 +459,7 @@ function dayPick(ev) {
 
 // ---------- Inicio ----------
 function renderHome() {
-  document.body.classList.remove('has-bar');
+  document.body.classList.remove('has-bar'); tabsUnwatch();
   windAnimStop();
   document.getElementById('change').hidden = true;
   if (map) { map.remove(); map = null; }
@@ -466,6 +467,7 @@ function renderHome() {
   const rec = store.get(K_REC, []);
   const lastRoute = last && rec.find((r) => r.id === last.id);
   main.innerHTML = `
+    <p class="tagline">Planificador táctico de rutas · Estrategia y logística</p>
     <p class="intro">Sube el track, di cuándo sales y mira el viento, el tiempo y las subidas a la hora a la que pasas por cada sitio.</p>
     <div class="step"><b>1</b><h2>Track</h2></div>
     ${lastRoute ? `<div class="resume">¿Sigues con <b>${esc(lastRoute.name)}</b> donde lo dejaste?
@@ -582,7 +584,7 @@ function eleHtml() {
     ${S.demErr ? `<p class="warn">${esc(S.demErr)}</p>` : ''}`;
 }
 function renderSetup() {
-  document.body.classList.remove('has-bar');
+  document.body.classList.remove('has-bar'); tabsUnwatch();
   windAnimStop();
   document.getElementById('change').hidden = true;
   if (map) { map.remove(); map = null; }
@@ -606,6 +608,7 @@ function renderSetup() {
 // ---------- Planificación ----------
 /** Marca la pestaña de la sección que se está viendo: la última cuyo borde superior ya ha pasado del 45 % de la pantalla. */
 let tabsOnScroll = null;
+function tabsUnwatch() { if (tabsOnScroll) { window.removeEventListener('scroll', tabsOnScroll); tabsOnScroll = null; } }
 function tabsWatch() {
   const ids = ['top', 'mapcard', 'sec-tiempo', 'sec-avit'];
   if (tabsOnScroll) window.removeEventListener('scroll', tabsOnScroll);
@@ -615,7 +618,7 @@ function tabsWatch() {
     let act = 'top';
     for (const id of ids) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= innerHeight * 0.45) act = id; }
     if (window.scrollY < 80) act = 'top';
-    document.querySelectorAll('.tabbar .tab[data-t]').forEach((t) => { const on = t.dataset.t === act; t.classList.toggle('on', on); if (on) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current'); });
+    document.querySelectorAll('.tabbar .tab[data-t]').forEach((t) => { const on = t.dataset.t === act; t.classList.toggle('on', on); if (on) t.setAttribute('aria-current', 'location'); else t.removeAttribute('aria-current'); });
   };
   tabsOnScroll = () => { if (!queued) { queued = true; requestAnimationFrame(pinta); } };
   window.addEventListener('scroll', tabsOnScroll, { passive: true });
@@ -653,7 +656,7 @@ function renderPlan() {
     <div id="rest"></div>
     ${foot()}
     <nav class="tabbar" aria-label="Secciones del plan">
-      <button type="button" class="tab on" data-act="tab" data-t="top" aria-current="true">${ic('route')}<span>Ruta</span></button>
+      <button type="button" class="tab on" data-act="tab" data-t="top" aria-current="location">${ic('route')}<span>Ruta</span></button>
       <button type="button" class="tab" data-act="tab" data-t="mapcard">${ic('map')}<span>Mapa</span></button>
       <button type="button" class="tab tab-go" data-act="llevar" aria-label="Llevar y compartir">${ic('share')}<span>Llevar</span></button>
       <button type="button" class="tab" data-act="tab" data-t="sec-tiempo">${ic('cloud')}<span>Tiempo</span></button>
@@ -1422,6 +1425,24 @@ function feeding() {
   }
   return tomas.map((x) => ({ ...x, d: R.distAtTime(P, S.tl.t, x.ms), grams: x.items.reduce((a, it) => a + (it.food?.hc || 0) * it.n, 0) }));
 }
+/** Línea de tiempo del avituallamiento: cada toma y cada relleno en su sitio, según la hora a la que pasas por él. */
+function feedTimelineHtml(tomas, F) {
+  const T = S.tl.total, hrs = Math.max(1, T / 3600000);
+  const nodos = [
+    ...tomas.map((f, i) => ({ ms: f.ms, tipo: 'toma', i, d: f.d, icono: [...tomaIcons(f)].slice(0, 2).join(''), g: f.grams, aviso: f.station !== undefined })),
+    ...F.refills.map((r) => ({ ms: r.ms, tipo: 'relleno', d: R.distAtTime(S.track.points, S.tl.t, r.ms) })),
+  ].sort((a, b) => a.ms - b.ms);
+  const pos = (ms) => Math.max(0, Math.min(100, (ms / T) * 100)).toFixed(2);
+  const horas = Array.from({ length: Math.floor(hrs) }, (_, h) => h + 1).filter((h) => h * 3600000 < T - 600000)
+    .map((h) => `<i class="fh" style="left:${pos(h * 3600000)}%"><b>${h} h</b></i>`).join('');
+  const html = nodos.map((n) => n.tipo === 'toma'
+    ? `<button type="button" class="fn toma${n.aviso ? ' aviso' : ''}" style="left:${pos(n.ms)}%" data-act="toma-open" data-i="${n.i}" aria-label="Toma a las ${hm(S.start + n.ms)}, km ${km(n.d)}"><span class="fb">${n.icono || ic('fork')}</span><span class="fd"></span><b>${hm(S.start + n.ms)}</b><small>km ${km(n.d)}</small>${n.g ? `<small class="g">${int(n.g)} g</small>` : ''}</button>`
+    : `<div class="fn relleno" style="left:${pos(n.ms)}%"><span class="fb">${ic('drop')}</span><span class="fd"></span><b>${hm(S.start + n.ms)}</b><small>km ${km(n.d)}</small><small class="g">relleno</small></div>`).join('');
+  return `<div class="ftl" role="group" aria-label="Línea de tiempo del avituallamiento">
+    <div class="ftl-ends"><span>${ic('flag')} Salida ${hm(S.start)}</span><span>Meta ${hm(S.start + T)} ${ic('flag')}</span></div>
+    <div class="ftl-scroll"><div class="ftl-in" style="--hrs:${hrs.toFixed(2)}"><span class="fline"></span>${horas}${html}</div></div>
+    <p class="hint ftl-hint">Desliza hacia los lados · toca una toma para cambiarla</p></div>`;
+}
 const tomaLabel = (f) => R.fuelLabel(f.items, foodsById());
 const tomaIcons = (f) => f.items.filter((it) => it.food).map((it) => it.food.icon).join('') || '🍴';
 /** Pasa a lista propia (la primera vez que se toca una toma), con una copia de cada alimento. */
@@ -1603,6 +1624,7 @@ function fuelHtml(tomas) {
       ${tot.low.length ? `<p class="warn-inline">Te quedas corto en la hora ${tot.low.map((h) => `${h + 1}ª`).join(', ')} (menos del 80 % de lo previsto).</p>` : ''}
       ${tot.caf > cafMax() ? `<p class="warn-inline">Más de ${int(cafMax())} mg de cafeína: mucho para una sola salida.</p>` : ''}
     </div>
+    ${feedTimelineHtml(tomas, F)}
     <label class="check"><input type="checkbox" id="feedmap" ${S.feedOnMap ? 'checked' : ''}> Ver las tomas en el perfil (en el mapa, con el botón de capas)</label>
     <details class="fuentes-det tomas-det" data-sec="tomas" ${S.open.tomas ? 'open' : ''}><summary><span class="when-closed">Ver las ${tomas.length} toma${tomas.length === 1 ? '' : 's'}, una por una</span><span class="when-open">Ocultar las tomas</span></summary>
     <ul class="mini-list tomas">${tomas.map((f, i) => `<li class="tappable"><button class="sv-item tomarow" data-act="toma-open" data-i="${i}">
@@ -2037,7 +2059,10 @@ document.addEventListener('click', async (e) => {
   else if (act === 'surf-reload') fetchSurface(true);
   else if (act === 'tab') {
     const id = b.dataset.t;
-    if (id.startsWith('sec-')) { S.view = 'completa'; S.open[id.slice(4)] = true; update(); }
+    if (id.startsWith('sec-')) {
+      const k = id.slice(4);
+      if (S.view !== 'completa' || !S.open[k]) { S.view = 'completa'; S.open[k] = true; update(); }
+    }
     if (id === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
     else document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
