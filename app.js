@@ -1314,6 +1314,20 @@ function renderFountains() {
       : (!S.fLoading && !S.fErr ? '<p class="hint">Aún no se han buscado.</p>' : '')}</div>`;
 }
 
+/** Minigráfico del perfil de una subida: una columna por tramo, coloreada por su pendiente. */
+function climbMini(c) {
+  const P = S.track.points, W = 176, H = 46, n = Math.max(10, Math.min(36, Math.round(c.length / 150))), len = c.end - c.start;
+  const es = Array.from({ length: n + 1 }, (_, i) => R.pointAt(P, c.start + (len * i) / n).es);
+  const lo = Math.min(...es), hi = Math.max(...es), x = (i) => (i / n) * W, y = (e) => H - 3 - ((e - lo) / (hi - lo || 1)) * (H - 12);
+  let cols = '';
+  for (let i = 0; i < n; i++) {
+    const g = (es[i + 1] - es[i]) / (len / n);
+    cols += `<polygon points="${x(i).toFixed(1)},${H} ${x(i).toFixed(1)},${y(es[i]).toFixed(1)} ${x(i + 1).toFixed(1)},${y(es[i + 1]).toFixed(1)} ${x(i + 1).toFixed(1)},${H}" fill="${R.gradeColor(g)}"/>`;
+  }
+  const line = es.map((e, i) => `${x(i).toFixed(1)},${y(e).toFixed(1)}`).join(' ');
+  return `<svg class="cmini" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${cols}<polyline points="${line}" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linejoin="round" opacity=".85"/><circle cx="${W - 3}" cy="${y(es[n]).toFixed(1)}" r="3" fill="var(--cyan)" stroke="var(--card)" stroke-width="1.2"/></svg>`;
+}
+const KIND_TXT = { cara: 'de cara', lateral: 'lateral', favor: 'a favor', poco: 'poco viento' };
 function renderClimbs() {
   const el = document.getElementById('climbs');
   if (!S.climbs.length) { el.innerHTML = '<p class="hint">Sin subidas: nada que suba 20 m o más al 3 % o más.</p>'; return; }
@@ -1331,8 +1345,13 @@ function renderClimbs() {
       La categoría sale de longitud × pendiente media, como en Strava: 4ª desde 8.000 (p. ej. 2 km al 4 %), 3ª desde 16.000, 2ª desde 32.000, 1ª desde 64.000 y especial desde 80.000.</p></details>
     ${list.length ? `<div class="climbs-row">${list.map((c) => {
       const w = wxAt(c.end), i = S.climbs.indexOf(c);
-      return `<button class="climb${i === S.climbSel ? ' sel' : ''}" data-act="climb-go" data-i="${i}" data-d="${c.start}"><span class="n" style="background:${catColor(c)};color:${catInk(c)}">${climbNo(c)}</span><span>${climbName(c) ? `<b class="cname">${esc(climbName(c))}</b>` : ''}<b>km ${km(c.start)}</b>
-        <small>${km(c.length)} km · ${pct(c.avg)} · ${int(c.gain)} m</small><small>${hm(at(c.start))} → ${hm(at(c.end))}${w && w.wind !== undefined ? ` · ${int(w.temp)} °C` : ''}</small></span></button>`;
+      const k = catOf(c), what = c.kind === 'puerto' || c.gain >= 100 ? 'Puerto' : 'Repecho';
+      const wind = w && w.wind !== undefined ? `<span class="cw"><i style="background:${pal()[w.rel.kind]}"></i>${int(w.wind)} km/h ${KIND_TXT[w.rel.kind] || ''} · ${int(w.temp)} °C</span>` : '';
+      return `<button class="climb${i === S.climbSel ? ' sel' : ''}" data-act="climb-go" data-i="${i}" data-d="${c.start}" aria-label="Subida ${climbNo(c)}, km ${km(c.start)}">
+        <span class="ctop"><span class="n" style="background:${catColor(c)};color:${catInk(c)}">${climbNo(c)}</span><span class="cttl">${climbName(c) ? `<b class="cname">${esc(climbName(c))}</b>` : ''}<b>km ${km(c.start)}</b></span><span class="ccat">${k ? (k === 'HC' ? 'HC' : `${k}ª`) : what}</span></span>
+        ${climbMini(c)}
+        <span class="cnums"><b>${km(c.length)} km</b><b>${pct(c.avg)}</b><b>${int(c.gain)} m</b></span>
+        <small>${hm(at(c.start))} → ${hm(at(c.end))} · cima a ${int(c.top)} m</small>${wind}</button>`;
     }).join('')}</div>${climbCard()}` : '<p class="hint">Ninguna con este filtro.</p>'}`;
 }
 /** Ficha de la subida elegida: datos, tramos más duros y perfil kilómetro a kilómetro con su pendiente. */
