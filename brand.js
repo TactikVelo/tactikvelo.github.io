@@ -14,7 +14,7 @@ export function drawMark(ctx, x, y, s) {
   ctx.translate(x, y); ctx.scale(k, k); ctx.translate(5, 1.5);
   const g = ctx.createLinearGradient(6, 8, 58, 58);
   g.addColorStop(0, BRAND.cyan); g.addColorStop(1, BRAND.volt);
-  ctx.strokeStyle = g; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.fillStyle = 'none';
+  ctx.strokeStyle = g; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const [w, d] of TRAZOS) { ctx.lineWidth = w; ctx.stroke(new Path2D(d)); }
   ctx.fillStyle = BRAND.volt; ctx.beginPath(); ctx.arc(41, 43, 3, 0, 7); ctx.fill();
   ctx.restore();

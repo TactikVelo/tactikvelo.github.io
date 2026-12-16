@@ -9,10 +9,11 @@ const dialog = document.getElementById('dialog');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Datos de la versión anterior (claves ruta-*): se copian una sola vez a tv-* sin borrar las originales.
 try {
-  if (localStorage.getItem('tv-ultima') === null) {
-    for (const k of ['recientes', 'ultima', 'despensa', 'calibrado', 'daltonismo', 'fuentes', 'superficie']) {
-      const v = localStorage.getItem(`ruta-${k}`); if (v !== null) localStorage.setItem(`tv-${k}`, v);
+  if (localStorage.getItem('tv-importado') === null) {
+    for (const k of ['recientes', 'ultima', 'despensa', 'calibrado', 'daltonismo', 'superficie']) {
+      const v = localStorage.getItem(`ruta-${k}`); if (v !== null && localStorage.getItem(`tv-${k}`) === null) localStorage.setItem(`tv-${k}`, v);
     }
+    localStorage.setItem('tv-importado', '1');
   }
 } catch { /* sin almacenamiento */ }
 const store = {
@@ -398,7 +399,7 @@ function renderBest() {
       ${sel !== null ? `<p class="readout"><b>${hm(sel)}</b>: ${int(hourAt('temperature_2m', sel))} °C, viento ${int(hourAt('wind_speed_10m', sel))} km/h (rachas ${int(hourAt('wind_gusts_10m', sel))} km/h), lluvia ${int(hourAt('precipitation_probability', sel) ?? 0)} %</p>` : ''}
       ${dayChart(day, h, sel)}
       ${sel !== null ? `<button class="btn primary block" data-act="best-apply" data-st="${sel}">Salir a las ${hm(sel)}</button>` : ''}
-      <div class="legend"><span><i style="background:#e8711a"></i>Temperatura (°C, eje izquierdo)</span><span><i style="background:var(--accent)"></i>Viento (km/h, eje derecho)</span><span><i style="background:#9cc7ef"></i>Lluvia (probabilidad)</span><span><i style="background:#f5c518"></i>Luz del día</span></div>
+      <div class="legend"><span><i style="background:#e8711a"></i>Temperatura (°C, eje izquierdo)</span><span><i style="background:var(--k-viento)"></i>Viento (km/h, eje derecho)</span><span><i style="background:#9cc7ef"></i>Lluvia (probabilidad)</span><span><i style="background:#f5c518"></i>Luz del día</span></div>
       <p class="hint">Toca la gráfica para elegir otra hora.</p>`;
   }
   dialog.innerHTML = `<div class="dlg best"><h3>Mejor hora de salida <button class="linkbtn" data-act="best-close" aria-label="Cerrar">✕</button></h3>
@@ -422,7 +423,7 @@ function dayChart(day, h, sel) {
   const line = (vals, y, color) => `<polyline points="${idx.map(([ms], k) => `${xs(ms).toFixed(1)},${y(vals[k]).toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2"/>`;
   const ticks = [0, 6, 12, 18].map((hh) => `<text x="${xs(day + hh * 3600000)}" y="${DH - 6}" text-anchor="middle">${String(hh).padStart(2, '0')}:00</text><line x1="${xs(day + hh * 3600000)}" x2="${xs(day + hh * 3600000)}" y1="${DP.t}" y2="${base}" stroke="var(--line)"/>`).join('');
   const lt = [tLo, (tLo + tHi) / 2, tHi].map((v) => `<text x="${DP.l - 4}" y="${yT(v) + 3}" text-anchor="end" style="fill:#e8711a">${int(v)}°</text>`).join('');
-  const rt = [0, wHi / 2, wHi].map((v) => `<text x="${DW - DP.r + 4}" y="${yW(v) + 3}" style="fill:var(--accent)">${int(v)}</text>`).join('');
+  const rt = [0, wHi / 2, wHi].map((v) => `<text x="${DW - DP.r + 4}" y="${yW(v) + 3}" style="fill:var(--k-viento)">${int(v)}</text>`).join('');
   const cur = sel !== null && sel >= day && sel <= day + 86400000 ? `<line x1="${xs(sel)}" x2="${xs(sel)}" y1="${DP.t - 8}" y2="${base}" stroke="var(--text)" stroke-dasharray="4 3"/>` : '';
   return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día">${ticks}${light}${bars}${line(temps, yT, '#e8711a')}${line(winds, yW, 'var(--accent)')}${lt}${rt}${cur}</svg>`;
 }
@@ -765,7 +766,7 @@ function tempColor(t) {
 const gustColor = (g) => { const f = Math.max(0, Math.min(1, g / 60)); return S.cb ? `hsl(${Math.round(210 - 182 * f)} 85% 45%)` : `hsl(${Math.round(120 - 120 * f)} 75% 42%)`; };
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 function segColor(w) {
-  if (!w || w.wind === undefined) return css('--accent') || '#284556';
+  if (!w || w.wind === undefined) return css('--w-poco') || '#8A94A6';
   if (S.mode === 'temp') return tempColor(w.temp);
   if (S.mode === 'rachas') return gustColor(w.gust);
   return pal()[w.rel.kind];
@@ -1058,7 +1059,7 @@ function windAnimStart() {
     if (!ANIM.canvas) return;
     if (!document.hidden && ANIM.field.length) {
       ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.09)'; ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = 'rgba(30,60,90,.55)'; ctx.lineWidth = 1.6;
+      ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = document.documentElement.dataset.theme === 'light' ? 'rgba(30,60,90,.55)' : 'rgba(225,238,255,.6)'; ctx.lineWidth = 1.6;
       while (ANIM.parts.length < 260) ANIM.parts.push(spawn());
       ctx.beginPath();
       for (const p of ANIM.parts) {
@@ -1242,7 +1243,7 @@ function focusAt(d) {
   document.getElementById('pinfo').innerHTML = txt;
   renderProfile();
   if (map) {
-    if (!cursorMarker) cursorMarker = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#284556', fillOpacity: 1 }).addTo(mapLayer);
+    if (!cursorMarker) cursorMarker = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#00E5FF', fillOpacity: 1 }).addTo(mapLayer);
     else cursorMarker.setLatLng([p.lat, p.lon]);
   }
   renderCharts();
@@ -1398,7 +1399,7 @@ const CW = 360, CH = 190, CP = { l: 34, r: 10, t: 24, b: 8 };
 const KIND_BG_STD = { cara: '#f3b4ae', lateral: '#f8d2ab', favor: '#a9dcb8', poco: '#dfe3e8' };
 const KIND_BG_CB = { cara: '#f2c2a0', lateral: '#f5e3a0', favor: '#a9cbe6', poco: '#dfe3e8' };
 const KIND_BG = new Proxy({}, { get: (_, k) => (S.cb ? KIND_BG_CB : KIND_BG_STD)[k] });
-const SERIES_COLOR = ['var(--accent)', '#e8711a'];
+const SERIES_COLOR = ['var(--k-viento)', '#e8711a'];
 function niceTicks(lo, hi, n = 4) {
   const span = hi - lo || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw);
@@ -1995,9 +1996,9 @@ document.addEventListener('click', async (e) => {
     if (sol) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
     try { localStorage.setItem('tv-theme', sol ? 'light' : 'dark'); } catch { /* sin almacenamiento */ }
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = sol ? '#F4F6FA' : '#0B111E';
-    render();
+    S.track ? render() : renderHome();
   }
-  else if (act === 'cb') { S.cb = !S.cb; try { localStorage.setItem('tv-daltonismo', S.cb ? '1' : '0'); } catch { /* sin almacenamiento */ } render(); }
+  else if (act === 'cb') { S.cb = !S.cb; try { localStorage.setItem('tv-daltonismo', S.cb ? '1' : '0'); } catch { /* sin almacenamiento */ } S.track ? render() : renderHome(); }
   else if (act === 'prof-axis') { S.profAxis = b.dataset.v; saveLast(); renderProfile(); }
   else if (act === 'prof-full') toggleProfFull();
   else if (act === 'map-full') { e.preventDefault(); document.getElementById('mapwrap').classList.toggle('full'); document.body.classList.toggle('noscroll'); setTimeout(() => map.invalidateSize(), 50); }

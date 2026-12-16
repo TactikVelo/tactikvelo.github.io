@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="vendor/leaflet-1.9.4/leaflet.css">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/estilo.css">
-  <script>try{var t=localStorage.getItem('tv-theme');if(t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script>try{var t=localStorage.getItem('tv-theme');if(t==='light'){document.documentElement.dataset.theme=t;document.querySelector('meta[name=theme-color]').content='#F4F6FA'}}catch(e){}</script>
 </head>
 <body>
   <header class="top">

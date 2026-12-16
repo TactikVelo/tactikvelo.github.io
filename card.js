@@ -123,7 +123,7 @@ async function drawMap(ctx, d, y0, H) {
  * Devuelve { blob, canvas, tiles } (tiles = teselas del mapa que se han podido cargar).
  */
 export async function buildCard(d) {
-  try { await Promise.all([document.fonts.load('800 40px Inter'), document.fonts.load('700 28px Inter')]); } catch { /* sin fuentes: sale con la del sistema */ }
+  try { await Promise.race([Promise.all([document.fonts.load('800 40px Inter'), document.fonts.load('700 28px Inter')]), new Promise((r) => setTimeout(r, 1500))]); } catch { /* sin fuentes: sale con la del sistema */ }
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = 2700;
   const ctx = cv.getContext('2d');

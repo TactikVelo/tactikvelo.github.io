@@ -30,7 +30,7 @@ function wrap(ctx, text, maxW, maxLines = 3) {
  * Devuelve { blob, canvas }.
  */
 export async function buildCheatSheet(d) {
-  try { await Promise.all([document.fonts.load('800 40px Inter'), document.fonts.load('700 28px Inter')]); } catch { /* sin fuentes: sale con la del sistema */ }
+  try { await Promise.race([Promise.all([document.fonts.load('800 40px Inter'), document.fonts.load('700 28px Inter')]), new Promise((r) => setTimeout(r, 1500))]); } catch { /* sin fuentes: sale con la del sistema */ }
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = 9000;
   const ctx = cv.getContext('2d');
@@ -40,7 +40,7 @@ export async function buildCheatSheet(d) {
   const P = d.track.points, total = d.track.distance;
 
   // cabecera
-  ctx.fillStyle = C.accent; ctx.font = `700 22px ${FONT}`; ctx.textAlign = 'left'; drawMark(ctx, M, y, 30); ctx.fillText(`${BRAND.name} · Chuleta`, M + 42, y + 21);
+  ctx.fillStyle = C.accent; ctx.font = `700 22px ${FONT}`; ctx.textAlign = 'left'; ctx.fillStyle = BRAND.navy; ctx.beginPath(); ctx.roundRect(M - 3, y - 3, 36, 36, 8); ctx.fill(); ctx.fillStyle = C.accent; drawMark(ctx, M, y, 30); ctx.fillText(`${BRAND.name} · Chuleta`, M + 42, y + 21);
   y += 30;
   ctx.fillStyle = C.ink; ctx.font = `800 44px ${FONT}`;
   for (const l of wrap(ctx, d.name, W - 2 * M, 2)) { y += 46; ctx.fillText(l, M, y); }
