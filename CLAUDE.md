@@ -1,0 +1,9 @@
+# TactikVelo
+
+App web estática (sin servidor) para planificar rutas en bici. Responde siempre en español.
+
+- Antes de tocar nada, lee `docs/NOTAS.md`.
+- Pruebas: `node --test tests/*.test.mjs`. Deben pasar antes de dar nada por terminado.
+- No dependas de nada fuera de este repositorio: sin `../` ni enlaces a otros proyectos.
+- Si cambias algo visible, comprueba el resultado en un navegador (Playwright) antes de darlo por bueno.
+- No publiques en `main` sin que el usuario lo pida.

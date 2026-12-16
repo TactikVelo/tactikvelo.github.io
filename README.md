@@ -1,0 +1,21 @@
+# TactikVelo
+
+Planificador táctico de rutas en bici: subes un .gpx o .fit y te dice a qué hora pasas por cada punto, con qué viento, temperatura y lluvia, qué subidas hay y qué comer y beber.
+
+Es una web estática: sin servidor, sin cuentas y sin claves. Todo se calcula en el navegador.
+
+## Probarla en local
+```
+python3 -m http.server 8000
+```
+Abre http://localhost:8000/ y pulsa «Probar con una ruta de ejemplo».
+
+## Pruebas
+```
+node --test tests/*.test.mjs
+```
+
+## Servicios externos (gratuitos)
+Open-Meteo (previsión y altitud del terreno), OpenStreetMap (mapa) y Overpass (fuentes, superficie y nombres de puertos).
+
+Notas de funcionamiento y decisiones tomadas: `docs/NOTAS.md`.
