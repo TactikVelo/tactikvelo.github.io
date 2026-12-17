@@ -1045,3 +1045,23 @@ test('hoja de ruta: descarta lo que cae fuera de la ruta y empareja la toma con 
   assert.deepEqual(rows.map((r) => r.kind), ['start', 'station', 'station', 'finish']);
   assert.deepEqual(rows.filter((r) => r.kind === 'station').map((r) => r.items.length), [0, 1], 'la toma va a la parada B');
 });
+
+test('vista rápida: alertas, tiempo por horas y filas pendientes', () => {
+  const H = 3600000, e0 = Date.UTC(2026, 5, 6, 7, 0), mk = (i, o = {}) => ({ eta: e0 + i * 0.5 * H, d: i * 5000, temp: 20, feels: 20, rainProb: 0, wind: 10, rel: { kind: 'favor' }, ...o });
+  const along = Array.from({ length: 9 }, (_, i) => mk(i));
+  assert.deepEqual(R.rideAlerts({ start: e0, end: e0 + 4 * H, along }), []);
+  assert.deepEqual(R.rideAlerts({ start: e0, end: e0 + 4 * H, sun: { rise: e0 + H, set: e0 + 9 * H }, along }), ['sales de noche']);
+  const dura = R.rideAlerts({ start: e0, end: e0 + 4 * H, along: [mk(0, { rainProb: 60 }), mk(1, { wind: 30 }), mk(2, { feels: 2 }), mk(3, { feels: 35 })] });
+  assert.equal(dura.length, 3, 'como mucho tres'); assert.deepEqual(dura.slice(0, 2), ['lluvia 60 %', 'viento fuerte']);
+  const hh = R.hourlyRows(along);
+  assert.ok(hh.length >= 4 && hh.length <= 8 && hh[0].eta === e0, 'una fila por hora, empezando por la salida');
+  assert.deepEqual(R.hourlyRows([]), []);
+  const rows = [{ kind: 'start', d: 0, ms: 0 }, { kind: 'climb', d: 1000, ms: 6e5 }, { kind: 'climb-start', d: 2000, ms: 1e6 }, { kind: 'climb-top', d: 3000, ms: 1.5e6 }, { kind: 'wp', type: 'peligro', d: 3500, ms: 1.6e6 },
+    { kind: 'wp', type: 'agua', d: 4000, ms: 2e6 }, { kind: 'toma', d: 5000, ms: 2.5e6 }, { kind: 'finish', d: 9000, ms: 5e6 }];
+  const antes = R.quickView({ rows, now: e0 - H, start: e0, total: 5e6 });
+  assert.equal(antes.mode, 'before'); assert.deepEqual(antes.rest.map((r) => r.kind), ['start', 'climb-start', 'wp', 'toma', 'finish'], 'sin repechos, cimas ni waypoints de peligro');
+  const durante = R.quickView({ rows, now: e0 + 1.2e6, start: e0, total: 5e6 });
+  assert.equal(durante.mode, 'during'); assert.equal(durante.done, 2); assert.equal(durante.rest[0].kind, 'wp'); assert.equal(durante.rest[0].next, true);
+  const despues = R.quickView({ rows, now: e0 + 9e6, start: e0, total: 5e6 });
+  assert.equal(despues.mode, 'after'); assert.equal(despues.rest.length, 0);
+});

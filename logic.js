@@ -1435,3 +1435,45 @@ export function hojaRutaRows({ distance, climbs = [], tomas = [], refills = [], 
   rows.push({ kind: 'finish', d: distance });
   return rows.filter((r) => Number.isFinite(r.d) && r.d >= 0 && r.d <= distance).sort((a, b) => a.d - b.d || HR_ORDER.indexOf(a.kind) - HR_ORDER.indexOf(b.kind));
 }
+
+// ---------- Vista rápida ----------
+/** Alertas de la salida, de más a menos importante (hasta 3). La usan el resumen de la sección 1 y la vista rápida. */
+export function rideAlerts({ start, end, sun = null, along = [] } = {}) {
+  const out = [], a = (along || []).filter((w) => w.wind !== undefined);
+  if (sun && start < sun.rise) out.push('sales de noche');
+  if (sun && end > sun.set) out.push('llegas de noche');
+  if (a.length) {
+    const rain = Math.max(...a.map((w) => w.rainProb ?? 0)); if (rain >= 40) out.push(`lluvia ${Math.round(rain)} %`);
+    const wind = Math.max(...a.map((w) => w.wind ?? 0)); if (wind >= 25) out.push('viento fuerte');
+    const cold = Math.min(...a.map((w) => w.feels ?? w.temp ?? 99)); if (cold <= 5) out.push(`frío ${Math.round(cold)} °C`);
+    const hot = Math.max(...a.map((w) => w.feels ?? w.temp ?? -99)); if (hot >= 32) out.push(`calor ${Math.round(hot)} °C`);
+  }
+  return out.slice(0, 3);
+}
+/** Tiempo por horas: la salida y una fila por hora (cada 2 h si dura más de 8), como mucho `max` filas. */
+export function hourlyRows(along, { max = 8 } = {}) {
+  const a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.eta));
+  if (!a.length) return [];
+  const H = 3600000, t0 = a[0].eta, t1 = a[a.length - 1].eta, step = (t1 - t0) / H > 8 ? 2 * H : H;
+  const near = (t) => a.reduce((b, w, i) => (Math.abs(w.eta - t) < Math.abs(a[b].eta - t) ? i : b), 0);
+  const idx = [0];
+  for (let t = Math.ceil(t0 / H) * H; t <= t1 + 1; t += step) { const i = near(t); if (!idx.includes(i)) idx.push(i); }
+  const pick = idx.sort((x, y) => x - y);
+  const keep = pick.length > max ? pick.filter((_, k) => k === 0 || k === pick.length - 1 || k % Math.ceil(pick.length / max) === 0).slice(0, max) : pick;
+  return keep.map((i) => ({ eta: a[i].eta, d: a[i].d, temp: a[i].temp, feels: a[i].feels, rainProb: a[i].rainProb ?? 0, wind: a[i].wind, kind: a[i].rel?.kind || 'lateral' }));
+}
+const QV_DROP = new Set(['climb', 'climb-top']);
+const QV_WP = new Set(['avit', 'oficial', 'agua']);
+/**
+ * Filas de la vista rápida: la hoja de ruta sin repechos, cimas ni waypoints que no sean de agua o comida.
+ * Con la salida en marcha (`now` entre la salida y la llegada) separa lo ya pasado de lo que queda y marca la siguiente.
+ * Las filas llevan `ms` (milisegundos desde la salida) puestos por quien llama.
+ */
+export function quickView({ rows = [], now = null, start = 0, total = 0 } = {}) {
+  const keep = rows.filter((r) => !QV_DROP.has(r.kind) && (r.kind !== 'wp' || QV_WP.has(r.type)));
+  const mode = now === null || now < start ? 'before' : now > start + total ? 'after' : 'during';
+  const elapsed = mode === 'during' ? now - start : -1;
+  const done = mode === 'after' ? keep.length : mode === 'during' ? keep.filter((r) => r.ms < elapsed).length : 0;
+  const rest = keep.slice(done).map((r, i) => (mode === 'during' && i === 0 ? { ...r, next: true } : r));
+  return { mode, done, rest };
+}
