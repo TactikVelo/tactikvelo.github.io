@@ -1789,3 +1789,22 @@ export function planSummary({ gph, hrs, totHc, drinkHc, tomas = [], need = 0, ca
     na: { target: naTarget, perH: naTotal / h },
   };
 }
+
+// ---------- Bidones que propone el plan ----------
+/**
+ * Cuántos bidones salen contigo y qué lleva cada uno, según el agua que necesitas, el calor y tus objetivos.
+ * Orientativo: parte de un 35 % de los hidratos en bebida (un 50 % con 25 °C o más, que cuesta más comer), con tope
+ * de 80 g/L (60 si bebes poco), y de un sodio de hasta 800 mg/L; lo que falte lo ponen las tomas y las pastillas.
+ */
+export function smartBottles({ totalMs, mlh, gph, naTarget = null, holders = 2, ml = 600, tempC = null }) {
+  const rate = mlh > 0 ? mlh : 500, size = ml > 0 ? ml : 600, hrs = Math.max(0, totalMs) / 3600000, need = rate * hrs;
+  const n = Math.max(1, Math.min(Math.max(1, holders), Math.ceil(need / size)));
+  const share = Math.min(0.6, typeof tempC === 'number' && tempC >= 25 ? 0.5 : 0.35), hcRate = (gph > 0 ? gph : 0) * share;
+  const hcPerMl = Math.min(hcRate / rate, rate < 400 ? 0.06 : 0.08);
+  const naPerMl = naTarget > 0 ? Math.min(naTarget / rate, 0.8) : 0;
+  const hc = Math.round(hcPerMl * size), na = Math.round((naPerMl * size) / 10) * 10;
+  return {
+    bottles: Array.from({ length: n }, () => ({ ml: size, hc, na, auto: false })),
+    why: { n, ml: size, mlh: rate, need, durMin: (size / rate) * 60, hcL: hcPerMl * 1000, naL: naPerMl * 1000, share: hcRate / (gph || 1), hcH: hcPerMl * rate, naH: naPerMl * rate },
+  };
+}

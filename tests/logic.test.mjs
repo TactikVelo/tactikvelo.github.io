@@ -1282,3 +1282,40 @@ test('informe del plan: estado de los hidratos, tomas de parada y agua', () => {
   assert.equal(ok.water.short, 600);
   assert.equal(R.planSummary({ ...base, totHc: 270, drinkHc: 36, hrs: 0 }).hc.total > 0, true);
 });
+
+test('bidones inteligentes: número, tamaño del cliente, concentraciones y topes', () => {
+  const H = 3600000, base = { gph: 90, holders: 2, ml: 600, naTarget: 450, tempC: 15 };
+  const a = R.smartBottles({ ...base, totalMs: 3 * H, mlh: 500 });            // 1,5 l → 3 bidones, caben 2
+  assert.equal(a.bottles.length, 2); assert.equal(a.bottles[0].ml, 600);
+  assert.equal(R.smartBottles({ ...base, totalMs: 1 * H, mlh: 500 }).bottles.length, 1);   // 0,5 l: basta uno
+  assert.equal(R.smartBottles({ ...base, totalMs: 6 * H, mlh: 500, holders: 3 }).bottles.length, 3);
+  assert.equal(R.smartBottles({ ...base, totalMs: 6 * H, mlh: 500, holders: 1 }).bottles.length, 1);
+  // la bebida no pasa del objetivo ni de 80 g/L, y el sodio de 800 mg/L
+  for (const [mlh, t] of [[300, 5], [500, 15], [900, 35]]) {
+    const r = R.smartBottles({ ...base, totalMs: 4 * H, mlh, tempC: t });
+    assert.ok(r.why.hcL <= 80.01 && r.why.naL <= 800.01, `${mlh}: ${JSON.stringify(r.why)}`);
+    assert.ok(r.why.hcH <= 90 * 0.6 + 0.01, 'la bebida sola no pasa del 60 % del objetivo');
+  }
+  assert.ok(R.smartBottles({ ...base, totalMs: 4 * H, mlh: 300 }).why.hcL <= 60.01, 'bebiendo poco, máximo 60 g/L');
+  // calor → más hidratos en bebida; sin objetivo de sodio → bidón sin sal
+  assert.ok(R.smartBottles({ ...base, totalMs: 4 * H, mlh: 700, tempC: 30 }).why.share > R.smartBottles({ ...base, totalMs: 4 * H, mlh: 700, tempC: 10 }).why.share);
+  assert.equal(R.smartBottles({ ...base, totalMs: 4 * H, mlh: 500, naTarget: null }).bottles[0].na, 0);
+  // casos raros: sin ml/h, sin duración, tamaño 0
+  const z = R.smartBottles({ gph: 90, totalMs: 0, mlh: 0, ml: 0 });
+  assert.equal(z.bottles.length, 1); assert.ok(z.bottles[0].ml > 0);
+  // el plan de agua cuadra con drinkPlan: un bidón de 600 a 500 ml/h dura 1 h 12
+  const dp = R.drinkPlan(2 * H, { mlh: 500, bottles: R.bottlesFrom(R.smartBottles({ ...base, totalMs: 2 * H, mlh: 500 }).bottles), holders: 2 });
+  assert.ok(Math.abs(dp.carried - 1200) < 1);
+});
+
+test('bidones inteligentes: casos límite (sin objetivo, más sitios que bidones, sodio redondeado, relleno de agua)', () => {
+  const H = 3600000, z = R.smartBottles({ totalMs: 2 * H, mlh: 500, gph: 0, naTarget: 400, holders: 6 });
+  assert.equal(z.bottles.length, 2, 'con 6 sitios solo salen los que hacen falta');
+  assert.ok(Number.isFinite(z.bottles[0].hc) && z.bottles[0].hc === 0, 'sin objetivo de hidratos, el bidón no lleva');
+  assert.equal(z.bottles[0].na % 10, 0, 'el sodio va redondeado a 10');
+  assert.ok(R.smartBottles({ totalMs: 3 * H, mlh: 600, gph: 90, tempC: 25 }).why.share > R.smartBottles({ totalMs: 3 * H, mlh: 600, gph: 90, tempC: 24.9 }).why.share, 'a 25 °C justos ya cuenta como calor');
+  // un relleno de agua no aporta hidratos ni sodio después de rellenar
+  const bot = R.bottlesFrom([{ ml: 600, hc: 60, na: 600 }]), agua = { hc: 0, na: 0, ml: 500 };
+  const sp = R.drinkPlan(3 * H, { mlh: 600, bottles: bot, holders: 1, refills: [1 * H], refill: agua });
+  assert.ok(Math.abs(sp.hcAt(1 * H) - 60) < 0.5 && Math.abs(sp.hcAt(3 * H) - sp.hcAt(1 * H)) < 0.01, 'tras el relleno de agua ya no entran hidratos');
+});

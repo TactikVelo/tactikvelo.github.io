@@ -634,3 +634,8 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .plan-rep li { overflow-wrap: anywhere; padding: .45rem 0 .45rem .7rem; border-left: 2px solid var(--line-strong); font-size: .9rem; line-height: 1.4; }
 .plan-rep li b:first-child { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .04em; font-size: .86em; }
 .plan-rep .bad { color: var(--bad); font-weight: 600; }
+
+.bsm { margin: .2rem 0 .5rem; } .bsm .inline { margin-top: .3rem; }
+.fuentes li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; } .fuentes li .sv-item { flex: 1 1 12rem; min-width: 0; }
+.fuentes li .fav { align-self: center; min-height: 44px; white-space: nowrap; }
+.fuentes li.avoided .sv-item { opacity: .45; text-decoration: line-through; }
