@@ -644,7 +644,7 @@ function renderPlan() {
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
       <details class="more"><summary>¿Qué significan los colores?</summary><p class="hint" id="mapexp"></p></details>
-      <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button><small class="muted">Qué se ve en el mapa: botón «Capas», arriba a la derecha del mapa.</small></div>
+      <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button></div>
       </div>
     </details>
     <details class="card2 sub fsub" id="profbox" data-sec="subperfil" ${isOpen('subperfil', true) ? 'open' : ''}>

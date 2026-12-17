@@ -538,3 +538,10 @@ body.menuopen { overflow: hidden; }
 .menu-top .mark { width: 34px; height: 34px; border-radius: 0; }
 .menu-top .word { font-family: var(--font-display); font-stretch: 125%; font-weight: 800; letter-spacing: .06em; font-size: 1.15rem; color: var(--text); }
 .menu-top .word b { font-weight: 800; color: var(--tick); }
+
+/* Perfil: Eje y Color alineados, compactos y en una sola fila (la pantalla completa a la derecha) */
+.prof-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .6rem; }
+.prof-tools .tg { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; }
+.prof-tools .tg .lbl { font: 600 .65rem var(--font); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.prof-tools .seg.mini button { min-height: 40px; padding: .3rem .45rem; font-size: .8rem; }
+.prof-tools .prof-full { margin-left: auto; align-self: flex-end; min-width: 46px; min-height: 46px; }
