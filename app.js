@@ -347,7 +347,7 @@ async function overpass(query, timeoutMs = 75000, signal = null) {
 
 /** Fuentes de agua de OpenStreetMap a menos de 500 m (se guardan por ruta; «Buscar las más recientes» las vuelve a pedir). */
 const K_FONT = 'tv-osm3'; // fuentes y, en la misma consulta, collados, picos y poblaciones (puertos y perfil)
-store.del('tv-fuentes'); store.del('tv-osm2'); // cachés anteriores: sin ciudades ni habitantes
+store.del('tv-fuentes'); store.del('tv-osm2'); try { localStorage.removeItem('tv-theme'); } catch { /* sin almacenamiento */ } // el modo oscuro y «Modo sol» ya no existen; // cachés anteriores: sin ciudades ni habitantes
 async function fetchFountains(force = false, sig = ROUTE_CTL.signal) {
   if (S.fLoading || !S.full) return;
   const id = S.id;
@@ -688,7 +688,7 @@ async function installApp() {
   if (!dialog.open) dialog.showModal();
 }
 const foot = () => `<p class="foot">Previsión: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.
-  El track y tus ajustes se guardan solo en este dispositivo. · <button class="linkbtn" data-act="sol">Modo sol: ${document.documentElement.dataset.theme === 'light' ? 'sí' : 'no'}</button></p>`;
+  El track y tus ajustes se guardan solo en este dispositivo.</p>`;
 
 async function readFile(file) {
   try {
@@ -1107,7 +1107,7 @@ function renderLegend() {
   const ms = document.getElementById('mapsum'); if (ms) ms.textContent = S.mode === 'track' ? 'Track en un color; el viento, en flechas' : `Coloreado por ${({ viento: 'viento', rachas: 'rachas', temp: 'temperatura', superficie: 'firme' })[S.mode] || 'viento'}`;
   const p = pal();
   if (S.mode === 'track') {
-    el.innerHTML = `<b>Track</b>${sw(css('--tick') || '#D2FF00', 'Tu ruta, con flechas de sentido')}<br><b>Flechas</b><span>hacia dónde sopla el viento, con el color de cómo te pilla; toca una para verlo</span>`;
+    el.innerHTML = `<b>Track</b>${sw('#D2FF00', 'Tu ruta, con flechas de sentido')}<br><b>Flechas</b><span>hacia dónde sopla el viento, con el color de cómo te pilla; toca una para verlo</span>`;
   } else if (S.mode === 'superficie') {
     el.innerHTML = `<b>Track</b>${['carretera', 'pista', 'sendero', ''].map((k) => sw(surfColor(k), SURF[k])).join('')}`;
   } else if (S.mode === 'temp') {
@@ -1142,11 +1142,11 @@ function drawMap() {
   if (!fitted && map.getContainer().clientWidth > 0) { map.invalidateSize(); map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [16, 16] }); fitted = true; }
   const cuts = S.samples.map((s) => s.d);
   // borde oscuro bajo el track, en todos los modos: separa la línea del mapa sin filtros que pesen en el móvil
-  L.polyline(P.map((p) => [p.lat, p.lon]), { color: css('--bg') || '#0B111E', weight: 9, opacity: .85, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapLayer);
+  L.polyline(P.map((p) => [p.lat, p.lon]), { color: '#0B111E', weight: 9, opacity: .9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapLayer);
   const piece = (d0, d1, color) => { const a = R.indexAt(P, d0), b = R.indexAt(P, d1); L.polyline(P.slice(Math.max(0, a - 1), b + 1).map((p) => [p.lat, p.lon]), { color, weight: 6, opacity: .9 }).addTo(mapLayer); };
   if (S.mode === 'track') {
-    // una sola línea en volt (verde oliva en Modo sol) con flechitas de sentido
-    L.polyline(P.map((p) => [p.lat, p.lon]), { color: css('--tick') || '#D2FF00', weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapLayer);
+    // una sola línea en volt con carcasa marino y flechitas de sentido
+    L.polyline(P.map((p) => [p.lat, p.lon]), { color: '#D2FF00', weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapLayer);
   } else if (S.mode === 'superficie' && S.surf) {
     // por firme: tramos de carretera, pista y sendero; lo que aún no se sabe, en gris claro
     const segs = surfSegs(), known = segs.length ? segs[segs.length - 1].d1 : 0;
@@ -1401,7 +1401,7 @@ function windAnimStart() {
     if (!ANIM.canvas) return;
     if (!document.hidden && ANIM.field.length) {
       ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.09)'; ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = document.documentElement.dataset.theme === 'light' ? 'rgba(30,60,90,.55)' : 'rgba(225,238,255,.6)'; ctx.lineWidth = 1.6;
+      ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = 'rgba(30,60,90,.55)'; ctx.lineWidth = 1.6;
       while (ANIM.parts.length < 260) ANIM.parts.push(spawn());
       ctx.beginPath();
       for (const p of ANIM.parts) {
@@ -1690,7 +1690,7 @@ function drawArrows() {
     placed.push(px);
     // finas y con el color de cómo te pilla (el de la leyenda); la fuerza y cómo te pilla salen al tocar
     const col = segColor(w);   // el mismo color que el track y la leyenda
-    const html = `<div class="warrow"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${css('--bg') || '#0B111E'}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+    const html = `<div class="warrow"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="#0B111E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
     L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'warrow-wrap', iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2], html }), zIndexOffset: -500, riseOnHover: true, keyboard: false })
       .on('click', () => focusAt(d))
       .bindPopup(() => windPopup(d, w), { offset: [0, -10], autoPanPadding: [20, 20] })
@@ -3070,7 +3070,6 @@ function menuHtml() {
     ${sub('f-equipo', 'Equipo para la salida')}
     ${sec('sec-compare', '06', 'Después de la salida')}
     <div class="mh">Ajustes</div>
-    ${act('sol', `<span>Modo sol</span>${st(document.documentElement.dataset.theme === 'light')}`)}
     ${act('sec-all', '<span>Plegar todas las secciones</span>', 'data-v="0"')}
     ${act('sec-all', '<span>Abrir todas las secciones</span>', 'data-v="1"')}
     ${isStandalone() ? '' : act('install', '<span>Instalar la app</span>')}
@@ -3410,13 +3409,6 @@ document.addEventListener('click', async (e) => {
     else if (what === 'chuleta') openChuleta();
     else if (what === 'tubo') openTubo();
     else if (what === 'link') linkAction(true);
-  }
-  else if (act === 'sol') {   // «Modo sol»: tema claro para leerla a pleno sol; el oscuro es el de siempre
-    const sol = document.documentElement.dataset.theme !== 'light';
-    if (sol) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
-    try { localStorage.setItem('tv-theme', sol ? 'light' : 'dark'); } catch { /* sin almacenamiento */ }
-    const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = sol ? '#F4F6FA' : '#0B111E';
-    S.track ? render() : renderHome();
   }
   else if (act === 'prof-axis') { S.profAxis = b.dataset.v; saveLast(); renderProfile(); }
   else if (act === 'sec-close') { const el = document.getElementById(`sec-${b.dataset.k}`); if (el) { el.open = false; el.scrollIntoView({ block: 'start' }); el.querySelector(':scope > summary')?.focus({ preventScroll: true }); } }

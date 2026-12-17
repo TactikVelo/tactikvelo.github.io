@@ -12,7 +12,8 @@ test('TactikVelo: el manifest permite instalarla como app propia', () => {
   assert.equal(m.scope, './');
   assert.equal(m.id, './');
   assert.equal(m.name, 'TactikVelo');
-  assert.equal(m.theme_color.toUpperCase(), '#0B111E');
+  assert.equal(m.theme_color.toUpperCase(), '#FFFFFF');
+  assert.equal(m.background_color.toUpperCase(), '#F4F6F8');
   assert.equal(m.short_name, 'TactikVelo');
   const sizes = m.icons.map((i) => i.sizes);
   assert.ok(sizes.includes('192x192') && sizes.includes('512x512'));

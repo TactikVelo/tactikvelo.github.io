@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const tokens = read('css/tokens.css');
 
-/** Valor de una variable dentro de un bloque (`:root {` o `:root[data-theme="light"] {`). */
+/** Valor de una variable dentro de un bloque (`:root {`). Hay un solo aspecto: blanco técnico. */
 function bloque(inicio) {
   const i = tokens.indexOf(inicio); assert.ok(i >= 0, `falta el bloque ${inicio}`);
   return tokens.slice(i, tokens.indexOf('}', i));
@@ -22,8 +22,8 @@ test('la paleta de marca es la de TactikVelo', () => {
   assert.equal(variable(o, 'slate').toUpperCase(), '#233044');
 });
 
-test('contraste del texto (WCAG AA, 4,5:1) en modo oscuro y en modo sol', () => {
-  for (const [nombre, b] of [['oscuro', bloque(':root {')], ['sol', bloque(':root[data-theme="light"] {')]]) {
+test('contraste del texto (WCAG AA, 4,5:1) en el aspecto claro', () => {
+  for (const [nombre, b] of [['claro', bloque(':root {')]]) {
     for (const [t, f] of [['text', 'bg'], ['text', 'card'], ['muted', 'card'], ['muted', 'bg'], ['on-accent', 'accent'], ['link', 'card'], ['bad', 'card'], ['ok', 'card']]) {
       const c = contraste(variable(b, t), variable(b, f));
       assert.ok(c >= 4.5, `${nombre}: --${t} sobre --${f} = ${c.toFixed(2)}:1`);
@@ -31,9 +31,9 @@ test('contraste del texto (WCAG AA, 4,5:1) en modo oscuro y en modo sol', () => 
   }
 });
 
-test('contraste de los colores de datos: textos 4,5:1 y gráficos 3:1 sobre el fondo y la tarjeta, en los dos temas', () => {
+test('contraste de los colores de datos: textos 4,5:1 y gráficos 3:1 sobre el fondo y la tarjeta', () => {
   const textos = ['k-viento-txt', 'k-temp-txt', 'k-luz-txt', 'faint'], graficos = ['k-viento', 'k-temp', 'k-lluvia', 'k-luz'];
-  for (const [nombre, b] of [['oscuro', bloque(':root {')], ['sol', bloque(':root[data-theme="light"] {')]]) {
+  for (const [nombre, b] of [['claro', bloque(':root {')]]) {
     for (const f of ['bg', 'card', 'surface']) {
       for (const t of textos) { const c = contraste(variable(b, t), variable(b, f)); assert.ok(c >= 4.5, `${nombre}: --${t} sobre --${f} = ${c.toFixed(2)}:1`); }
       if (f !== 'surface') for (const t of graficos) { const c = contraste(variable(b, t), variable(b, f)); assert.ok(c >= 3, `${nombre}: --${t} sobre --${f} = ${c.toFixed(2)}:1`); }
@@ -41,17 +41,36 @@ test('contraste de los colores de datos: textos 4,5:1 y gráficos 3:1 sobre el f
   }
 });
 
-test('lenguaje «hoja de ruta»: volt y cian como dato (4,5:1) y línea de control 3:1, en los dos temas', () => {
-  const oscuro = bloque(':root {');
-  // en oscuro --tick y --meteo apuntan a la marca (var(--volt) / var(--cyan)); en sol llevan su propio hexadecimal
-  const dato = (b, n, marca) => (new RegExp(`--${n}:\\s*var\\(--${marca}\\)`).test(b) ? variable(oscuro, marca) : variable(b, n));
-  for (const [nombre, b] of [['oscuro', oscuro], ['sol', bloque(':root[data-theme="light"] {')]]) {
-    for (const f of ['bg', 'card']) {
-      const fondo = variable(b, f);
-      for (const [t, marca] of [['tick', 'volt'], ['meteo', 'cyan']]) { const c = contraste(dato(b, t, marca), fondo); assert.ok(c >= 4.5, `${nombre}: --${t} sobre --${f} = ${c.toFixed(2)}:1`); }
-      const c = contraste(variable(b, 'line-strong'), fondo); assert.ok(c >= 3, `${nombre}: --line-strong sobre --${f} = ${c.toFixed(2)}:1`);
-    }
+test('lenguaje «hoja de ruta» en claro: volt, cian y ámbar solo como relleno con tinta marino; texto de dato y línea de control con contraste', () => {
+  const b = bloque(':root {'), navy = variable(b, 'navy');
+  // relleno de marca con tinta marino (texto sobre el relleno) y filete marino de 1 px contra el fondo (≥ 3:1 para el borde)
+  for (const n of ['volt', 'cyan', 'amber']) {
+    const c = contraste(navy, variable(b, n)); assert.ok(c >= 7, `tinta marino sobre --${n} = ${c.toFixed(2)}:1`);
   }
+  for (const f of ['bg', 'card']) {
+    const fondo = variable(b, f);
+    for (const t of ['tick', 'meteo', 'warn']) { const c = contraste(variable(b, t), fondo); assert.ok(c >= 4.5, `--${t} como texto sobre --${f} = ${c.toFixed(2)}:1`); }
+    const c = contraste(variable(b, 'line-strong'), fondo); assert.ok(c >= 3, `--line-strong sobre --${f} = ${c.toFixed(2)}:1`);
+    assert.ok(contraste(navy, fondo) >= 15, 'el filete marino se ve sobre el fondo');
+  }
+});
+
+test('un solo aspecto: ni variante oscura ni «Modo sol», sin degradados ni sombras difuminadas', () => {
+  for (const f of ['css/tokens.css', 'css/base.css', 'css/app.css', 'css/estilo.css', 'index.html', 'app.js']) {
+    const s = read(f);
+    assert.ok(!/data-theme/.test(s.replace(/localStorage\.removeItem\('tv-theme'\)/, '')), `${f}: queda data-theme`);
+    assert.ok(!/prefers-color-scheme/.test(s), `${f}: prefers-color-scheme`);
+    assert.ok(!/backdrop-filter/.test(s), `${f}: backdrop-filter (cristal)`);
+  }
+  for (const n of ['sh-1', 'sh-2', 'glow-volt', 'glow-cyan']) assert.ok(new RegExp(`--${n}:\\s*none`).test(tokens), `--${n} debe valer none`);
+  assert.ok(/color-scheme:\s*light/.test(tokens) && !/color-scheme:\s*dark/.test(tokens));
+  for (const f of ['css/base.css', 'css/app.css', 'css/estilo.css']) {
+    const s = read(f);
+    assert.ok(!/(^|[^-])(linear|radial)-gradient\(/.test(s.replace(/repeating-(linear|radial)-gradient/g, '')), `${f}: degradado (solo se admiten las tramas repeating-* que son datos, como «sin agua»)`);
+    // sombras: ninguna con desenfoque; se admiten aros y barras (desenfoque 0), «none» y las variables de sombra, que valen none en tokens.css
+    for (const m of s.matchAll(/box-shadow:\s*([^;}]+)[;}]/g)) { const v = m[1].trim(); if (/^(none|var\(--(glow|sh)-)/.test(v)) continue; for (const sh of v.split(/,(?![^(]*\))/)) assert.ok(!/^\s*(inset\s+)?-?[\d.]+(px)?\s+-?[\d.]+(px)?\s+0*[1-9][\d.]*px/.test(sh), `${f}: sombra con desenfoque «${sh.trim()}» (se admiten aros y barras sin desenfoque)`); }
+  }
+  assert.ok(!/#0B111E/i.test(read('app.js').match(/theme-color[^\n]*/)?.[0] || ''), 'theme-color ya no es marino');
 });
 
 test('sin fuentes ni recursos de estilo externos: todo se sirve desde el proyecto', () => {

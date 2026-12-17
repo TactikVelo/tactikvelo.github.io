@@ -42,7 +42,7 @@ label.check input { width: 22px; height: 22px; min-height: 0; accent-color: var(
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 46px; padding: .6rem 1.05rem; font: inherit; font-weight: 650; border-radius: var(--r); border: 1px solid var(--line); background: var(--card); color: var(--text); text-decoration: none; cursor: pointer; text-align: center; box-shadow: var(--sh-1); }
 .btn:active { transform: translateY(1px); }
-.btn.primary, .btn.go { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 30%, transparent); }
+.btn.primary, .btn.go { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.go { padding: .9rem; font-size: 1.05rem; }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
 .btn.ghost { background: transparent; box-shadow: none; }
