@@ -656,8 +656,9 @@ function renderPlan() {
     <div id="top"></div>
     <details class="sec" id="sec-resumen" data-sec="resumen" ${isOpen('resumen', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">01</span><span class="sect"><b>Salida</b><small><span class="when-open">Hora, viento, temperatura, lluvia, luz y puertos</span><span class="when-closed" id="s1sum"></span></small></span><span class="ver">${verTxt('resumen', true)}</span></summary><div id="s1"></div></details>
     <details class="sec" id="sec-mapa" data-sec="mapa" ${isOpen('mapa', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">02</span><span class="sect"><b>Mapa, perfil y subidas</b><small><span class="when-open">Colorea por viento, temperatura o firme</span><span class="when-closed" id="s2sum"></span></small></span><span class="ver">${verTxt('mapa', true)}</span></summary>
-    <details class="card2 sub" id="mapcard" data-sec="submapa" ${isOpen('submapa', true) ? 'open' : ''}>
-      <summary class="subhead"><h3>El mapa</h3><span class="ver">${verTxt('submapa', true)}</span></summary>
+    <details class="card2 sub fsub" id="mapcard" data-sec="submapa" ${isOpen('submapa', true) ? 'open' : ''}>
+      <summary class="subhead"><h3>El mapa<small class="fsum" id="mapsum"></small></h3><span class="ver">${verTxt('submapa', true)}</span></summary>
+      <div class="subbody">
       <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
@@ -665,17 +666,20 @@ function renderPlan() {
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
       <details class="more"><summary>¿Qué significan los colores?</summary><p class="hint" id="mapexp"></p></details>
       <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button><small class="muted">Qué se ve en el mapa: botón «Capas», arriba a la derecha del mapa.</small></div>
+      </div>
     </details>
-    <details class="card2 sub" id="profbox" data-sec="subperfil" ${isOpen('subperfil', true) ? 'open' : ''}>
-      <summary class="subhead"><h3>El perfil</h3><span class="ver">${verTxt('subperfil', true)}</span></summary>
+    <details class="card2 sub fsub" id="profbox" data-sec="subperfil" ${isOpen('subperfil', true) ? 'open' : ''}>
+      <summary class="subhead"><h3>El perfil<small class="fsum" id="profsum"></small></h3><span class="ver">${verTxt('subperfil', true)}</span></summary>
+      <div class="subbody">
       <div id="rangebar"></div>
       <div class="prof-tools"><div class="tg"><span class="lbl">Eje</span><div class="seg mini" id="profaxis"></div></div><div class="tg"><span class="lbl">Color</span><div class="seg mini" id="profcolor"></div></div><button class="btn small icon-only prof-full" data-act="prof-full" aria-label="Perfil a pantalla completa" title="Pantalla completa">${ic('expand')}</button></div>
       <p id="pinfo" class="readout">Toca el perfil para ver la hora, el tiempo y el viento en ese punto.</p>
       <div id="profile"></div>
       <div id="pzoom"></div>
       <p class="hint">Toca para ampliar · arrastra los extremos para quedarte con un tramo.</p>
+      </div>
     </details>
-    <details class="card2 sub" id="climbs" data-sec="subclimbs" ${isOpen('subclimbs', true) ? 'open' : ''}></details>
+    <details class="card2 sub fsub" id="climbs" data-sec="subclimbs" ${isOpen('subclimbs', true) ? 'open' : ''}></details>
     <div id="fountains"></div>
     ${closeBtn('mapa')}
     </details>
@@ -885,6 +889,7 @@ function headShare() {
 const sw = (c, l) => `<span><i style="background:${c}"></i>${l}</span>`;
 function renderLegend() {
   const el = document.getElementById('legend');
+  const ms = document.getElementById('mapsum'); if (ms) ms.textContent = `Coloreado por ${({ viento: 'viento', rachas: 'rachas', temp: 'temperatura', superficie: 'firme' })[S.mode] || 'viento'}`;
   const p = pal();
   if (S.mode === 'superficie') {
     el.innerHTML = `<b>Track</b>${['carretera', 'pista', 'sendero', ''].map((k) => sw(surfColor(k), SURF[k])).join('')}`;
@@ -1118,6 +1123,7 @@ function renderRangeBar() {
     <button class="btn small primary" data-act="range-off">Volver a la ruta entera</button></div>`;
 }
 function renderProfile() {
+  const ps = document.getElementById('profsum'); if (ps) ps.textContent = `Eje ${S.profAxis === 'horas' ? 'horas' : 'km'} · color por ${S.profColor === 'pendiente' ? 'pendiente' : 'subidas'}`;
   document.getElementById('profile').innerHTML = `${profileSvg()}
     ${S.profColor === 'pendiente'
       ? '<div class="legend"><b>Pendiente</b><span><i style="background:var(--g1)"></i>&lt; 3 % y bajadas</span><span><i style="background:var(--g2)"></i>3-6 %</span><span><i style="background:var(--g3)"></i>6-9 %</span><span><i style="background:var(--g4)"></i>9-12 %</span><span><i style="background:var(--g5)"></i>&gt; 12 %</span></div>'
@@ -1493,7 +1499,7 @@ function renderFountains() {
   const sum = S.fountains ? `${list.length ? `${list.length} fuente${list.length > 1 ? 's' : ''}` : 'ninguna'}${S.showFont ? ' · en mapa y perfil' : ' · ocultas'}` : S.fLoading ? 'buscando…' : 'sin buscar';
   el.innerHTML = `${S.fLoading ? '<p class="hint">Buscando fuentes de agua en OpenStreetMap… (puede tardar unos segundos por cada 30 km)</p>' : ''}
     ${S.fErr ? `<p class="warn">${esc(S.fErr)}</p>` : ''}
-    <details class="card2 sub fsub" data-sec="f-fuentes" ${isOpen('f-fuentes', false) ? 'open' : ''}><summary class="subhead"><h3>${ic('drop')} Fuentes de agua<small class="fsum">${sum}</small></h3><span class="ver">${verTxt('f-fuentes', false)}</span></summary><div class="subbody">
+    <details class="card2 sub fsub" data-sec="f-fuentes" ${isOpen('f-fuentes', false) ? 'open' : ''}><summary class="subhead"><h3>Fuentes de agua<small class="fsum">${sum}</small></h3><span class="ver">${verTxt('f-fuentes', false)}</span></summary><div class="subbody">
     <label class="check sw"><input type="checkbox" id="showfont" ${S.showFont ? 'checked' : ''}> Ver las fuentes en el mapa y el perfil</label>
     ${S.fountains ? `<p>${list.length ? `<b>${list.length}</b> fuente${list.length > 1 ? 's' : ''}` : 'Ninguna fuente'} a menos de 500 m de la ruta <span class="muted">(OpenStreetMap, ${when})</span>.
       <button class="linkbtn" data-act="fuentes-reload">Buscar las más recientes</button></p>
@@ -1521,7 +1527,7 @@ function climbMini(c) {
 const KIND_TXT = { cara: 'de cara', lateral: 'lateral', favor: 'a favor', poco: 'poco viento' };
 function renderClimbs() {
   const el = document.getElementById('climbs');
-  const head = (n) => `<summary class="subhead"><h3>Subidas ${n}</h3><span class="ver">${verTxt('subclimbs', true)}</span></summary>`;
+  const head = (n) => `<summary class="subhead"><h3>Subidas<small class="fsum">${n} ${n === 1 ? 'subida' : 'subidas'}</small></h3><span class="ver">${verTxt('subclimbs', true)}</span></summary>`;
   if (!S.climbs.length) { el.innerHTML = `${head(0)}<div class="subbody"><p class="hint">Sin subidas: nada que suba 20 m o más al 3 % o más.</p></div>`; return; }
   const list = shown();
   const n = (w) => R.climbFilter(S.climbs, w).length;

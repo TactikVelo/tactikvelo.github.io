@@ -423,11 +423,11 @@ details.fact[open] summary::after { content: "−"; }
 details.fact p { padding-bottom: .6rem; }
 
 /* ---- sección 4 y 5: bloques numerados, sin tarjeta; un solo nivel de línea ---- */
-#sec-avit, #sec-export { counter-reset: fb; }
+#sec-avit, #sec-export, #sec-mapa { counter-reset: fb; }
 details.card2.sub.fsub { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 0; margin: 0; }
 details.fsub > summary { min-height: 52px; align-items: center; }
 details.fsub > summary h3 { font: 700 1rem/1.15 var(--font-display); font-stretch: 78%; text-transform: uppercase; letter-spacing: .04em; }
-#sec-avit details.fsub > summary h3::before, #sec-export details.fsub > summary h3::before { counter-increment: fb; content: counter(fb, decimal-leading-zero) " // "; font: 700 .8rem var(--mono); letter-spacing: 0; color: var(--faint); }
+#sec-avit details.fsub > summary h3::before, #sec-export details.fsub > summary h3::before, #sec-mapa details.fsub > summary h3::before { counter-increment: fb; content: counter(fb, decimal-leading-zero) " // "; font: 700 .8rem var(--mono); letter-spacing: 0; color: var(--faint); }
 details.fsub > summary .fsum { font: 600 .74rem var(--mono); color: var(--muted); letter-spacing: 0; text-transform: none; }
 details.fsub > summary .ver { font-size: 0; }
 details.fsub > summary .ver::before { content: "+"; font: 600 1.1rem var(--mono); color: var(--muted); }

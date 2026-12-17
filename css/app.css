@@ -235,7 +235,7 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .cardfoot { display: flex; flex-wrap: wrap; gap: .5rem .7rem; align-items: center; margin-top: .6rem; }
 .cardfoot small { flex: 1 1 160px; }
 .prof-tools .tg { display: flex; align-items: center; gap: .4rem; }
-.rangebar { background: var(--accent-2); border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0; padding: .6rem .7rem; margin: .4rem 0 .6rem; }
+.rangebar { background: none; border: 0; border-left: 1px solid var(--text); border-radius: 0; padding: .3rem 0 .3rem .8rem; margin: .4rem 0 .6rem; }
 .rangebar .rbtext { font-size: .95rem; }
 .rbtrack { position: relative; height: 6px; border-radius: 3px; background: var(--line); margin: .5rem 0 .6rem; }
 .rbtrack i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; min-width: 4px; }
