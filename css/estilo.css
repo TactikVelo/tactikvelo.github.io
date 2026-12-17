@@ -84,22 +84,6 @@ svg.ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentC
 .mini-list svg.ic { color: var(--link); }
 dialog .linkbtn svg.ic { width: 1.3em; height: 1.3em; margin: 0; }
 
-/* ---------- barra inferior de pestañas ---------- */
-body.has-bar { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
-.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; display: grid; grid-template-columns: 1fr 1fr 1.15fr 1fr 1fr; align-items: end; gap: 2px;
-  padding: .35rem .5rem calc(.4rem + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
-.tabbar::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--grad-brand); opacity: .45; }
-.tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; min-height: 54px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .7rem; font-weight: 700; letter-spacing: .03em; border-radius: var(--r-s); cursor: pointer; }
-.tab svg.ic { width: 24px; height: 24px; vertical-align: 0; stroke-width: 1.8; }
-.tab.on { color: var(--text); }
-.tab.on::after { content: ""; position: absolute; top: 2px; width: 22px; height: 3px; border-radius: 3px; background: var(--grad-brand); }
-.tab.on svg.ic { color: var(--link); }
-:root[data-theme="light"] .tab.on svg.ic { color: var(--navy); }
-.tab-go { margin-top: -18px; min-height: 66px; }
-.tab-go svg.ic { width: 28px; height: 28px; padding: 14px; box-sizing: content-box; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: var(--glow-volt), 0 6px 18px rgba(0, 0, 0, .4); stroke-width: 2; }
-.tab-go span { color: var(--text); }
-.tab-go:active svg.ic { transform: scale(.94); }
-#top, #mapcard, #profbox, #climbs, details.sec { scroll-margin-top: calc(var(--head-h, 56px) + 8px); }
 /* hoja «Llevar y compartir» */
 dialog .sheet h3 { display: flex; justify-content: space-between; align-items: center; }
 .sheetgrid { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .4rem; }
@@ -109,7 +93,6 @@ dialog .sheet h3 { display: flex; justify-content: space-between; align-items: c
 .sheetbtn.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: var(--glow-volt); }
 .sheetbtn.go svg.ic, .sheetbtn.go small { color: var(--on-accent); }
 :root[data-theme="light"] .sheetbtn svg.ic { color: var(--navy); }
-@media (min-width: 720px) { .tabbar { left: 50%; right: auto; width: 520px; transform: translateX(-50%); border-radius: var(--r-l) var(--r-l) 0 0; border: 1px solid var(--line); border-bottom: 0; } }
 
 /* ---------- línea de tiempo del avituallamiento ---------- */
 .ftl { margin: .8rem 0 .4rem; padding: .7rem 0 .5rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
@@ -136,14 +119,11 @@ dialog .sheet h3 { display: flex; justify-content: space-between; align-items: c
 :root[data-theme="light"] .fline { box-shadow: none; }
 
 /* ---------- correcciones de la revisión de la barra ---------- */
-body.has-bar .toast { bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 950; }
 :root[data-theme="light"] .sheetbtn svg.ic { color: inherit; }
 :root[data-theme="light"] .sheetbtn:not(.go) svg.ic { color: var(--navy); }
-@media (max-height: 520px) { body.has-bar .tabbar { display: none; } }
-body.has-bar:has(input:focus, select:focus, textarea:focus) .tabbar { display: none; }
 dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
 :root[data-theme="light"] .cnum.fuente { color: var(--link); border-color: var(--link); }
-.tabbar, header.top { -webkit-backdrop-filter: blur(12px); }
+header.top { -webkit-backdrop-filter: blur(12px); }
 .tagline { margin: .2rem 0 .5rem; line-height: 1.5; font: 600 .68rem/1.5 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 
 /* ---------- tarjetas de subida ---------- */
@@ -407,9 +387,6 @@ details.sec { border-top: 1px solid var(--line-strong); }
 .sechead .ver { border: 0; border-radius: 0; padding: 0; font: 600 .72rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--text); }
 .sechead .ver::before { content: "+ "; color: var(--muted); }
 details[open] > summary .ver::before { content: "− "; }
-.tab-go svg.ic { background: var(--accent); color: var(--on-accent); box-shadow: none; }
-.tab.on::after { background: var(--text); border-radius: 0; }
-.tabbar::before { background: var(--line-strong); opacity: 1; }
 
 /* datos de la salida: filas con filete, sin tarjeta ni barra de color */
 details.fact { border: 0; border-top: 1px solid var(--line); border-left-width: 0; border-radius: 0; background: none; box-shadow: none; margin: 0; padding: 0; }

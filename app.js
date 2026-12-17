@@ -469,7 +469,6 @@ function dayPick(ev) {
 
 // ---------- Inicio ----------
 function renderHome() {
-  document.body.classList.remove('has-bar'); tabsUnwatch();
   windAnimStop();
   planChrome(false);
   if (map) { map.remove(); map = null; }
@@ -594,7 +593,6 @@ function eleHtml() {
     ${S.demErr ? `<p class="warn">${esc(S.demErr)}</p>` : ''}`;
 }
 function renderSetup() {
-  document.body.classList.remove('has-bar'); tabsUnwatch();
   windAnimStop();
   planChrome(false);
   if (map) { map.remove(); map = null; }
@@ -616,31 +614,12 @@ function renderSetup() {
 }
 
 // ---------- Planificación ----------
-/** Marca la pestaña de la sección que se está viendo: la última cuyo borde superior ya ha pasado del 45 % de la pantalla. */
-let tabsOnScroll = null;
-function tabsUnwatch() { if (tabsOnScroll) { window.removeEventListener('scroll', tabsOnScroll); tabsOnScroll = null; } }
 /** Altura de la cabecera fija: la barra de refrescar se pega justo debajo. */
 function headHeight() {
   const h = document.querySelector('header.top'); if (!h) return;
   const set = () => document.documentElement.style.setProperty('--head-h', `${Math.round(h.getBoundingClientRect().height)}px`);
   set();
   if (typeof ResizeObserver === 'function' && !headHeight.ro) { headHeight.ro = new ResizeObserver(set); headHeight.ro.observe(h); }
-}
-function tabsWatch() {
-  headHeight();
-  const ids = ['top', 'sec-mapa', 'sec-tiempo', 'sec-avit'];
-  if (tabsOnScroll) window.removeEventListener('scroll', tabsOnScroll);
-  let queued = false;
-  const pinta = () => {
-    queued = false;
-    let act = 'top';
-    for (const id of ids) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= innerHeight * 0.45) act = id; }
-    if (window.scrollY < 80) act = 'top';
-    document.querySelectorAll('.tabbar .tab[data-t]').forEach((t) => { const on = t.dataset.t === act; t.classList.toggle('on', on); if (on) t.setAttribute('aria-current', 'location'); else t.removeAttribute('aria-current'); });
-  };
-  tabsOnScroll = () => { if (!queued) { queued = true; requestAnimationFrame(pinta); } };
-  window.addEventListener('scroll', tabsOnScroll, { passive: true });
-  pinta();
 }
 /** Estado abierto de un plegable; las claves nuevas (resumen, mapa…) arrancan abiertas. */
 const isOpen = (k, def = false) => (S.open[k] === undefined ? def : !!S.open[k]);
@@ -684,16 +663,8 @@ function renderPlan() {
     ${closeBtn('mapa')}
     </details>
     <div id="rest"></div>
-    ${foot()}
-    <nav class="tabbar" aria-label="Secciones del plan">
-      <button type="button" class="tab on" data-act="tab" data-t="top" aria-current="location">${ic('route')}<span>Ruta</span></button>
-      <button type="button" class="tab" data-act="tab" data-t="sec-mapa">${ic('map')}<span>Mapa</span></button>
-      <button type="button" class="tab tab-go" data-act="llevar" aria-label="Llevar y compartir">${ic('share')}<span>Llevar</span></button>
-      <button type="button" class="tab" data-act="tab" data-t="sec-tiempo">${ic('cloud')}<span>Tiempo</span></button>
-      <button type="button" class="tab" data-act="tab" data-t="sec-avit">${ic('fork')}<span>Comida</span></button>
-    </nav>`;
-  document.body.classList.add('has-bar');
-  tabsWatch();
+    ${foot()}`;
+  headHeight();
   initMap();
   update();
   fetchFountains().then(() => fetchSurface());
@@ -2709,16 +2680,6 @@ document.addEventListener('click', async (e) => {
   else if (act === 'surf-reload') fetchSurface(true);
   else if (act === 'goto') goTo(b.dataset.to);
   else if (act === 'change-route') { S.stage = 'setup'; saveLast(); render(); window.scrollTo(0, 0); }
-  else if (act === 'tab') {
-    const id = b.dataset.t;
-    if (id === 'sec-mapa' || id === 'sec-resumen') { const el = document.getElementById(id); if (el && !el.open) el.open = true; if (id === 'sec-mapa') { const m = document.getElementById('mapcard'); if (m && !m.open) m.open = true; } }
-    else if (id.startsWith('sec-')) {
-      const k = id.slice(4);
-      if (S.view !== 'completa' || !S.open[k]) { S.view = 'completa'; S.open[k] = true; update(); }
-    }
-    if (id === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
-    else document.getElementById(id === 'sec-mapa' ? 'mapcard' : id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
   else if (act === 'llevar') {
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
       <div class="sheetgrid">
@@ -2732,13 +2693,12 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'llevar-go') {
     const what = b.dataset.do; dialog.close();
-    if (what === 'export') { S.view = 'completa'; S.open.export = true; update(); document.getElementById('sec-export')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if (what === 'export') goTo('sec-export');
     else if (what === 'card') openCard();
     else if (what === 'chuleta') openChuleta();
     else if (what === 'tubo') openTubo();
     else if (what === 'link') linkAction(true);
   }
-  else if (act === 'bar-export') { S.view = 'completa'; S.open.export = true; update(); document.getElementById('sec-export')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   else if (act === 'sol') {   // «Modo sol»: tema claro para leerla a pleno sol; el oscuro es el de siempre
     const sol = document.documentElement.dataset.theme !== 'light';
     if (sol) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;

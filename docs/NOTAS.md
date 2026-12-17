@@ -12,7 +12,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - Las claves de `localStorage` son `tv-*`. La primera vez se copian las antiguas `ruta-*` sin borrarlas.
 
 ## Lo que falta (ideas ya pensadas)
-Barra inferior con pestañas (Ruta, Mapa, Llevar, Tiempo, Comida), iconos de línea en vez de emojis en pantalla, avituallamiento como línea de tiempo, tarjetas de subida con minigráfico y brújula de viento. Sin tocar la lógica.
+Menú desplegable en la cabecera (la marca abre acciones, secciones, bloques y ajustes; «Llevar y compartir» va a la derecha; `goTo()` abre y lleva a cada entrada), iconos de línea en vez de emojis en pantalla, avituallamiento como línea de tiempo, tarjetas de subida con minigráfico y brújula de viento. Sin tocar la lógica.
 
 ## Notas técnicas heredadas
 

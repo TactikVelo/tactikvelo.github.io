@@ -69,16 +69,23 @@ test('el nombre es TactikVelo y no queda rastro de nombres anteriores', () => {
   assert.match(read('brand.js'), /name: 'TactikVelo'/);
 });
 
-test('los iconos de línea que usa la interfaz existen y la barra apunta a secciones reales', () => {
+test('los iconos de línea que usa la interfaz existen y el menú apunta a secciones reales', () => {
   const app = read('app.js');
   const bloqueSvg = app.slice(app.indexOf('const SVG = {'), app.indexOf('const svg = '));
   const claves = new Set([...bloqueSvg.matchAll(/^\s*(?:const SVG = \{)?\s*(\w+):\s*'/gm)].map((m) => m[1]));
   const usados = new Set([...app.matchAll(/\bic\('(\w+)'\)/g)].map((m) => m[1]));
   for (const k of usados) assert.ok(claves.has(k), `falta el icono «${k}» en SVG`);
-  for (const id of ['top', 'sec-mapa', 'sec-tiempo', 'sec-avit']) {
-    assert.match(app, new RegExp(`data-t="${id}"`), `la barra no tiene la pestaña ${id}`);
+  // el menú de la cabecera: cada entrada «Ir a» apunta a una sección o a un bloque que existe
+  for (const id of ['sec-resumen', 'sec-mapa', 'sec-tiempo', 'sec-avit', 'sec-export', 'sec-compare']) {
+    assert.match(app, new RegExp(`sec\\('${id}'`), `el menú no tiene la sección ${id}`);
     assert.match(app, new RegExp(`id="${id}"`), `no existe la sección ${id}`);
   }
+  for (const k of ['reparto', 'hidratos', 'despensa', 'paradas', 'bidones', 'hora', 'totales', 'tomas', 'lista']) {
+    assert.match(app, new RegExp(`\\['f-${k}',`), `el menú no lista el bloque ${k}`);
+    assert.match(app, new RegExp(`FA\\('${k}'`), `no existe el bloque ${k}`);
+  }
+  for (const [id, key] of [['mapcard', 'submapa'], ['profbox', 'subperfil'], ['climbs', 'subclimbs']]) assert.match(app, new RegExp(`id="${id}" data-sec="${key}"`), `no existe el bloque ${id}`);
+  assert.doesNotMatch(app, /class="tabbar"/, 'la barra inferior ya no existe');
 });
 
 test('plegables: cada «Cerrar esta sección» tiene su sección y el mapa arranca aunque esté cerrado', () => {
