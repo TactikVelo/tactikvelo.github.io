@@ -2042,7 +2042,6 @@ function fuelHtml(tomas) {
     ${FA('hidratos', 'Hidratos por hora', true, true, `${S.gph} g/h`)}
     <div class="opts">${opts.map(([v, a, b]) => `<button data-gph="${v}" class="${S.gph === v ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}
       <button data-act="gph-manual" class="${![60, 90, 120].includes(S.gph) ? 'on' : ''}"><b>Manual</b><small>${![60, 90, 120].includes(S.gph) ? `${S.gph} g/h` : 'Tu cantidad'}</small></button></div>
-    <details class="more"><summary>¿Por qué no te pedimos el peso?</summary><p class="hint">Los hidratos que aprovechas por hora no dependen de lo que pesas, sino de lo que absorbe el intestino, y eso se entrena. Elige según la intensidad de la salida y lo que estés acostumbrado a tomar. Más de 90 g/h, solo si lo has probado entrenando.</p></details>
 
     ${FA('despensa', 'Tu despensa', true, false, `${onFoods.length} alimento${onFoods.length === 1 ? '' : 's'}`)}
     <p><button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>
@@ -2127,7 +2126,6 @@ function fuelHtml(tomas) {
         <label class="inline">Sodio que quieres <input type="number" data-fuel="naTarget" value="${naT || ''}" placeholder="p. ej. 500" min="100" max="2500" step="50" inputmode="numeric" style="width:7.5rem"> mg/h <small class="muted">${naOn ? (naAuto ? '(orientativo: sigue a la previsión)' : naRef?.skip ? '(orientativo: no hace falta en salidas cortas)' : '(orientativo: esperando la previsión)') : '(opcional; suma bidones, pastillas y comida)'}</small></label>
         ${naRef && !naRef.skip && !naOn ? '<button type="button" class="btn small" data-act="na-auto">Usar el orientativo</button>' : ''}
         ${naAuto && naH < naRef.lo ? `<p class="hint">Tu plan lleva unos ${int(naH)} mg/h, por debajo de la referencia. El plan no añade sal solo para llegar a ella: sube el sodio de los bidones o marca pastillas de sales en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : (!naOn && naT && naH < naT * 0.85 ? `<p class="warn-inline">Llevas unos ${int(naH)} mg/h y quieres ${int(naT)}: sube el sodio de los bidones o añade pastillas de sales (en tu despensa). <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : '')}
-        <p class="hint">Orientativo, no es consejo médico. Con hipertensión, problemas de riñón o de corazón, o si tomas diuréticos, consúltalo antes de subir el sodio.</p>
         <details class="more"><summary>Cómo se calcula y qué tener en cuenta</summary><p class="hint">Sale de la temperatura media prevista, de la duración y de lo salado que es tu sudor. Si te quedan marcas blancas en el maillot o el sudor te escuece en los ojos, elige «Muy salado». Es un punto de partida: lo que de verdad cuenta es probarlo en tiradas largas.</p><p class="hint">La causa principal de la hiponatremia es beber de más, y tomar sal no la evita. Bebe según la sed: el plan de bebida es una referencia, no una cantidad que haya que cumplir.</p></details>
       </div>
       </div>
