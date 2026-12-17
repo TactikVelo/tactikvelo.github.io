@@ -1425,6 +1425,8 @@ function climbCard() {
 // ---------- Tiempo, avituallamiento y exportar ----------
 // ---------- Avituallamiento: despensa, bidones y plan por toma ----------
 const K_PANTRY = 'tv-despensa';
+const K_SWEAT = 'tv-sudor';
+const sweatKind = () => { const v = store.get(K_SWEAT, 'normal'); return v === 'low' || v === 'high' ? v : 'normal'; };
 const K_HOUR = 'tv-horatipo';
 /** Mi hora tipo (global, en este dispositivo, como la despensa): lo que tomas cada hora. Que se use o no, se guarda en cada ruta (`F.hourOn`). */
 const hourPat = () => { const h = store.get(K_HOUR, null) || {}; return { every: 60, terrain: !!h.terrain, slots: Array.isArray(h.slots) ? h.slots.filter((x) => x && Array.isArray(x.items)).map((x) => ({ min: Math.max(0, Math.min(59, Math.round(+x.min) || 0)), items: x.items.filter((i) => i && typeof i.id === 'string').map((i) => ({ id: i.id, n: Math.max(1, Math.min(6, Math.round(+i.n) || 1)) })) })) : [] }; };
@@ -1671,7 +1673,9 @@ function fuelHtml(tomas) {
   const drinks = P.filter((f) => f.kind === 'bebida'), eatable = P.filter((f) => f.kind !== 'bebida');
   const onFoods = eatable.filter((f) => f.on);
   const bottleHc = F.bottles.filter((b) => !(b.pick && b.pick.d >= S.track.distance)).reduce((a, b) => a + b.hc, 0), hDrink = mlh > 0 ? drink.capacity / mlh : 0, hcPerH = hDrink > 0 ? bottleHc / hDrink : 0;
-  const naH = tot.na / hrs, naT = F.naTarget;
+  const naH = tot.na / hrs;
+  const naRef = tC !== null ? R.sodiumRange(tC, sweatKind(), T / 60000) : null;
+  const naAuto = !!F.naAuto && !!naRef && !naRef.skip, naT = naAuto ? naRef.mid : F.naTarget;
   // tomas propias que aún llevan alimentos que ya no marcas en la despensa
   const stale = F.tomas ? [...new Set(F.tomas.flatMap((x) => x.items).filter((it) => it.id !== R.AVIT_FOOD.id && it.id !== 'gen' && !byId[it.id]?.on).map((it) => it.food?.name || byId[it.id]?.name || 'un alimento'))] : [];
   // lista para llevar: unidades por alimento
@@ -1760,8 +1764,15 @@ function fuelHtml(tomas) {
       <p><b>${int(tot.hc)} g</b> de hidratos de ${int(target)} g (${pctHc} %) · ${nf1.format(tot.hc / hrs)} g/h</p>
       ${bottleHc ? `<p class="hint">Bebida: ${int(bottleHc)} g en los bidones, unos ${int(hcPerH)} g/h mientras duran (${nf1.format(hDrink)} h).</p>` : ''}
       ${hcPerH > S.gph * 1.05 ? `<p class="warn-inline">Solo con la bebida tomas unos ${int(hcPerH)} g/h, más que tu objetivo de ${S.gph} g/h: baja los gramos de los bidones o bebe más despacio.</p>` : ''}
-      <label class="inline">Sodio que quieres <input type="number" data-fuel="naTarget" value="${naT || ''}" placeholder="p. ej. 500" min="100" max="2500" step="50" inputmode="numeric" style="width:6rem"> mg/h <small class="muted">(opcional; suma bidones, pastillas y comida)</small></label>
-      ${naT && naH < naT * 0.85 ? `<p class="warn-inline">Llevas unos ${int(naH)} mg/h y quieres ${int(naT)}: sube el sodio de los bidones o añade pastillas de sales (en tu despensa).</p>` : ''}
+      <div class="sodio">
+        <div class="tg"><span class="lbl">Tu sudor</span><div class="seg mini">${[['low', 'Poco salado'], ['normal', 'Normal'], ['high', 'Muy salado']].map(([k, l]) => `<button type="button" data-act="sweat" data-v="${k}" class="${sweatKind() === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        <p class="hint">${naRef ? (naRef.skip ? 'Con una salida de menos de 90 minutos no hace falta añadir sal: la cubren la comida y la bebida normales.' : `Referencia general con ${int(tC)} °C de media prevista: <b>${naRef.lo}–${naRef.hi} mg/h</b>${naRef.part ? ' (la parte baja, porque son menos de 3 h)' : ''}.`) : (S.wxErr ? 'Sin previsión de temperatura: pon tú el objetivo.' : (S.wxLoading || !S.wx ? 'Cargando la previsión…' : 'Sin previsión de temperatura: pon tú el objetivo.'))}</p>
+        <label class="inline">Sodio que quieres <input type="number" data-fuel="naTarget" value="${naT || ''}" placeholder="p. ej. 500" min="100" max="2500" step="50" inputmode="numeric" style="width:7.5rem"> mg/h <small class="muted">${naAuto ? '(orientativo: sigue a la previsión)' : '(opcional; suma bidones, pastillas y comida)'}</small></label>
+        ${naRef && !naRef.skip && !naAuto ? '<button type="button" class="btn small" data-act="na-auto">Usar el orientativo</button>' : ''}
+        ${naT && naH < naT * 0.85 ? (naAuto ? `<p class="hint">Tu plan lleva unos ${int(naH)} mg/h, por debajo de la referencia. El plan no añade sal solo para llegar a ella: sube el sodio de los bidones o marca pastillas de sales en tu despensa.</p>` : `<p class="warn-inline">Llevas unos ${int(naH)} mg/h y quieres ${int(naT)}: sube el sodio de los bidones o añade pastillas de sales (en tu despensa).</p>`) : ''}
+        <p class="hint">Orientativo, no es consejo médico. Con hipertensión, problemas de riñón o de corazón, o si tomas diuréticos, consúltalo antes de subir el sodio.</p>
+        <details class="more"><summary>Cómo se calcula y qué tener en cuenta</summary><p class="hint">Sale de la temperatura media prevista, de la duración y de lo salado que es tu sudor. Si te quedan marcas blancas en el maillot o el sudor te escuece en los ojos, elige «Muy salado». Es un punto de partida: lo que de verdad cuenta es probarlo en tiradas largas.</p><p class="hint">La causa principal de la hiponatremia es beber de más, y tomar sal no la evita. Bebe según la sed y no más de lo que sudas.</p></details>
+      </div>
       <div class="facts"><div><small>Tomas</small><b>${tomas.length}</b></div><div><small>Sodio</small><b>${int(tot.na / hrs)} mg/h</b></div><div><small>Cafeína</small><b>${int(tot.caf)} mg</b></div></div>
       ${tot.low.length ? `<p class="warn-inline">Te quedas corto en la hora ${tot.low.map((h) => `${h + 1}ª`).join(', ')} (menos del 80 % de lo previsto).</p>` : ''}
       ${tot.caf > cafMax() ? `<p class="warn-inline">Más de ${int(cafMax())} mg de cafeína: mucho para una sola salida.</p>` : ''}
@@ -2328,6 +2339,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'chart-all') { S.charts = Object.keys(CHARTS); saveLast(); renderCharts(); }
   else if (act === 'retry') { S.wxKey = ''; fetchWeather(); }
   else if (act === 'feed-on') { S.feeding = true; S.exp.tomas = true; update(); }
+  else if (act === 'sweat') { store.set(K_SWEAT, b.dataset.v); update(); }
+  else if (act === 'na-auto') { fuel().naAuto = true; update(); }
   else if (act === 'fuel-auto') { if (confirm('¿Volver al plan automático? Se pierden los cambios que has hecho en las tomas.')) { fuel().tomas = null; update(); } }
   else if (act === 'toma-open') { map?.closePopup(); tomaSheet(+b.dataset.i); }
   else if (act === 'toma-del') { own().splice(+b.dataset.i, 1); dialog.close(); update(); }
@@ -2452,7 +2465,7 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.fuel) {
     const F = fuel(), k = t.dataset.fuel;
     if (k === 'mlh') { const v = parseInt(t.value, 10); F.mlh = Number.isFinite(v) ? Math.max(200, Math.min(1500, v)) : null; }
-    else if (k === 'naTarget') { const v = parseInt(t.value, 10); F.naTarget = Number.isFinite(v) && v > 0 ? Math.max(100, Math.min(2500, v)) : null; }
+    else if (k === 'naTarget') { F.naAuto = false; const v = parseInt(t.value, 10); F.naTarget = Number.isFinite(v) && v > 0 ? Math.max(100, Math.min(2500, v)) : null; }
     else F[k] = t.value;
     update();
   }

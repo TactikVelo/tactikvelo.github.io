@@ -932,3 +932,20 @@ test('hora tipo: una parada «como lo mío» sin tomas cerca no mete reparto aut
   const plan = R.fuelPlan([{ d: 0, es: 0 }, { d: 40000, es: 0 }].map((p, i) => ({ ...p, lat: 0, lon: i })), new Float64Array([0, 7200000]), { gph: 60, everyMin: 30, smart: false, pattern: { slots: [{ min: 30, items: [{ id: 'bar', n: 2 }] }], terrain: false }, foods, stations: [{ ms: 3600000, d: 20000, food: 'mio', stop: 0, name: 'P' }] });
   assert.ok(plan.filter((x) => x.station).every((x) => (x.items || []).every((i) => i.id === 'bar')));
 });
+
+test('sodio orientativo: interpola sin saltos, respeta el sudor y la duración', () => {
+  assert.equal(R.sodiumRange(null), null);
+  assert.equal(R.sodiumRange(undefined), null);
+  assert.equal(R.sodiumRange(NaN), null);
+  const a = R.sodiumRange(19.9), b = R.sodiumRange(20.1);
+  assert.ok(Math.abs(b.mid - a.mid) <= 50, 'sin salto de 150 mg/h a los 20 °C');
+  let prev = 0;
+  for (let t = -5; t <= 45; t += 0.5) { const r = R.sodiumRange(t); assert.ok(r.lo <= r.mid && r.mid <= r.hi); assert.ok(r.mid >= prev); assert.equal(r.mid % 50, 0); prev = r.mid; }
+  assert.deepEqual([R.sodiumRange(31.5).lo, R.sodiumRange(31.5).hi], [650, 850]);
+  const n = R.sodiumRange(24), lo = R.sodiumRange(24, 'low'), hi = R.sodiumRange(24, 'high');
+  assert.ok(lo.hi < n.hi && hi.hi > n.hi);
+  assert.deepEqual(R.sodiumRange(24, 'raro'), n, 'un valor raro cuenta como normal');
+  assert.ok(R.sodiumRange(30, 'normal', 60).skip);
+  const m = R.sodiumRange(30, 'normal', 120), f = R.sodiumRange(30, 'normal', 300);
+  assert.equal(m.part, 'baja'); assert.ok(m.hi < f.hi && !f.skip);
+});

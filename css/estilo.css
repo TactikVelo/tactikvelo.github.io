@@ -275,3 +275,7 @@ dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: in
 .hstep { display: inline-flex; align-items: center; gap: .5rem; }
 .hstep .chipbtn { min-width: 44px; min-height: 44px; }
 .bottle .bpick, .bottle .warn-inline { grid-column: 1 / -1; }
+
+.sodio { display: grid; gap: .5rem; margin-top: .4rem; }
+.sodio .seg.mini { flex-wrap: wrap; }
+.sodio .btn { justify-self: start; }

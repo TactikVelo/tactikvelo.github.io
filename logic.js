@@ -1306,3 +1306,34 @@ export function tubeRows({ tomas = [], stops = [], water = [], puertos = [], pic
   const order = { puerto: 0, agua: 1, bidon: 1, parada: 2, toma: 3 };
   return rows.sort((a, b) => a.d - b.d || order[a.kind] - order[b.kind]);
 }
+
+// ---------- Sodio orientativo ----------
+/** Referencia general de sodio (mg/h) según la temperatura prevista: puntos [°C, mínimo, máximo] que se interpolan. */
+const NA_PTS = [[5, 200, 300], [15, 300, 450], [24, 450, 650], [31.5, 650, 850], [38, 800, 1000]];
+const NA_SWEAT = { low: 0.7, normal: 1, high: 1.4 };
+const r50 = (x) => Math.round(x / 50) * 50;
+/**
+ * Rango orientativo de sodio por hora: según la temperatura (interpolada, sin saltos), cuánto de salado es tu sudor
+ * ('low' | 'normal' | 'high'; cualquier otro valor cuenta como normal) y la duración en minutos.
+ * Menos de 90 min: `skip` (no hace falta añadir sal). Entre 90 min y 3 h: solo la parte baja del rango.
+ * Sin temperatura válida devuelve null.
+ */
+export function sodiumRange(tempC, sweat = 'normal', durMin = null) {
+  if (typeof tempC !== 'number' || !Number.isFinite(tempC)) return null;
+  const m = NA_SWEAT[sweat] ?? 1;
+  const pts = NA_PTS;
+  let lo, hi;
+  if (tempC <= pts[0][0]) [, lo, hi] = pts[0];
+  else if (tempC >= pts[pts.length - 1][0]) [, lo, hi] = pts[pts.length - 1];
+  else {
+    const i = pts.findIndex((p, k) => tempC >= p[0] && tempC <= pts[k + 1][0]);
+    const [t0, l0, h0] = pts[i], [t1, l1, h1] = pts[i + 1], f = (tempC - t0) / (t1 - t0);
+    lo = l0 + (l1 - l0) * f; hi = h0 + (h1 - h0) * f;
+  }
+  lo = r50(lo * m); hi = r50(hi * m);
+  const mid = r50((lo + hi) / 2);
+  const dur = typeof durMin === 'number' && Number.isFinite(durMin) ? durMin : null;
+  if (dur !== null && dur < 90) return { lo, hi, mid, skip: true, part: '' };
+  if (dur !== null && dur < 180) return { lo, hi: mid, mid: r50((lo + mid) / 2), skip: false, part: 'baja' };
+  return { lo, hi, mid, skip: false, part: '' };
+}
