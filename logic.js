@@ -805,7 +805,10 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
   const eat0 = foods.filter((f) => (f.kind === 'gel' || f.kind === 'solido') && f.hc > 0 && (!stock || (stock[f.id] || 0) > 0));
   const unitHc = eat0.length ? eat0.reduce((a, f) => a + f.hc, 0) / eat0.length : 0;
   // lo que da la bebida, de media en toda la salida (los bidones de salida llevan polvo y los rellenos suelen ser agua)
-  const drinkGph = drink && total > 0 ? drink.hcAt(total) / (total / 3600000) : 0;
+  // la bebida resta de lo que toca comer, pero como mucho la mitad del objetivo: si no, unos bidones muy cargados dejan horas sin comida
+  // aunque el objetivo se cumpla en el total (y al final, cuando más falta hace, nada). Lo que pase de ahí se avisa en pantalla.
+  const drinkCredit = (ms) => (drink ? Math.min(drink.hcAt(ms), (0.5 * gph * ms) / 3600000) : 0);
+  const drinkGph = total > 0 ? drinkCredit(total) / (total / 3600000) : 0;
   const E = smart && !usePat && autoCadence ? unitCadence(gph - drinkGph, everyMin, unitHc) : everyMin;
   const times = stationTomas(usePat ? patTimes : feedingPlan(points, t, { gph, everyMin: E, smart, stations, terrain }), stations);
   const at = (ms) => distAtTime(points, t, ms);
@@ -821,7 +824,7 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
     // así el error no pasa de media unidad, no se come de más al principio y no quedan huecos después
     const nextMs = i + 1 < times.length ? times[i + 1].ms : Math.min(total, tm.ms + E * 60000);
     const midMs = tm.ms + (nextMs - tm.ms) / 2;
-    const want = (gph * midMs) / 3600000 - (drink ? drink.hcAt(midMs) : 0) - eaten;
+    const want = (gph * midMs) / 3600000 - drinkCredit(midMs) - eaten;
     // el mismo terreno que usó el reparto de las tomas (minuto a minuto): sólidos solo donde se puede comer cómodo
     const tc = terrainIn(TM, tm.ms), phase = tm.ms / total;
     const easy = tc.cls === 'ok' || tc.cls === 'parada';
@@ -885,7 +888,7 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
     fill(maxUnits, true);
     // una toma que el redondeo deja sin nada solo se salta si ya vas por delante del objetivo que toca en la SIGUIENTE; si no, una unidad
     // como mínimo: así no hay horas sin comer, y a pocos g/h tampoco se gasta todo al principio
-    if (!items.length && !tm.station && eaten < (gph * nextMs) / 3600000 - (drink ? drink.hcAt(nextMs) : 0) - 8) { need = Math.max(need, 9); fill(1, false); }
+    if (!items.length && !tm.station && eaten < (gph * nextMs) / 3600000 - drinkCredit(nextMs) - 8) { need = Math.max(need, 9); fill(1, false); }
     prev = new Set(items.map((x) => x.id));
     out.push({ ms: tm.ms, d: tm.d, moved: tm.moved, ...(tm.why ? { why: tm.why } : {}), ...(tm.stuck ? { stuck: tm.stuck } : {}), items, ...(tm.station ? { station: tm.station.name || '' } : {}) });
   });

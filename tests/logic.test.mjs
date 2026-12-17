@@ -1715,3 +1715,18 @@ test('fuelTotals separa por hora lo que viene de la comida y lo que viene de la 
   const t = R.fuelTotals(tomas, foods, 2 * 3600000, { gph: 80, drink });
   assert.deepEqual(t.hours.map((x) => [Math.round(x.food), Math.round(x.drink), Math.round(x.hc)]), [[40, 60, 100], [0, 60, 60]]);
 });
+
+test('con bebida muy cargada, la comida sigue repartida: ningún hueco de más de 65 min y también hay tomas al final', async () => {
+  const R = await import('../logic.js');
+  const km = 160, f = (k) => (k < 60 ? 300 + k * 5 : k < 110 ? 600 : k < 130 ? 600 + (k - 110) * 12 : 840 - (k - 130) * 18);
+  const tr = R.buildTrack(Array.from({ length: km * 20 + 1 }, (_, i) => ({ lat: 41.9, lon: 0.19 + (i * 50) / 82900, ele: f((i * 50) / 1000) })));
+  const tl = R.timeline(tr.points, { flatKmh: 30 });
+  const foods = [{ id: 'd', name: 'Dátiles', abbr: 'D', kind: 'solido', hc: 48, na: 0, caf: 0 }, { id: 'g', name: 'Guayaba', abbr: 'G', kind: 'solido', hc: 40, na: 0, caf: 0 }];
+  for (const dg of [0, 30, 60, 90, 160]) {
+    const drink = { hcAt: (ms) => (Math.min(ms, tl.total * 0.66) / 3.6e6) * dg, naAt: () => 0 };
+    const tomas = R.fuelPlan(tr.points, tl.t, { gph: 80, everyMin: 30, smart: true, foods, drink });
+    let prev = 0, max = 0; for (const x of tomas) { max = Math.max(max, (x.ms - prev) / 60000); prev = x.ms; }
+    assert.ok(max <= 65, `bebida ${dg} g/h: hueco de ${Math.round(max)} min`);
+    assert.ok(tomas.at(-1).ms > tl.total * 0.8, `bebida ${dg} g/h: la última toma llega tarde`);
+  }
+});
