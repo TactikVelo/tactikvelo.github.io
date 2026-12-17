@@ -850,3 +850,33 @@ test('chuleta de tubo: filas por km, la toma de una parada es una sola fila y el
   assert.equal(bar.eat, 'Arroz y pollo'); assert.equal(bar.stop, 15); assert.ok(bar.water);
   assert.equal(R.tubeRows({}).length, 0);
 });
+
+test('bidón que coges por el camino: no cuenta hasta que lo coges, y si llegas sin agua antes, se avisa', () => {
+  const H = 3600000, bot = (extra = {}) => ({ ml: 600, ml0: 600, hc: 0, na: 0, pickMs: null, ...extra });
+  // dos bidones al salir a 600 ml/h: 2 h de agua; en 4 h te quedas sin agua a las 2 h
+  const base = R.drinkPlan(4 * H, { mlh: 600, bottles: [bot(), bot()] });
+  assert.equal(base.runOut, 2 * H);
+  // un tercero que coges en la hora 1,5 sustituye al bidón vacío (solo caben dos) y alarga hasta las 3 h
+  const con = R.drinkPlan(4 * H, { mlh: 600, bottles: [bot(), bot(), bot({ pickMs: 1.5 * H })] });
+  assert.ok(Math.abs(con.runOut - 3 * H) < 1000, `${con.runOut / H} h`);
+  assert.equal(con.carried, 1200); assert.equal(con.picked, 600); assert.equal(con.capacity, 1800);
+  // lo coges cuando ya te has quedado sin agua: el aviso se mantiene a las 2 h (antes de cogerlo)
+  assert.equal(R.drinkPlan(4 * H, { mlh: 600, bottles: [bot(), bot(), bot({ pickMs: 3 * H })] }).runOut, 2 * H);
+  // un relleno antes de cogerlo no «crea» el bidón: dos llenos hasta las 3 h, luego el cogido a las 3 h
+  const rel = R.drinkPlan(4 * H, { mlh: 600, bottles: [bot(), bot(), bot({ pickMs: 3 * H })], refills: [1 * H] });
+  assert.equal(rel.runOut, null);
+  const sinCoger = R.drinkPlan(4 * H, { mlh: 600, bottles: [bot(), bot(), bot({ pickMs: 3 * H })], refills: [1 * H, 2.5 * H] });
+  assert.equal(sinCoger.runOut, null);
+  // cogerlo después de la meta no cuenta; el de siempre sigue igual sin `pick`
+  assert.equal(R.drinkPlan(4 * H, { mlh: 600, bottles: [bot(), bot(), bot({ pickMs: 5 * H })] }).runOut, 2 * H);
+  // lo que lleva el bidón cogido solo se bebe desde que lo coges
+  const hc = R.drinkPlan(4 * H, { mlh: 600, bottles: [bot(), bot({ hc: 0 }), bot({ hc: 60, pickMs: 1 * H })] });
+  assert.equal(hc.hcAt(0.9 * H), 0); assert.ok(hc.hcAt(3 * H) > 0);
+  assert.deepEqual(R.bottlesFrom([{ ml: 600, hc: 30, na: 300, pick: { d: 50000 } }, { ml: 750, hc: 0, na: 0 }], (d) => d * 100).map((b) => b.pickMs), [5000000, null]);
+});
+
+test('chuleta de tubo: el bidón que coges sale como fila propia', () => {
+  const rows = R.tubeRows({ picks: [{ d: 40000, ms: 4, name: 'Bar', ml: 750 }], water: [{ d: 20000, ms: 2, name: 'Fuente', src: 'relleno' }] });
+  assert.deepEqual(rows.map((r) => [r.kind, r.d]), [['agua', 20000], ['bidon', 40000]]);
+  assert.equal(rows[1].ml, 750);
+});

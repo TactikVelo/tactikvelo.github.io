@@ -611,7 +611,15 @@ function renderSetup() {
 /** Marca la pestaña de la sección que se está viendo: la última cuyo borde superior ya ha pasado del 45 % de la pantalla. */
 let tabsOnScroll = null;
 function tabsUnwatch() { if (tabsOnScroll) { window.removeEventListener('scroll', tabsOnScroll); tabsOnScroll = null; } }
+/** Altura de la cabecera fija: la barra de refrescar se pega justo debajo. */
+function headHeight() {
+  const h = document.querySelector('header.top'); if (!h) return;
+  const set = () => document.documentElement.style.setProperty('--head-h', `${Math.round(h.getBoundingClientRect().height)}px`);
+  set();
+  if (typeof ResizeObserver === 'function' && !headHeight.ro) { headHeight.ro = new ResizeObserver(set); headHeight.ro.observe(h); }
+}
 function tabsWatch() {
+  headHeight();
   const ids = ['top', 'mapcard', 'sec-tiempo', 'sec-avit'];
   if (tabsOnScroll) window.removeEventListener('scroll', tabsOnScroll);
   let queued = false;
@@ -1167,9 +1175,11 @@ function handleUp() {
 function setRange(r) {
   const oldOff = S.range ? S.range[0] : 0, newOff = r ? r[0] : 0, newLen = r ? r[1] - r[0] : S.full.distance;
   S.wps = S.wps.map((w) => ({ ...w, d: w.d + oldOff - newOff })).filter((w) => w.d >= 0 && w.d <= newLen);
+  const lost = [];
+  for (const [k, b] of (S.fuel?.bottles || []).entries()) if (b.pick) { const d = b.pick.d + oldOff - newOff; if (d > 0 && d <= newLen) b.pick = { d }; else { delete b.pick; lost.push(k + 1); } }
   S.range = r; if (S.fuel) { S.fuel.tomas = null; S.fuel.refills = []; } S.cursorD = null; S.tCursor = null; fitted = false;
   build(); update(); fetchWeather();
-  toast(r ? `Planificando del km ${km(r[0])} al ${km(r[1])}` : 'Planificando toda la ruta');
+  toast((r ? `Planificando del km ${km(r[0])} al ${km(r[1])}` : 'Planificando toda la ruta') + (lost.length ? `. El bidón ${lost.join(', ')} ya no se coge en este tramo: ahora sale contigo` : ''));
 }
 function profilePick(ev) {
   const svg = document.getElementById('psvg');
@@ -1430,10 +1440,18 @@ const fuel = () => { const F = (S.fuel ||= FUEL_DEF()); if (!Array.isArray(F.bot
 /** Bidones iguales juntos: [{ n, ml, hc, na }] en el orden en que se beben. */
 function bottleGroups() {
   const out = [];
-  for (const b of fuel().bottles) { const g = out.find((x) => x.ml === b.ml && x.hc === b.hc && x.na === b.na); if (g) g.n++; else out.push({ n: 1, ml: b.ml, hc: b.hc, na: b.na }); }
+  for (const b of fuel().bottles.filter((x) => !x.pick)) { const g = out.find((x) => x.ml === b.ml && x.hc === b.hc && x.na === b.na); if (g) g.n++; else out.push({ n: 1, ml: b.ml, hc: b.hc, na: b.na }); }
   return out;
 }
 const bottleText = (g) => `bidón de ${g.ml} ml · ${g.hc ? `${int(g.hc)} g de hidratos` : 'agua'}${g.na ? ` · ${int(g.na)} mg de sodio` : ''}`;
+/** Bidones que se cogen por el camino (no salen contigo): con su km, su hora y dónde. */
+function picksNow() {
+  const sts = stations();
+  return fuel().bottles.map((b, k) => ({ b, k })).filter(({ b }) => b.pick && b.pick.d > 0).map(({ b, k }) => {
+    const d = Math.min(b.pick.d, S.track.distance), st = sts.find((x) => Math.abs(x.d - d) < 300);
+    return { k, ml: b.ml, d, ms: R.timeAt(S.track.points, S.tl.t, d), name: st ? st.name : '', late: b.pick.d >= S.track.distance };
+  });
+}
 const refillName = () => { const F = fuel(); return F.refillWith === 'igual' ? 'lo mismo que al salir' : (foodsById()[F.refillWith]?.name || 'agua').toLowerCase(); };
 /** Tomas guardadas con el formato anterior ({ms, grams, what}): se pasan al nuevo sin perderlas. */
 function migrateFuel() {
@@ -1484,7 +1502,7 @@ function usedWaterNow() {
 }
 function drinkObj() {
   const F = fuel(), byId = foodsById();
-  return R.drinkPlan(S.tl.total, { mlh: mlPerHour(), bottles: R.bottlesFrom(F.bottles), refills: [...refillsNow().map((r) => r.ms), ...stationRefills().map((x) => x.ms)], refill: F.refillWith === 'igual' ? null : byId[F.refillWith] });
+  return R.drinkPlan(S.tl.total, { mlh: mlPerHour(), bottles: R.bottlesFrom(F.bottles, (d) => R.timeAt(S.track.points, S.tl.t, d)), refills: [...refillsNow().map((r) => r.ms), ...stationRefills().map((x) => x.ms)], refill: F.refillWith === 'igual' ? null : byId[F.refillWith] });
 }
 const cafMax = () => (S.pace.mode === 'power' ? 3 * S.pace.rider : 200);
 /** Tomas: las tuyas (si has tocado alguna) o el plan automático con tu despensa. */
@@ -1646,7 +1664,7 @@ function fuelHtml(tomas) {
   const opts = [[60, '60 g/h', 'Hasta 2,5 h o ritmo suave'], [90, '90 g/h', 'Marchas y tiradas largas'], [120, '120 g/h', 'Solo con el intestino entrenado']];
   const drinks = P.filter((f) => f.kind === 'bebida'), eatable = P.filter((f) => f.kind !== 'bebida');
   const onFoods = eatable.filter((f) => f.on);
-  const bottleHc = F.bottles.reduce((a, b) => a + b.hc, 0), hDrink = mlh > 0 ? drink.carried / mlh : 0, hcPerH = hDrink > 0 ? bottleHc / hDrink : 0;
+  const bottleHc = F.bottles.reduce((a, b) => a + b.hc, 0), hDrink = mlh > 0 ? drink.capacity / mlh : 0, hcPerH = hDrink > 0 ? bottleHc / hDrink : 0;
   const naH = tot.na / hrs, naT = F.naTarget;
   // tomas propias que aún llevan alimentos que ya no marcas en la despensa
   const stale = F.tomas ? [...new Set(F.tomas.flatMap((x) => x.items).filter((it) => it.id !== R.AVIT_FOOD.id && it.id !== 'gen' && !byId[it.id]?.on).map((it) => it.food?.name || byId[it.id]?.name || 'un alimento'))] : [];
@@ -1654,7 +1672,9 @@ function fuelHtml(tomas) {
   const need = {};
   for (const tk of tomas) for (const it of tk.items) { const k = it.food?.id || it.id; if (k === R.AVIT_FOOD.id) continue; need[k] = need[k] || { f: it.food || byId[it.id], n: 0 }; need[k].n += it.n; }
   const pack = Object.values(need).filter((x) => x.f).sort((a, b) => b.n - a.n);
+  const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano</span>` : `<span class="fb-st">Plan al día · ${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g</span>`;
   return `
+    <div class="fuelbar"><button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh">${ic('refresh')} Refrescar el plan</button>${fbSt}</div>
     <h3>Hidratos por hora</h3>
     <div class="opts">${opts.map(([v, a, b]) => `<button data-gph="${v}" class="${S.gph === v ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}
       <button data-act="gph-manual" class="${![60, 90, 120].includes(S.gph) ? 'on' : ''}"><b>Manual</b><small>${![60, 90, 120].includes(S.gph) ? `${S.gph} g/h` : 'Tu cantidad'}</small></button></div>
@@ -1681,11 +1701,14 @@ function fuelHtml(tomas) {
     ${sts.length ? `<p class="hint">«Como lo mío»: paras y la toma cae allí, con lo que llevas. «Como de lo que dan»: esa toma no sale de tus bolsillos (los gramos son lo que te toca hasta la siguiente toma). «Como otra cosa que indico»: lo que tomas en un bar o lo que te traen (arroz con pollo, un bocadillo…), con sus hidratos. El rato que pares se suma a las horas de paso de lo que viene después.${F.tomas ? ' Con tus propias tomas, los cambios de comida se ven al volver al plan automático.' : ''}</p>` : ''}
 
     <h3>Bidones y agua</h3>
-    <p class="hint">Cada bidón lleva sus propios hidratos y su sodio, tal como lo prepares. Se vacían en este orden, uno tras otro.</p>
+    <p class="hint">Cada bidón lleva sus propios hidratos y su sodio, tal como lo prepares. Se vacían en este orden, uno tras otro. Si uno no sale contigo (te lo dan en una parada o lo recoges en un km), elígelo en «Lo llevo»: no cuenta hasta ahí, y la app te dice dónde te quedas sin agua antes de cogerlo.</p>
     <div class="bottles">${F.bottles.map((b, k) => `<div class="bottle"><b class="bn">${k + 1}</b>
       <label>Tamaño<select data-bottle="ml" data-i="${k}" aria-label="Tamaño del bidón ${k + 1}">${[...new Set([500, 600, 750, 950, b.ml])].sort((x, y) => x - y).map((v) => `<option value="${v}" ${b.ml === v ? 'selected' : ''}>${v} ml</option>`).join('')}</select></label>
       <label>Hidratos<span class="unit"><input type="number" data-bottle="hc" data-i="${k}" value="${b.hc}" min="0" max="250" step="1" inputmode="numeric" aria-label="Gramos de hidratos del bidón ${k + 1}"> g</span></label>
       <label>Sodio<span class="unit"><input type="number" data-bottle="na" data-i="${k}" value="${b.na}" min="0" max="3000" step="10" inputmode="numeric" aria-label="Miligramos de sodio del bidón ${k + 1}"> mg</span></label>
+      <label class="bpick">Lo llevo<select data-bpick="${k}" aria-label="Cuándo coges el bidón ${k + 1}"><option value="start" ${!b.pick ? 'selected' : ''}>al salir</option>${sts.map((x) => `<option value="st:${Math.round(x.d)}" ${b.pick && Math.abs(b.pick.d - x.d) < 300 ? 'selected' : ''}>lo cojo en ${esc(x.name)} (km ${km(x.d)})</option>`).join('')}<option value="km" ${b.pick && !sts.some((x) => Math.abs(b.pick.d - x.d) < 300) ? 'selected' : ''}>lo cojo en un km que indico</option></select></label>
+      ${b.pick && !sts.some((x) => Math.abs(b.pick.d - x.d) < 300) ? `<label class="bpick">Km<span class="unit"><input type="number" data-bpickkm="${k}" value="${(b.pick.d / 1000).toFixed(1)}" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" aria-label="Km donde coges el bidón ${k + 1}"> km</span></label>` : ''}
+      ${b.pick && b.pick.d >= S.track.distance ? '<small class="warn-inline">Ese km está después de la meta: el bidón no cuenta.</small>' : ''}
       <small class="muted bnote">${b.auto === false ? 'Sodio puesto por ti (0 si lo tomas aparte, en cápsulas)' : 'Sodio automático: unos 10 mg por g de hidratos'}</small>
       <button class="chipbtn" data-act="bottle-del" data-i="${k}" aria-label="Quitar el bidón ${k + 1}">Quitar</button></div>`).join('')}</div>
     <div class="row"><button class="chipbtn" data-act="bottle-add" ${F.bottles.length >= 6 ? 'disabled' : ''}>+ Añadir bidón</button></div>
@@ -1694,7 +1717,7 @@ function fuelHtml(tomas) {
     <label class="inline">Bebes <input type="number" data-fuel="mlh" value="${Math.round(mlh)}" min="200" max="1500" step="50" inputmode="numeric" style="width:6rem"> ml/h
       <small class="muted">${F.mlh ? '(tu cantidad)' : `(orientativo${tC !== null ? ` con ${int(tC)} °C de media` : ''})`}</small></label>
     <p class="${drink.runOut !== null ? 'bad' : ''}">${drink.runOut !== null
-      ? `Te quedas sin agua hacia el <b>km ${km(runKm)}</b> (${hm(S.start + drink.runOut)}). Para toda la salida necesitas unos ${nf1.format(drink.need / 1000)} l y llevas ${nf1.format(drink.carried / 1000)} l.`
+      ? `Te quedas sin agua hacia el <b>km ${km(runKm)}</b> (${hm(S.start + drink.runOut)}). Para toda la salida necesitas unos ${nf1.format(drink.need / 1000)} l y llevas ${nf1.format(drink.carried / 1000)} l al salir${drink.picked ? ` más ${nf1.format(drink.picked / 1000)} l que coges por el camino` : ''}.`
       : `Te llega el agua para toda la salida (unos ${nf1.format(drink.need / 1000)} l${nRef ? `, con ${nRef} relleno${nRef > 1 ? 's' : ''}${stRef.length ? ` (${stRef.length} en avituallamientos)` : ''}` : ''}).`}</p>
     ${drink.runOut !== null && !F.bottles.length ? '<p class="hint">Sin bidones: añade al menos uno arriba.</p>' : ''}
     ${stNext ? `<button class="btn small" data-act="st-water" data-i="${stNext.i}">${ic('flag')} Rellenar en el avituallamiento del km ${km(stNext.d)}</button>` : ''}
@@ -1707,7 +1730,7 @@ function fuelHtml(tomas) {
     <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>
     <details class="more"><summary>Cómo hace el plan</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.every} minutos${S.feedMode === 'smart' ? ', moviendo cada una hasta 8 minutos para que no caiga en una bajada ni en una rampa dura' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; con calor, una pastilla de sales cada hora (cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>
     ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
-    ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. <button class="chipbtn" data-act="fuel-refresh">Rehacer con mi despensa</button></p>` : ''}
+    ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Refrescar el plan», arriba, para rehacerlo.</p>` : ''}
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en «Elegir y editar».`}</p>`}
 
     <div class="fuelsum">
@@ -1721,7 +1744,6 @@ function fuelHtml(tomas) {
       ${tot.low.length ? `<p class="warn-inline">Te quedas corto en la hora ${tot.low.map((h) => `${h + 1}ª`).join(', ')} (menos del 80 % de lo previsto).</p>` : ''}
       ${tot.caf > cafMax() ? `<p class="warn-inline">Más de ${int(cafMax())} mg de cafeína: mucho para una sola salida.</p>` : ''}
     </div>
-    <div class="row"><button class="chipbtn" data-act="fuel-refresh">${ic('refresh')} Refrescar el plan</button></div>
     ${feedTimelineHtml(tomas, F)}
     <label class="check"><input type="checkbox" id="feedmap" ${S.feedOnMap ? 'checked' : ''}> Ver las tomas en el perfil (en el mapa, con el botón de capas)</label>
     <details class="fuentes-det tomas-det" data-sec="tomas" ${S.open.tomas ? 'open' : ''}><summary><span class="when-closed">Ver las ${tomas.length} toma${tomas.length === 1 ? '' : 's'}, una por una</span><span class="when-open">Ocultar las tomas</span></summary>
@@ -1732,6 +1754,7 @@ function fuelHtml(tomas) {
     <h3>Lista para llevar</h3>
     <ul class="packlist">${pack.map((x) => `<li><span>${x.f.icon}</span><b>${x.n}×</b> ${esc(x.f.name)}</li>`).join('')}
       ${bottleGroups().map((g) => `<li><span>${ic('drop')}</span><b>${g.n}×</b> ${esc(bottleText(g))}</li>`).join('')}
+      ${picksNow().map((x) => `<li><span>${ic('drop')}</span>Un bidón de ${x.ml} ml que coges ${x.name ? `en ${esc(x.name)} ` : ''}(km ${km(x.d)})</li>`).join('')}
       ${F.refills.length ? `<li><span>${ic('drop')}</span>${F.refills.length} relleno${F.refills.length > 1 ? 's' : ''} con ${esc(refillName())}</li>` : ''}</ul>
     <button class="btn small" data-act="pack-copy">Copiar la lista</button>
     <p class="hint">Guía orientativa: los gramos son los habituales de cada alimento; cámbialos por los de tu marca en «Elegir y editar». El sodio y lo que bebes varían mucho de una persona a otra.</p>
@@ -1842,6 +1865,7 @@ function exportGPX() {
       const desc = `${hm(S.start + f.ms)} · ${f.items.map((it) => `${it.n > 1 ? `${it.n}x ` : ''}${it.food?.name || ''}`).join(' + ')} · ${Math.round(f.grams)} g`.replace(/·/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
       wps.push({ lat: p.lat, lon: p.lon, name: tomaLabel(f), desc, sym: onlyDrink ? 'Drinking Water' : 'Food' });
     });
+    for (const x of picksNow()) { const p = pt(x.d); wps.push({ lat: p.lat, lon: p.lon, name: 'Coger bidón', desc: hm(S.start + x.ms), sym: 'Drinking Water' }); }
     for (const r of [...refillsNow(), ...stationRefills()]) { const p = pt(R.distAtTime(P, S.tl.t, r.ms)); wps.push({ lat: p.lat, lon: p.lon, name: 'Rellenar agua', desc: hm(S.start + r.ms), sym: 'Drinking Water' }); }
   }
   if (S.exp.fuentes) fountains().forEach((f) => wps.push({ lat: f.lat, lon: f.lon, name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' }));
@@ -1955,6 +1979,7 @@ function chuletaData() {
   if (S.feeding) for (const f of feeding()) items.push({ km: f.d, ms: S.start + f.ms, icon: [...tomaIcons(f)].slice(0, 2).join(''), title: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`).join(' + ') || 'Comer', sub: `${int(f.grams)} g de hidratos` });
   const water = usedWaterNow();
   for (const w of water) items.push({ km: w.d, ms: S.start + w.ms, icon: '💧', title: w.src === 'parada' ? `${w.name}: rellenar agua` : (w.name === 'Rellenar bidones' ? w.name : `Rellenar: ${w.name}`), sub: `con ${refillName()}` });
+  for (const x of picksNow()) items.push({ km: x.d, ms: S.start + x.ms, icon: '💧', title: `Coger bidón de ${x.ml} ml`, sub: x.name || 'por el camino' });
   if (S.feeding) {
     const dr = drinkObj();
     if (dr.runOut !== null) { const d = R.distAtTime(P, S.tl.t, dr.runOut), nx = fountains().find((f) => f.d > d); items.push({ km: d, ms: S.start + dr.runOut, icon: '⚠️', title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : 'busca dónde rellenar' }); }
@@ -1969,7 +1994,8 @@ function tuboData() {
   const tomas = S.feeding ? feeding().map((f) => ({ d: f.d, ms: f.ms, text: tomaText(f), grams: f.grams, ...(f.station !== undefined ? { station: f.station } : {}) })) : [];
   const stops = stations().map((x) => ({ d: x.d, ms: x.ms, name: x.name, stop: x.stop, water: x.water }));
   const puertos = R.climbFilter(S.climbs, 'medianas').map((c) => ({ d: c.start, ms: R.timeAt(P, S.tl.t, c.start), n: climbNo(c), name: climbName(c) || `Subida ${climbNo(c)}`, len: c.length, avg: c.avg }));
-  const rows = R.tubeRows({ tomas, stops, water: water.map((w) => ({ ...w })), puertos });
+  const picks = picksNow().map((x) => ({ d: x.d, ms: x.ms, name: x.name, ml: x.ml }));
+  const rows = R.tubeRows({ tomas, stops, water: water.map((w) => ({ ...w })), puertos, picks });
   const hc = tomas.reduce((a, x) => a + (x.grams || 0), 0);
   return { name: S.name, start: S.start, total: S.tl.total, km: S.track.distance, rows,
     resumen: S.feeding ? `${int(hc)} g de hidratos en comida · ${water.length} punto${water.length === 1 ? '' : 's'} de agua` : 'Plan de comida apagado: solo paradas, agua y puertos',
@@ -2258,7 +2284,7 @@ document.addEventListener('click', async (e) => {
     try { localStorage.setItem('pacing-route', JSON.stringify({ name: S.name || 'Mi ruta', pts: R.decimate(S.track.points, 3500) })); } catch { return toast('No se pudo pasar la ruta a Pacing'); }
     location.href = `${PACING_URL}?de=ruta`;
   }
-  else if (act === 'reverse') { S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.reversed = !S.reversed; if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ ms: r.ms, d: S.track.distance - r.d })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: S.track.distance - w.d })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
+  else if (act === 'reverse') { S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.reversed = !S.reversed; for (const bb of S.fuel?.bottles || []) if (bb.pick) bb.pick = { d: Math.max(1, S.track.distance - bb.pick.d) }; if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ ms: r.ms, d: S.track.distance - r.d })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: S.track.distance - w.d })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
   else if (act === 'addwp') setAdding(true);
   else if (act === 'cancelwp') setAdding(false);
   else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Rellenarás en ese avituallamiento'); } }
@@ -2316,10 +2342,10 @@ document.addEventListener('click', async (e) => {
   else if (act === 'bottle-add') { const F = fuel(); if (F.bottles.length < 6) { const l = F.bottles[F.bottles.length - 1] || { ml: 600, hc: 30 }; F.bottles.push({ ml: l.ml, hc: l.hc, na: l.na ?? R.autoNa(l.hc), auto: l.auto }); } update(); }
   else if (act === 'bottle-del') { fuel().bottles.splice(+b.dataset.i, 1); update(); }
   else if (act === 'bottle-all') { const g = +b.dataset.g; for (const x of fuel().bottles) { x.hc = g; if (x.auto !== false) x.na = R.autoNa(g); } update(); }
-  else if (act === 'fuel-refresh') { const F = fuel(); if (F.tomas && !confirm('Se rehace el plan con los alimentos que llevas y se pierden los cambios que hayas hecho en las tomas. ¿Seguir?')) return; F.tomas = null; update(); toast('Plan rehecho con tu despensa'); }
+  else if (act === 'fuel-refresh') { const F = fuel(); if (!F.tomas) return toast('El plan ya está al día con tu despensa'); if (!confirm('Se rehace el plan con los alimentos que llevas y se pierden los cambios que hayas hecho en las tomas. ¿Seguir?')) return; F.tomas = null; update(); toast('Plan rehecho con tu despensa'); }
   else if (act === 'refill-add') {
     const F = fuel(), d = Math.max(0, Math.min(S.track.distance, +b.dataset.d));
-    if ([...refillsNow(), ...stationRefills()].some((r) => Math.abs(r.d - d) < 300)) return toast('Ahí ya tienes un relleno', true);
+    if ([...refillsNow(), ...stationRefills(), ...picksNow()].some((r) => Math.abs(r.d - d) < 300)) return toast('Ahí ya tienes un relleno o un bidón', true);
     const font = waterNameAt(d);
     F.refills.push({ ms: R.timeAt(S.track.points, S.tl.t, d), d, ...(font ? { font } : {}) }); F.refills.sort((x, y) => (x.d ?? 0) - (y.d ?? 0));
     update(); toast('Relleno añadido: también irá como aviso al ciclocomputador');
@@ -2334,7 +2360,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'pack-copy') {
     const F = fuel(), byId = foodsById(), need = {};
     for (const tk of feeding()) for (const it of tk.items) { const f = it.food || byId[it.id]; if (f) { need[f.name] = (need[f.name] || 0) + it.n; } }
-    const txt = [`Avituallamiento · ${S.name}`, ...Object.entries(need).map(([n, k]) => `- ${k} × ${n}`), ...bottleGroups().map((g) => `- ${g.n} × ${bottleText(g)}`)].join('\n');
+    const txt = [`Avituallamiento · ${S.name}`, ...Object.entries(need).map(([n, k]) => `- ${k} × ${n}`), ...bottleGroups().map((g) => `- ${g.n} × ${bottleText(g)}`), ...picksNow().map((x) => `- 1 bidón de ${x.ml} ml que coges ${x.name ? `en ${x.name} ` : ''}(km ${km(x.d)})`)].join('\n');
     try { await navigator.clipboard.writeText(txt); toast('Lista copiada'); } catch { toast('No se ha podido copiar', true); }
   }
   else if (act === 'feed-off') { S.feeding = false; S.exp.tomas = false; update(); }
@@ -2364,6 +2390,24 @@ document.addEventListener('change', (e) => {
     const c = own(), i = +t.dataset.tomaadd, f = foodsById()[t.value], ex = c[i].items.find((it) => it.id === f.id);
     if (ex) ex.n++; else c[i].items.push({ id: f.id, n: 1, food: { ...f } });
     update(); tomaSheet(i);
+  }
+  else if (t.dataset.bpick !== undefined) {
+    const b = fuel().bottles[+t.dataset.bpick]; if (!b) return;
+    if (t.value === 'start') delete b.pick;
+    else if (t.value.startsWith('st:')) b.pick = { d: +t.value.slice(3) };
+    else {   // «un km que indico»: si ahora estaba en una parada, se parte de otro km para que aparezca el campo
+      const sts = stations(), atSt = (d) => sts.some((x) => Math.abs(x.d - d) < 300);
+      let d = b.pick?.d > 0 && !atSt(b.pick.d) ? b.pick.d : Math.round(S.track.distance / 2);
+      while (atSt(d) && d < S.track.distance - 1000) d += 1000;
+      b.pick = { d };
+    }
+    update();
+  }
+  else if (t.dataset.bpickkm !== undefined) {
+    const b = fuel().bottles[+t.dataset.bpickkm]; if (!b) return;
+    const v = +String(t.value).replace(',', '.');
+    if (Number.isFinite(v) && v > 0) b.pick = { d: Math.round(Math.min(v * 1000, S.track.distance)) };
+    update();
   }
   else if (t.dataset.bottle) {
     const b = fuel().bottles[+t.dataset.i], k = t.dataset.bottle;

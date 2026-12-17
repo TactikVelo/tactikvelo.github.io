@@ -465,29 +465,36 @@ export const drinkPerHour = (tempC) => (tempC === null || tempC === undefined ? 
  */
 export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null } = {}) {
   const rate = mlh / 3600000; // ml por ms
+  // bidón fresco: lleno, con lo suyo por ml (así se puede dejar a medias y seguir luego)
+  const fresh = (b, f = null) => (f ? { ml: b.ml0, ml0: b.ml0, kh: f.hc / (f.ml || 500), kn: f.na / (f.ml || 500) } : { ml: b.ml0, ml0: b.ml0, kh: b.ml0 ? b.hc / b.ml0 : 0, kn: b.ml0 ? b.na / b.ml0 : 0 });
+  const start = bottles.filter((b) => !(b.pickMs > 0)), picks = bottles.filter((b) => b.pickMs > 0 && b.pickMs < total);
+  const holders = start.length || picks.length;          // sitios en la bici: un bidón que coges con todos llenos sustituye al más vacío
   const legs = [];
-  let ms = 0, runOut = null;
-  const fill = () => bottles.map((b) => ({ ...b }));
-  let stock = fill();
-  const stops = [...refills].filter((r) => r > 0 && r < total).sort((a, b) => a - b);
+  let ms = 0, runOut = null, stock = start.map((b) => fresh(b));
+  // refrescar los bidones que llevas y coger los de ruta; en el mismo punto, primero se rellena y luego se coge
+  const evs = [...refills.filter((r) => r > 0 && r < total).map((t) => ({ ms: t, k: 0 })), ...picks.map((b) => ({ ms: b.pickMs, k: 1, b }))].sort((x, y) => x.ms - y.ms || x.k - y.k);
   let next = 0;
   while (ms < total) {
-    const stop = next < stops.length ? stops[next] : total;
-    let left = stop;
+    const ev = next < evs.length ? evs[next] : null, left = ev ? ev.ms : total;
     for (const b of stock) {
       if (ms >= left) break;
       const dur = Math.min(left - ms, b.ml / rate);
-      if (dur > 0) { legs.push({ ms0: ms, ms1: ms + dur, hc: b.ml ? (b.hc / b.ml) * rate : 0, na: b.ml ? (b.na / b.ml) * rate : 0 }); b.ml -= dur * rate; ms += dur; }
+      if (dur > 0) { legs.push({ ms0: ms, ms1: ms + dur, hc: b.kh * rate, na: b.kn * rate }); b.ml -= dur * rate; ms += dur; }
     }
     if (ms < left && runOut === null) runOut = ms;
     ms = left;
-    if (next < stops.length) { stock = (refill ? bottles.map((b) => ({ ...b, hc: refill.hc * (b.ml0 / (refill.ml || 500)), na: refill.na * (b.ml0 / (refill.ml || 500)), ml: b.ml0 })) : fill()); next++; }
+    if (ev) {
+      if (ev.k === 0) stock = stock.map((b) => ({ ...fresh({ ml0: b.ml0, hc: b.kh * b.ml0, na: b.kn * b.ml0 }, refill), ...(refill ? {} : { kh: b.kh, kn: b.kn }) }));
+      else { const nb = fresh(ev.b); if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); stock.splice(k, 1); } stock.push(nb); }
+      next++;
+    }
   }
   const sum = (key, t) => legs.reduce((a, l) => a + l[key] * Math.max(0, Math.min(t, l.ms1) - l.ms0), 0);
-  return { hcAt: (t) => sum('hc', t), naAt: (t) => sum('na', t), runOut, carried: bottles.reduce((a, b) => a + b.ml0, 0), need: mlh * total / 3600000, legs };
+  const carried = start.reduce((a, b) => a + b.ml0, 0), picked = picks.reduce((a, b) => a + b.ml0, 0);
+  return { hcAt: (t) => sum('hc', t), naAt: (t) => sum('na', t), runOut, carried, picked, capacity: carried + picked, need: mlh * total / 3600000, legs };
 }
-/** Bidones sueltos [{ ml, hc, na }] (hc en g y na en mg de todo el bidón) listos para drinkPlan. */
-export const bottlesFrom = (list) => (list || []).map((b) => ({ ml: +b.ml || 0, ml0: +b.ml || 0, hc: Math.max(0, +b.hc || 0), na: Math.max(0, +b.na || 0) }));
+/** Bidones sueltos [{ ml, hc, na, pick? }] (hc en g y na en mg de todo el bidón) listos para drinkPlan. `msAt(d)` da la hora a la que pasas por el km d: un bidón con `pick: { d }` se coge allí en vez de salir contigo. */
+export const bottlesFrom = (list, msAt = null) => (list || []).map((b) => ({ ml: +b.ml || 0, ml0: +b.ml || 0, hc: Math.max(0, +b.hc || 0), na: Math.max(0, +b.na || 0), pickMs: msAt && b.pick && b.pick.d > 0 ? msAt(b.pick.d) : null }));
 /** Sodio automático de un bidón: unos 10 mg por gramo de hidratos (como la isotónica de fábrica); 0 si es agua. */
 export const autoNa = (hc) => Math.round((+hc || 0) * 10);
 /**
@@ -1209,7 +1216,7 @@ export function usedWater({ refills = [], stations = [], tol = 300 } = {}) {
  * tomas: [{ d, ms, text, grams, station? (nombre de la parada) }]; stops: [{ d, ms, name, stop, water }];
  * water: [{ d, ms, name, src }]; puertos: [{ d, ms, n, name, len, avg }].
  */
-export function tubeRows({ tomas = [], stops = [], water = [], puertos = [] } = {}) {
+export function tubeRows({ tomas = [], stops = [], water = [], puertos = [], picks = [] } = {}) {
   const rows = [], taken = new Set();
   for (const t of tomas) {
     const st = t.station !== undefined ? stops.find((s) => !taken.has(s) && s.name === t.station) : null;
@@ -1218,7 +1225,8 @@ export function tubeRows({ tomas = [], stops = [], water = [], puertos = [] } = 
   }
   for (const s of stops) if (!taken.has(s)) rows.push({ kind: 'parada', d: s.d, ms: s.ms, title: s.name, eat: '', grams: 0, stop: s.stop || 0, water: !!s.water });
   for (const w of water) if (w.src !== 'parada') rows.push({ kind: 'agua', d: w.d, ms: w.ms, title: w.name || 'Rellenar bidones' });
+  for (const b of picks) rows.push({ kind: 'bidon', d: b.d, ms: b.ms, title: b.name || '', ml: b.ml });
   for (const p of puertos) rows.push({ kind: 'puerto', d: p.d, ms: p.ms, title: p.name, n: p.n, len: p.len, avg: p.avg });
-  const order = { puerto: 0, agua: 1, parada: 2, toma: 3 };
+  const order = { puerto: 0, agua: 1, bidon: 1, parada: 2, toma: 3 };
   return rows.sort((a, b) => a.d - b.d || order[a.kind] - order[b.kind]);
 }

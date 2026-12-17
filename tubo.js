@@ -4,7 +4,7 @@ import { wrap, hm, kmf, FONT } from './chuleta.js';
 
 const W = 540, M = 22, ROW = 120, MAXROWS = 18, GAP = 26;
 const elapsed = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
-const LABEL = { puerto: 'PUERTO', toma: 'COME', agua: 'AGUA', parada: 'PARADA' };
+const LABEL = { puerto: 'PUERTO', toma: 'COME', agua: 'AGUA', bidon: 'BIDÓN', parada: 'PARADA' };
 
 /**
  * d: { name, start, total (ms), km (m de la ruta), rows: [{ kind, d, ms (desde la salida), title, eat, grams, stop, water, n, len, avg }],
@@ -54,13 +54,14 @@ export async function buildTubeSheet(d) {
     ctx.fillText(LABEL[r.kind], tx + 8, y0 + 30);
     ctx.fillStyle = '#000'; ctx.font = `800 26px ${FONT}`;
     const tw = cw - 150;
-    let title = r.kind === 'puerto' ? `${r.n} · ${r.title}` : r.kind === 'agua' ? 'Rellenar agua' : r.kind === 'parada' ? r.title : (r.eat || 'Comer');
+    let title = r.kind === 'puerto' ? `${r.n} · ${r.title}` : r.kind === 'agua' ? 'Rellenar agua' : r.kind === 'bidon' ? `Coger bidón de ${r.ml} ml` : r.kind === 'parada' ? r.title : (r.eat || 'Comer');
     const lines = wrap(ctx, title, tw, 2);
     lines.forEach((l, j) => ctx.fillText(l, tx, y0 + 62 + j * 28));
     const subY = y0 + 62 + (lines.length - 1) * 28 + 26;
     let sub = '';
     if (r.kind === 'puerto') sub = `${kmf(r.len)} km al ${(r.avg * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`;
     else if (r.kind === 'agua') sub = r.title === 'Rellenar bidones' ? '' : r.title;
+    else if (r.kind === 'bidon') sub = r.title;
     else if (r.kind === 'parada') sub = [r.eat, r.stop > 0 ? `${r.stop} min` : '', r.water ? 'agua' : ''].filter(Boolean).join(' · ');
     else if (r.grams > 0) sub = `${Math.round(r.grams)} g de hidratos`;
     if (sub) { ctx.fillStyle = '#333'; ctx.font = `600 20px ${FONT}`; ctx.fillText(wrap(ctx, sub, tw, 1)[0], tx, subY); }

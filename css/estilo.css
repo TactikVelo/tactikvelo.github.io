@@ -260,3 +260,9 @@ dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: in
 @media (max-width: 380px) { .bring .brow { grid-template-columns: 1fr 1fr; } }
 .mini-list.fuentes > li { flex-wrap: wrap; row-gap: .3rem; }
 .mini-list.fuentes > li .btn.small { margin-left: auto; min-height: 44px; }
+.fuelbar { position: sticky; top: var(--head-h, 56px); z-index: 4; display: flex; align-items: center; gap: .6rem; margin: 0 -.2rem .6rem; padding: .4rem .2rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+.fuelbar .btn { flex: none; min-height: 44px; }
+.fuelbar .fb-st { flex: 1; min-width: 0; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fuelbar .fb-st.edit { color: var(--text); font-weight: 700; }
+@media (max-width: 360px) { .fuelbar .fb-st { display: none; } }
+.bpick select { max-width: 100%; }
