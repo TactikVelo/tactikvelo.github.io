@@ -108,3 +108,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ## Chuleta de tubo a escala real
 - `R.tubeStrips` reparte las filas de la chuleta en tiras de 6; `tubo-tiras.js` dibuja cada una a 300 ppp (413 × 1772 px = 35 × 150 mm) con el texto como se lee desde el sillín, y `pdf.js` (puro, probado en Node) las coloca en un A4 con regla de 5 cm para comprobar que se imprimió al 100 %. Botón «Imprimir tiras a tamaño real (PDF)» en la hoja de la chuleta de tubo. El PNG no lleva tamaño fiable, por eso el PDF.
 - Los dos ficheros nuevos están en `sw.js` (`CACHE` = `tv-v4`).
+
+## Sección 4: orden y grupos
+- Tres grupos con cabecera de una línea (`FA(..., group)` la pinta entre el cierre del bloque anterior y el siguiente; no lleva la clase `fsub`, así no entra en la numeración): **Ajustes del plan** (hidratos por hora, despensa, mi hora tipo, reparto de las tomas), **En la ruta** (paradas, bidones y agua) y **Resultado** (totales y sodio, tomas, inventario). `MENU_BLOCKS` sigue el mismo orden.
+- Las gráficas del tiempo ya no se amplían ni tienen la casilla «Perfil de la ruta de fondo»: el fondo siempre se pinta y la leyenda del viento sale una vez.

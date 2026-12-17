@@ -301,12 +301,6 @@ details.more > summary, details.sec details > summary:not(.subhead):not(.sechead
 .leaflet-touch .leaflet-bar a, .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
 .leaflet-bar .maplayers a.layersbtn, .maplayers a.layersbtn { width: auto; min-width: 44px; padding: 0 12px; height: 44px; line-height: 44px; display: block; text-align: center; }
 
-/* Zoom de las gráficas del tiempo */
-.czbar { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .3rem; }
-.czbar button { min-height: 44px; min-width: 44px; padding: 0 .8rem; border-radius: var(--r); border: 1px solid var(--line-strong); background: var(--card); color: var(--text); font: 700 1.1rem var(--font); }
-.czbar button:last-child { font-size: .9rem; }
-.czbar button:disabled { opacity: .45; }
-.czhint { margin: 0 0 .4rem; }
 
 
 /* ============ Lenguaje «hoja de ruta» ============
@@ -719,3 +713,6 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .invcard .gear .grow { padding: 0; border-bottom: 1px dashed var(--line); }
 .invcard .gear .grow:last-child { border-bottom: 0; }
 .invcard .gl .num { font-family: var(--mono, ui-monospace, monospace); }
+
+/* Grupos de la sección 4: una línea, sin tarjeta */
+.fgroup { margin: 1.2rem 0 .15rem; font: 700 .72rem/1.2 var(--font-cond, inherit); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }

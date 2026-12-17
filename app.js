@@ -102,7 +102,7 @@ const S = {
   cnames: {}, // nombres de puertos puestos a mano, por la posición de la cima
   fuel: null, // avituallamiento de la ruta: bidones, rellenos, lo que se lleva y las tomas (null = por defecto)
   exp: { wps: true, climbs: false, tomas: false, times: false, fuentes: true, fuentesAll: false, walls: true }, walls: [], wallsWhy: '', cursorD: null, riskOff: {},
-  charts: ['viento', 'temp', 'lluvia'], bgProfile: true, tCursor: null,
+  charts: ['viento', 'temp', 'lluvia'], tCursor: null,
   profAxis: 'km', showFont: true, showKm: false, zoomOn: false, zoomW: 5, zoomLock: null,
   mapFood: true, mapWps: true, mapClimbs: true, mapArrows: true, windAnim: false, open: {},
 };
@@ -112,7 +112,7 @@ let map = null, mapLayer = null, arrowLayer = null, kmLayer = null, dirLayer = n
 function saveLast() {
   if (!S.id) return;
   store.set(K_LAST, { id: S.id, start: S.start, pace: S.pace, eleSrc: S.eleSrc, stage: S.stage, range: S.range, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
-    gph: S.gph, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, bgProfile: S.bgProfile, profAxis: S.profAxis, showFont: S.showFont, showKm: S.showKm, feedOnMap: S.feedOnMap, zoomOn: S.zoomOn, zoomW: S.zoomW, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames });
+    gph: S.gph, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showKm: S.showKm, feedOnMap: S.feedOnMap, zoomOn: S.zoomOn, zoomW: S.zoomW, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames });
 }
 function saveRecent(id, name, pts, dem = null) {
   let list = store.get(K_REC, []).filter((r) => r.id !== id);
@@ -640,7 +640,7 @@ function openRoute(name, points, settings = null) {
   const id = settings?.id || `r${Date.now().toString(36)}`;
   Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
   if (settings) {
-    for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'bgProfile', 'profAxis', 'showFont', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
+    for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
     migrateFuel();
     if (settings.flat && !settings.pace) S.pace = { ...S.pace, kmh: settings.flat }; // ajustes guardados por la versión anterior
     if (S.start < Date.now() - 8 * 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
@@ -2062,7 +2062,7 @@ function chartSvg(id) {
   const base = CH - CP.b;
   let g = '';
   // perfil de fondo coloreado por el viento
-  if (S.bgProfile) {
+  {
     const t = S.track, P = t.points, N = 160, eh = (t.maxEle - t.minEle) || 1;
     const ey = (e) => base - ((e - t.minEle) / eh) * (base - CP.t) * 0.85;
     g += `<g style="opacity:${WIND_TINT}">`;
@@ -2119,63 +2119,19 @@ function chartsHtml() {
       ${read}${chartSvg(id)}</div>`;
   }).join('');
   const left = Object.keys(CHARTS).filter((k) => !S.charts.includes(k));
-  const [z0, z1] = cwin(), zoomed = !!S.cwin;
-  const zbar = `<div class="czbar" role="group" aria-label="Zoom de las gráficas"><button type="button" data-act="cz-out" aria-label="Alejar">−</button><button type="button" data-act="cz-in" aria-label="Acercar">+</button><button type="button" data-act="cz-prev" aria-label="Ir hacia atrás" ${zoomed ? '' : 'disabled'}>‹</button><button type="button" data-act="cz-next" aria-label="Ir hacia delante" ${zoomed ? '' : 'disabled'}>›</button><button type="button" data-act="cz-all" ${zoomed ? '' : 'disabled'}>Toda la ruta</button></div>
-    <p class="hint czhint">${zoomed ? `Ves de ${hm(S.start + z0)} a ${hm(S.start + z1)} (km ${km(dAt(z0))} a ${km(dAt(z1))}). ` : ''}Pellizca con dos dedos para acercar, o usa los botones.</p>`;
-  const windLeg = S.bgProfile && S.charts.length ? `<div class="legend wleg"><span class="muted">Fondo, viento:</span>${['cara', 'lateral', 'poco', 'favor'].map((k) => sw(windTint(k), KIND[k].toLowerCase())).join('')}</div>` : '';
+  const windLeg = S.charts.length ? `<div class="legend wleg"><span class="muted">Fondo, viento:</span>${['cara', 'lateral', 'poco', 'favor'].map((k) => sw(windTint(k), KIND[k].toLowerCase())).join('')}</div>` : '';
   const more = ['humedad', 'uv'].some((k) => !S.charts.includes(k)) ? '<button type="button" class="btn small ghost" data-act="chart-more">Más datos (humedad, UV)</button> ' : '';
-  return `${zbar}${windLeg}${blocks}<div class="row" style="margin-top:.6rem">${more}${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
+  return `${windLeg}${blocks}<div class="row" style="margin-top:.6rem">${more}${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
     <button class="linkbtn" data-act="chart-all">Ver todos</button>` : ''}</div>`;
 }
 function renderCharts() { const el = document.getElementById('wcharts'); if (el && S.along) el.innerHTML = chartsHtml(); }
 /** Ventana de tiempo común a las gráficas del tiempo: [desde, hasta] en ms desde la salida (toda la ruta si no se amplía). */
-const cwin = () => S.cwin || [0, S.tl.total];
-const CZ = { ptrs: new Map(), g: null, raf: 0 };
+const cwin = () => [0, S.tl.total];
 function czMsAt(svg, clientX, win = cwin()) {
   const r = svg.getBoundingClientRect(), fx = ((clientX - r.left) / r.width) * CW;
   return Math.max(win[0], Math.min(win[1], win[0] + ((fx - CP.l) / (CW - CP.l - CP.r)) * (win[1] - win[0])));
 }
-function setCwin(a, b) {
-  const T = S.tl.total, minSpan = Math.min(T, 10 * 60000), span = Math.max(minSpan, Math.min(T, b - a)), lo = Math.max(0, Math.min(T - span, a));
-  S.cwin = span >= T - 1 ? null : [lo, lo + span];
-  renderCharts();
-}
-function czZoom(factor, center) {
-  const [a, b] = cwin(), c = center ?? (a + b) / 2, span = (b - a) / factor, f = (c - a) / (b - a || 1);
-  setCwin(c - f * span, c - f * span + span);
-}
-function czPan(dir) { const [a, b] = cwin(), step = (b - a) * 0.6 * dir; setCwin(a + step, b + step); }
-function czSchedule(fn) { cancelAnimationFrame(CZ.raf); CZ.raf = requestAnimationFrame(fn); }
-function czGesture() {
-  const pts = [...CZ.ptrs.values()];
-  if (pts.length < 2) { CZ.g = null; return; }
-  const svg = document.querySelector('.wchart'); if (!svg) return;
-  const [p, q] = pts, mid = (p.x + q.x) / 2, win = cwin();
-  CZ.g = { dist0: Math.max(12, Math.abs(p.x - q.x)), win, anchor: czMsAt(svg, mid, win), f0: (((mid - svg.getBoundingClientRect().left) / svg.getBoundingClientRect().width) * CW - CP.l) / (CW - CP.l - CP.r) };
-}
-function czMove() {
-  if (!CZ.g || CZ.ptrs.size < 2) return;
-  const svg = document.querySelector('.wchart'); if (!svg) return;
-  const [p, q] = [...CZ.ptrs.values()], g = CZ.g, mid = (p.x + q.x) / 2, r = svg.getBoundingClientRect();
-  const span = (g.win[1] - g.win[0]) * (g.dist0 / Math.max(12, Math.abs(p.x - q.x))), f = ((((mid - r.left) / r.width) * CW) - CP.l) / (CW - CP.l - CP.r);
-  czSchedule(() => setCwin(g.anchor - f * span, g.anchor - f * span + span));
-}
-const czOnChart = (e) => e.target.closest?.('.wchart') || e.target.closest?.('#wcharts');
-document.addEventListener('pointerdown', (e) => {
-  if (!e.target.closest?.('.wchart')) return;
-  CZ.ptrs.set(e.pointerId, { x: e.clientX });
-  if (CZ.ptrs.size === 2) { const box = document.getElementById('wcharts'); for (const id of CZ.ptrs.keys()) { try { box.setPointerCapture(id); } catch {} } czGesture(); }
-}, true);
-document.addEventListener('pointermove', (e) => { if (!CZ.ptrs.has(e.pointerId)) return; CZ.ptrs.set(e.pointerId, { x: e.clientX }); czMove(); });
-const czUp = (e) => { if (CZ.ptrs.delete(e.pointerId)) { CZ.g = null; if (CZ.ptrs.size === 1) czGesture(); } };
-document.addEventListener('pointerup', czUp); document.addEventListener('pointercancel', czUp);
-document.addEventListener('wheel', (e) => {
-  const svg = e.target.closest?.('.wchart');
-  if (!svg || !(e.ctrlKey || e.shiftKey)) return;
-  e.preventDefault(); const f = Math.exp(-e.deltaY * 0.004); czZoom(f, czMsAt(svg, e.clientX));
-}, { passive: false });
 function chartPick(ev) {
-  if (CZ.ptrs.size > 1) return;
   const svg = ev.target.closest('.wchart');
   const ms = czMsAt(svg, ev.clientX);
   // el punto elegido en una gráfica es el mismo que en el mapa y en el perfil
@@ -2186,7 +2142,7 @@ function chartPick(ev) {
 
 /** Sección 4: objetivo, despensa, bidones, plan por toma, totales y lista para llevar. */
 /** Bloque plegable dentro de una sección: abre el bloque y cierra el anterior (salvo el primero). */
-const FA = (k, t, def, first = false, sum = '') => `${first ? '' : FZ}<details class="card2 sub fsub" data-sec="f-${k}" ${isOpen(`f-${k}`, def) ? 'open' : ''}><summary class="subhead"><h3>${t}${sum ? `<small class="fsum">${sum}</small>` : ''}</h3><span class="ver">${verTxt(`f-${k}`, def)}</span></summary><div class="subbody">`;
+const FA = (k, t, def, first = false, sum = '', group = '') => `${first ? '' : FZ}${group ? `<p class="fgroup">${group}</p>` : ''}<details class="card2 sub fsub" data-sec="f-${k}" ${isOpen(`f-${k}`, def) ? 'open' : ''}><summary class="subhead"><h3>${t}${sum ? `<small class="fsum">${sum}</small>` : ''}</h3><span class="ver">${verTxt(`f-${k}`, def)}</span></summary><div class="subbody">`;
 const FZ = '</div></details>';
 /** Hoja de ruta vertical: subidas, tomas, rellenos, paradas y meta en el orden en que los encuentras, con la hora y el tiempo de cada punto. */
 /** Datos de la hoja de ruta, los mismos para la sección 4 y la vista rápida. */
@@ -2290,15 +2246,15 @@ function fuelHtml(tomas) {
       ${hp.slots.length ? `<p class="hint">Cada hora: <b>${int(hpHc)} g</b> de comida${hcPerH ? ` + unos ${int(hcPerH)} g/h de bebida` : ''} = <b>${int(hpHc + hcPerH)} g</b> de tu objetivo de ${S.gph} g/h.</p>` : '<p class="hint">Añade una toma y los alimentos que sueles tomar a ese minuto de cada hora (por ejemplo, a los 15 min, 2 dátiles).</p>'}
       ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
       ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Refrescar el plan».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
-      <label class="check"><input type="checkbox" data-hour="terrain" ${hp.terrain ? 'checked' : ''}> Mover cada toma hasta 8 min para no caer en una bajada ni en una rampa dura</label>` : '<p class="hint">Si solo llevas dos o tres alimentos, defines una hora y se repite: así sabes qué toca a cada minuto.</p>'}
-    ${FA('reparto', 'Reparto de las tomas', true, false, F.tomas ? 'a mano' : hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'reparto inteligente' : `cada ${S.every} min`)}`;
+      <label class="check"><input type="checkbox" data-hour="terrain" ${hp.terrain ? 'checked' : ''}> Mover cada toma hasta 8 min para no caer en una bajada ni en una rampa dura</label>` : '<p class="hint">Si solo llevas dos o tres alimentos, defines una hora y se repite: así sabes qué toca a cada minuto.</p>'}`;
+  const repartoFA = `${FA('reparto', 'Reparto de las tomas', true, false, F.tomas ? 'a mano' : hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'reparto inteligente' : `cada ${S.every} min`)}`;
   const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano</span>` : `<span class="fb-st">Plan al día · ${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g</span>`;
   return `
     <div class="fuelbar"><button class="btn small go" data-act="smart-all" aria-label="Plan inteligente">${svg('bolt')}<span class="lbl-pi">Plan inteligente</span></button>${undoOk() ? '<button class="btn small ghost" data-act="smart-undo">Deshacer</button>' : ''}<button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh" aria-label="Refrescar el plan">${ic('refresh')}<span class="lbl-rf"> Refrescar el plan</span></button>${fbSt}</div>
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
     <div class="row fsub-all"><button class="chipbtn" data-act="fsub-all" data-v="0">Plegar los bloques</button><button class="chipbtn" data-act="fsub-all" data-v="1">Abrir los bloques</button></div>
     ${planHtml}
-    ${FA('hidratos', 'Hidratos por hora', true, !planOn, `${S.gph} g/h`)}
+    ${FA('hidratos', 'Hidratos por hora', true, !planOn, `${S.gph} g/h`, 'Ajustes del plan')}
     <div class="opts">${opts.map(([v, a, b]) => `<button data-gph="${v}" class="${S.gph === v ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}
       <button data-act="gph-manual" class="${![40, 80, 100].includes(S.gph) ? 'on' : ''}"><b>Manual</b><small>${![40, 80, 100].includes(S.gph) ? `${S.gph} g/h` : 'Tu cantidad'}</small></button></div>
     <p class="hint">Un toque y el plan se rehace: tomas, bebida y bidones. El sodio sale de la temperatura de la ruta, no de la intensidad.</p>
@@ -2314,7 +2270,16 @@ function fuelHtml(tomas) {
     ${F.onlyStock && hpUse ? (() => { const use = {}; for (const tm of tomas) for (const it of tm.items || []) use[it.id] = (use[it.id] || 0) + it.n; const over = Object.entries(use).filter(([id, n]) => n > (+F.stock?.[id] || 0)).map(([id, n]) => `${esc(byId[id]?.name || 'un alimento borrado')}: ${n} y llevas ${+F.stock?.[id] || 0}`); return over.length ? `<p class="warn-inline">Con tu hora tipo no se limita a lo que llevas. Gastas más de lo que cargas: ${over.join('; ')}.</p>` : ''; })() : ''}
     ${F.onlyStock ? `<div class="stock">${eatable.filter((f) => f.on).map((f) => `<div class="carry"><b>${f.icon} ${esc(f.name)}</b><span class="stepper"><button class="icon-btn" data-act="stock" data-id="${esc(f.id)}" data-n="-1">−</button><b>${F.stock[f.id] || 0}</b><button class="icon-btn" data-act="stock" data-id="${esc(f.id)}" data-n="1">+</button></span></div>`).join('')}</div>` : ''}
 
-    ${FA('paradas', 'Paradas y avituallamientos', sts.length > 0, false, sts.length ? `${sts.length} parada${sts.length === 1 ? '' : 's'}` : 'ninguna')}
+    ${hourHtml}
+    ${repartoFA}
+    ${hpUse ? '<p class="hint">Con tu hora tipo no se usa el reparto automático.</p>' : `    <div class="seg narrow"><button data-feedmode="smart" class="${S.feedMode === 'smart' ? 'on' : ''}">Inteligente</button><button data-feedmode="manual" class="${S.feedMode === 'manual' ? 'on' : ''}">Cada X min</button></div>
+    <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`}
+    ${hpUse ? '' : `<details class="more"><summary>Cómo hace el plan</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.every} minutos${S.feedMode === 'smart' ? ', moviendo cada una (hasta unos 20 minutos) para que no caiga en una bajada rápida ni en una rampa dura, y manteniendo los huecos parejos' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; si marcas pastillas de sales, las reparte para llegar a tu objetivo de sodio (o, sin objetivo, una cada hora con calor y cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>`}
+    ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
+    ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Refrescar el plan», arriba, para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
+    ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
+
+    ${FA('paradas', 'Paradas y avituallamientos', sts.length > 0, false, sts.length ? `${sts.length} parada${sts.length === 1 ? '' : 's'}` : 'ninguna', 'En la ruta')}
     ${sts.length ? `<ul class="mini-list stations">${sts.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">km ${km(x.d)} · ${hm(S.start + x.ms)}</small>
         <div class="strow"><label class="check"><input type="checkbox" data-stwater="${x.i}" ${x.water ? 'checked' : ''}> ${ic('drop')} Relleno</label>
         <label class="inline">Paro <select data-ststop="${x.i}" aria-label="Minutos que paras en ${esc(x.name)}">${[...new Set([...STOP_MIN, x.stop])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${x.stop === m ? 'selected' : ''}>${m ? `${m} min` : 'sin parar'}</option>`).join('')}</select></label>
@@ -2380,15 +2345,7 @@ function fuelHtml(tomas) {
       <label>Km<span class="unit"><input id="refill-km" type="number" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" placeholder="p. ej. 40" style="width:5rem"> km</span></label>
       <button class="btn small" data-act="refill-pick">+ Añadir relleno</button></div>
 
-    ${hourHtml}
-    ${hpUse ? '<p class="hint">Con tu hora tipo no se usa el reparto automático.</p>' : `    <div class="seg narrow"><button data-feedmode="smart" class="${S.feedMode === 'smart' ? 'on' : ''}">Inteligente</button><button data-feedmode="manual" class="${S.feedMode === 'manual' ? 'on' : ''}">Cada X min</button></div>
-    <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`}
-    ${hpUse ? '' : `<details class="more"><summary>Cómo hace el plan</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.every} minutos${S.feedMode === 'smart' ? ', moviendo cada una (hasta unos 20 minutos) para que no caiga en una bajada rápida ni en una rampa dura, y manteniendo los huecos parejos' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; si marcas pastillas de sales, las reparte para llegar a tu objetivo de sodio (o, sin objetivo, una cada hora con calor y cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>`}
-    ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
-    ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Refrescar el plan», arriba, para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
-    ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
-
-    ${FA('totales', 'Totales y sodio', true, false, `${int(tot.hc)} g de hidratos · ${int(tot.na)} mg de sodio`)}
+    ${FA('totales', 'Totales y sodio', true, false, `${int(tot.hc)} g de hidratos · ${int(tot.na)} mg de sodio`, 'Resultado')}
     <div class="fuelsum">
       <div class="reco"><div class="lbl">Recomendado para esta salida</div>
       <div class="sodio">
@@ -2467,7 +2424,7 @@ function renderRest() {
   let wxHtml;
   if (S.wxErr) wxHtml = `<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
   else if (!S.along) wxHtml = '<p class="hint">Cargando la previsión…</p>';
-  else wxHtml = `${wxStaleNote()}${clothingHtml()}<label class="check"><input type="checkbox" id="bgprof" ${S.bgProfile ? 'checked' : ''}> Perfil de la ruta de fondo</label>
+  else wxHtml = `${wxStaleNote()}${clothingHtml()}
     <div id="wcharts">${chartsHtml()}</div>
     <details class="fact"><summary><b>Ver la tabla</b></summary><div class="wrap-x"><table class="wx"><thead><tr><th>Hora</th><th>Km</th><th></th><th>Temp.</th><th>Lluvia</th><th>Viento (rachas)</th></tr></thead><tbody>
     ${S.along.filter((w) => w.wind !== undefined).map((w) => { const [ic, lab] = R.weatherLabel(w.code); return `<tr><td><b>${hm(w.eta)}</b></td><td class="k">${km(w.d)}</td><td title="${lab}">${ic}</td>
@@ -2886,7 +2843,7 @@ function wpDialog(d) {
 
 
 // ---------- Menú del plan (cabecera) ----------
-const MENU_BLOCKS = [['f-reparto', 'Reparto de las tomas'], ['f-hidratos', 'Hidratos por hora'], ['f-despensa', 'Tu despensa'], ['f-paradas', 'Paradas y avituallamientos'], ['f-bidones', 'Bidones y agua'], ['f-hora', 'Mi hora tipo'], ['f-totales', 'Totales y sodio'], ['f-tomas', 'Tus tomas, una por una'], ['f-lista', 'Inventario de salida']];
+const MENU_BLOCKS = [['f-hidratos', 'Hidratos por hora'], ['f-despensa', 'Tu despensa'], ['f-hora', 'Mi hora tipo'], ['f-reparto', 'Reparto de las tomas'], ['f-paradas', 'Paradas y avituallamientos'], ['f-bidones', 'Bidones y agua'], ['f-totales', 'Totales y sodio'], ['f-tomas', 'Tus tomas, una por una'], ['f-lista', 'Inventario de salida']];
 const MENU_SUBS = { mapcard: 'submapa', profbox: 'subperfil', climbs: 'subclimbs', fountains: 'f-fuentes' };
 /** Sección que se está viendo: la última cuyo borde superior ya ha pasado del 45 % de la pantalla. */
 function currentSec() {
@@ -3286,11 +3243,6 @@ document.addEventListener('click', async (e) => {
   else if (act === 'map-me') { e.preventDefault(); map.locate({ enableHighAccuracy: true, timeout: 10000 }); }
   else if (act === 'layers') { e.preventDefault(); const lp = document.getElementById('layerpanel'); if (lp) { lp.hidden = !lp.hidden; layersUi(); if (!lp.hidden) lp.querySelector('input')?.focus({ preventScroll: true }); } }
   else if (act === 'hr-go') { focusAt(+b.dataset.d); document.querySelectorAll('.hr-row.on').forEach((x) => x.classList.remove('on')); b.closest('.hr-row')?.classList.add('on'); }
-  else if (act === 'cz-in') czZoom(1.6);
-  else if (act === 'cz-out') czZoom(1 / 1.6);
-  else if (act === 'cz-prev') czPan(-1);
-  else if (act === 'cz-next') czPan(1);
-  else if (act === 'cz-all') setCwin(0, S.tl.total);
   else if (act === 'layers-none') { for (const [k] of LAYERS) S[k] = false; layersApplied(); }
   else if (act === 'layers-all') { for (const [k] of LAYERS) S[k] = true; layersApplied(); }
   else if (act === 'zoom-w') { S.zoomW = +b.dataset.w; saveLast(); renderProfile(); }
@@ -3623,7 +3575,6 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }
   else if (t.id === 'showfont') { S.showFont = t.checked; layersApplied(); }
   else if (t.id === 'windanim') { S.windAnim = t.checked; t.closest('.lchip')?.classList.toggle('on', t.checked); saveLast(); windAnimToggle(); }
-  else if (t.id === 'bgprof') { S.bgProfile = t.checked; saveLast(); renderCharts(); }
   else if (t.dataset.chart !== undefined) { S.charts[+t.dataset.chart] = t.value; saveLast(); renderCharts(); }
   else if (t.id === 'chart-add' && t.value) { S.charts.push(t.value); saveLast(); renderCharts(); }
 });
