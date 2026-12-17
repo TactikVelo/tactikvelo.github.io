@@ -2067,3 +2067,15 @@ export function inventory({ tomas = [], bottles = [], picks = [], sachets = null
     ? `Con lo que llevas cubres ${loaded} g de hidratos y hasta ${hasPart ? 'el primer avituallamiento' : 'la meta'} necesitas ${objectiveUp} g.` : '';
   return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], totals: { hc: loaded, na: loadedNa, objective, objectiveUp, partial: hasPart }, warn };
 }
+
+// ---------- Chuleta de tubo: tiras a escala real ----------
+/** Reparte las filas de la chuleta en tiras de `per` filas (la última puede llevar menos). No se pierde ninguna. */
+export function tubeStrips(rows, { per = 6 } = {}) {
+  const list = rows || [], n = Math.max(1, Math.ceil(list.length / Math.max(1, per)));
+  const out = [];
+  for (let i = 0; i < list.length; i += per) {
+    const part = list.slice(i, i + per), k = out.length + 1;
+    out.push({ n: k, of: n, kmFrom: part[0].d, kmTo: part[part.length - 1].d, rows: part });
+  }
+  return out;
+}

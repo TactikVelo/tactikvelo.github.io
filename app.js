@@ -5,6 +5,7 @@ import { buildCard } from './card.js';
 import { PACING_URL } from './config.js';
 import { buildCheatSheet } from './chuleta.js';
 import { buildTubeSheet } from './tubo.js';
+import { buildTubeStrips } from './tubo-tiras.js';
 
 const main = document.getElementById('main');
 const dialog = document.getElementById('dialog');
@@ -2744,7 +2745,8 @@ async function openSheet(kind) {
       <p class="hint">${sh.hint}</p>
       <div class="cardprev"><img src="${c.url}" alt="${sh.alt}"></div>
       <button class="btn primary block" data-act="chu-share" data-k="${kind}">Compartir</button>
-      <button class="btn block" data-act="chu-save" data-k="${kind}">Descargar la imagen</button></div>`;
+      <button class="btn block" data-act="chu-save" data-k="${kind}">Descargar la imagen</button>
+      ${kind === 'tubo' ? '<button class="btn block" data-act="tubo-pdf">Imprimir tiras a tamaño real (PDF)</button><p class="hint">Tiras de 3,5 × 15 cm para recortar y pegar en el tubo, con el texto como se lee desde el sillín. Imprime al 100 %: la regla de la hoja debe medir 5 cm.</p>' : ''}</div>`;
   } catch (e) { dialog.innerHTML = `<div class="dlg">${head}<p class="warn">No se ha podido crear la imagen (${esc(e.message)}).</p></div>`; }
 }
 const openChuleta = () => openSheet('chuleta'), openTubo = () => openSheet('tubo');
@@ -3303,6 +3305,12 @@ document.addEventListener('click', async (e) => {
   else if (act === 'tubo') openTubo();
   else if (act === 'chu-share') shareChuleta(b.dataset.k);
   else if (act === 'chu-save') { const k = b.dataset.k || 'chuleta'; if (CHU[k]?.blob) saveBlob(chuName(k), CHU[k].blob); }
+  else if (act === 'tubo-pdf') {
+    b.disabled = true;
+    try { const { pdf, strips } = await buildTubeStrips(tuboData()); saveBlob(`tiras-${chuName('tubo').replace(/\.png$/, '')}.pdf`, pdf); toast(`PDF con ${strips} tira${strips === 1 ? '' : 's'}: imprímelo al 100 %`); }
+    catch (e) { toast(`No se ha podido crear el PDF (${e.message})`, true); }
+    b.disabled = false;
+  }
   else if (act === 'brief') copyBrief();
   else if (act === 'gear-add') {
     const inp = document.getElementById('gearnew'), label = (inp?.value || '').trim().slice(0, 40); if (!label) { inp?.focus(); return; }

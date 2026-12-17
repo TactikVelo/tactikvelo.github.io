@@ -104,3 +104,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - `R.inventory` (logic.js) convierte el plan en «En la bici» (bidones que salen contigo y los que coges) y dos bolsillos del maillot por horas reales (corte por la mitad de los gramos, en el hueco más grande cercano). No cuenta lo que te dan en un avituallamiento ni las tomas solo de bebida. Resumen «Total cargado … | Objetivo ruta …» y aviso ámbar si hasta el primer avituallamiento no llegan los hidratos.
 - Una sola fuente para el bloque `f-lista` de la sección 4 y para «Qué llevas» de la vista rápida (`invData`, `invHtml`). Las marcas van en `tv-inv-<idRuta>` (`{day, done}`) con la misma regla del día que el equipo; se borran con la ruta.
 - El tamaño del bidón y la bebida se cambian en «Bidones y agua» (no hay selector duplicado). El sodio va en mg.
+
+## Chuleta de tubo a escala real
+- `R.tubeStrips` reparte las filas de la chuleta en tiras de 6; `tubo-tiras.js` dibuja cada una a 300 ppp (413 × 1772 px = 35 × 150 mm) con el texto como se lee desde el sillín, y `pdf.js` (puro, probado en Node) las coloca en un A4 con regla de 5 cm para comprobar que se imprimió al 100 %. Botón «Imprimir tiras a tamaño real (PDF)» en la hoja de la chuleta de tubo. El PNG no lleva tamaño fiable, por eso el PDF.
+- Los dos ficheros nuevos están en `sw.js` (`CACHE` = `tv-v4`).

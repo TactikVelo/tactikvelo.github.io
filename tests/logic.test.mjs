@@ -1506,3 +1506,14 @@ test('inventory: aviso cuando lo cargado no llega al objetivo hasta el primer av
   assert.equal(una.pockets.length, 1); assert.match(una.pockets[0].label, /^Bolsillo izquierdo · horas 1$/);
   assert.equal(R.inventory({ tomas: [], sachets: { n: 3, hc: 60, na: 400 } }).central[0], 'sobres');
 });
+
+test('tubeStrips: reparte las filas sin perder ninguna y numera las tiras', () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ({ d: i * 5000, kind: 'toma' }));
+  const s = R.tubeStrips(rows, { per: 6 });
+  assert.equal(s.length, 3);
+  assert.deepEqual(s.map((x) => x.rows.length), [6, 6, 2]);
+  assert.deepEqual(s.map((x) => `${x.n}/${x.of}`), ['1/3', '2/3', '3/3']);
+  assert.equal(s[1].kmFrom, 30000); assert.equal(s[2].kmTo, 65000);
+  assert.equal(s.flatMap((x) => x.rows).length, 14);
+  assert.deepEqual(R.tubeStrips([], { per: 6 }), []);
+});
