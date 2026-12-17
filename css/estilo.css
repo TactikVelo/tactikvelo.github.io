@@ -742,3 +742,25 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .verdict .vchip { font: .72rem var(--mono); color: var(--muted); letter-spacing: .02em; }
 .verdict .vchip b { letter-spacing: .06em; color: var(--text); }
 .verdict .vchip.mud-medio b { color: var(--warn); } .verdict .vchip.mud-alto b { color: var(--bad); } .verdict .vchip.mud-bajo b { color: var(--ok); }
+
+/* Waypoints: quitar por tipo; simplificar el archivo */
+.wpclean { margin: .5rem 0 .25rem; }
+.wpclean .row { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .3rem; }
+.wpclean .btn { font-family: var(--mono); font-size: .72rem; }
+label.simp { display: grid; gap: .3rem; margin: .6rem 0 .2rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+label.simp select { min-height: 44px; font-family: var(--mono); text-transform: none; letter-spacing: 0; }
+
+/* Hoja de ruta: cabecera de cada hora con su barra de hidratos (volt = objetivo cubierto, ámbar = corto) */
+.hr-hour { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .6rem; margin: .9rem 0 .2rem -1.1rem; padding: .35rem .5rem; background: var(--surface-2, rgba(255,255,255,.04)); border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); position: relative; z-index: 1; }
+.hr-hour:first-child { margin-top: 0; }
+.hr-hn { font-size: .72rem; letter-spacing: .06em; color: var(--text); white-space: nowrap; }
+.hr-hn i { color: var(--muted); font-style: normal; }
+.hr-bar { position: relative; display: flex; height: 8px; background: var(--line); border-radius: var(--r-xs); overflow: hidden; min-width: 40px; }
+.hr-bar i { display: block; height: 100%; }
+.hr-bar i.f { background: var(--tick); }
+.hr-bar i.d { background: repeating-linear-gradient(135deg, var(--tick) 0 2px, transparent 2px 4px); opacity: .75; }
+.hr-bar u { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text); text-decoration: none; }
+.hr-hs { grid-column: 1 / -1; font-size: .7rem; color: var(--muted); font-family: var(--mono); }
+.hr-hg { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+.hr-hour.low .hr-bar i.f { background: var(--warn); }
+.hr-hour.low .hr-hg, .hr-hour.none .hr-hg { color: var(--warn); }

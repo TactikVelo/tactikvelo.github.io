@@ -924,22 +924,22 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
 
 /**
  * Totales del plan: HC (comida + bebida), sodio, cafeína y, por cada hora, HC frente al objetivo.
- * `byId`: alimentos por id (o la copia guardada en cada toma). Devuelve { hc, na, caf, hours: [{ h, hc, target }], low: [horas] }.
+ * `byId`: alimentos por id (o la copia guardada en cada toma). Devuelve { hc, na, caf, hours: [{ h, hc, food, drink, target }], low: [horas] }.
  */
 export function fuelTotals(tomas, byId, total, { gph = 90, drink = null } = {}) {
   let hc = 0, na = 0, caf = 0, naFood = 0, naSalts = 0, naDrink = 0;
-  const H = Math.max(1, Math.ceil(total / 3600000)), hours = Array.from({ length: H }, (_, h) => ({ h, hc: 0, target: gph * Math.min(1, (total - h * 3600000) / 3600000) }));
+  const H = Math.max(1, Math.ceil(total / 3600000)), hours = Array.from({ length: H }, (_, h) => ({ h, hc: 0, food: 0, drink: 0, target: gph * Math.min(1, (total - h * 3600000) / 3600000) }));
   for (const tk of tomas) for (const it of tk.items) {
     const f = it.food || byId[it.id];
     if (!f) continue;
     const m = (f.na || 0) * it.n;
     hc += f.hc * it.n; caf += (f.caf || 0) * it.n;
     if (f.kind === 'sales') naSalts += m; else naFood += m;
-    hours[Math.min(H - 1, Math.floor(tk.ms / 3600000))].hc += f.hc * it.n;
+    const hh = hours[Math.min(H - 1, Math.floor(tk.ms / 3600000))]; hh.hc += f.hc * it.n; hh.food += f.hc * it.n;
   }
   if (drink) {
     hc += drink.hcAt(total); naDrink = drink.naAt(total);
-    hours.forEach((x) => { x.hc += drink.hcAt(Math.min(total, (x.h + 1) * 3600000)) - drink.hcAt(x.h * 3600000); });
+    hours.forEach((x) => { const dh = drink.hcAt(Math.min(total, (x.h + 1) * 3600000)) - drink.hcAt(x.h * 3600000); x.hc += dh; x.drink += dh; });
   }
   na = naFood + naSalts + naDrink;
   // una hora está floja si baja del 80 % de lo previsto Y las dos horas seguidas tampoco llegan al 80 % (con tomas cada 35 min unas horas llevan una toma y otras dos)
@@ -1586,12 +1586,12 @@ const HR_ORDER = ['start', 'climb-start', 'climb', 'pick', 'refill', 'station', 
  * Una toma hecha en una parada (`station` definido y a menos de 300 m) se funde con la fila de la parada, que guarda su `tomaRef`. Una subida con categoría da dos filas (inicio y cima);
  * un repecho, una sola.
  */
-export function hojaRutaRows({ distance, climbs = [], tomas = [], refills = [], stations = [], picks = [], wps = [], ele = () => null } = {}) {
+export function hojaRutaRows({ distance, climbs = [], tomas = [], refills = [], stations = [], picks = [], wps = [], ele = () => null, repechos = false } = {}) {
   const rows = [{ kind: 'start', d: 0 }];
   climbs.forEach((c, i) => {
     const base = { ref: i, cat: c.cat || '', name: c.name || '', len: c.len, gain: c.gain, avg: c.avg };
     if (c.cat) { rows.push({ ...base, kind: 'climb-start', d: c.start }, { ...base, kind: 'climb-top', d: c.end, ele: ele(c.end) }); }
-    else rows.push({ ...base, kind: 'climb', d: c.start });
+    else if (repechos) rows.push({ ...base, kind: 'climb', d: c.start });   // los repechos solo si se piden: en la lista de tomas estorban
   });
   const used = new Set();
   for (const s of stations) {
@@ -1607,6 +1607,15 @@ export function hojaRutaRows({ distance, climbs = [], tomas = [], refills = [], 
   wps.filter((w) => w.type !== 'oficial').forEach((w, i) => rows.push({ kind: 'wp', d: w.d, ref: i, name: w.name, type: w.type }));
   rows.push({ kind: 'finish', d: distance });
   return rows.filter((r) => Number.isFinite(r.d) && r.d >= 0 && r.d <= distance).sort((a, b) => a.d - b.d || HR_ORDER.indexOf(a.kind) - HR_ORDER.indexOf(b.kind));
+}
+
+/** Agrupa las filas de la hoja de ruta por hora de salida (cada fila lleva su `ms`) y les pone los hidratos de esa hora (`hours` viene de fuelTotals). Una hora sin tomas sale igual: así se ve el hueco. */
+export function hojaRutaHours(rows, hours) {
+  const H = hours.length, g = hours.map((x) => ({ h: x.h, hc: x.hc, food: x.food ?? x.hc, drink: x.drink ?? 0, target: x.target, low: !!x.low, rows: [], tomas: 0 }));
+  if (!H) return g;
+  for (const r of rows) g[Math.max(0, Math.min(H - 1, Math.floor((r.ms || 0) / 3600000)))].rows.push(r);
+  g.forEach((x) => { x.tomas = x.rows.filter((r) => r.kind === 'toma' || (r.kind === 'station' && r.grams > 0)).length; });
+  return g;
 }
 
 // ---------- Vista rápida ----------

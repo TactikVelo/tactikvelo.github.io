@@ -1031,7 +1031,7 @@ test('hoja de ruta: filas por km, subida con categoría en dos filas, repecho en
     ele: (d) => 700 + d / 1000,
   });
   const kinds = rows.map((r) => `${r.kind}@${Math.round(r.d / 1000)}`);
-  assert.deepEqual(kinds, ['start@0', 'toma@5', 'climb-start@12', 'climb-top@20', 'pick@25', 'station@30', 'climb@40', 'refill@45', 'wp@50', 'finish@60']);
+  assert.deepEqual(kinds, ['start@0', 'toma@5', 'climb-start@12', 'climb-top@20', 'pick@25', 'station@30', 'refill@45', 'wp@50', 'finish@60'], 'los repechos no salen en la lista de tomas');
   assert.equal(rows.filter((r) => r.kind === 'toma').length, 1, 'la toma de la parada no se repite');
   const st = rows.find((r) => r.kind === 'station'); assert.deepEqual(st.items, ['Barrita', 'Plátano']); assert.equal(st.grams, 60); assert.equal(st.stop, 5); assert.equal(st.tomaRef, 1);
   assert.equal(rows.find((r) => r.kind === 'climb-top').ele, 720);
@@ -1693,4 +1693,25 @@ test('barro: lluvia de los 3 días anteriores al de la salida y su riesgo', () =
   assert.deepEqual(R.mudRisk(4.9), { level: 'bajo', mm: 4.9 });
   assert.equal(R.mudRisk(5).level, 'medio'); assert.equal(R.mudRisk(20).level, 'medio'); assert.equal(R.mudRisk(20.1).level, 'alto');
   assert.equal(R.mudRisk(NaN), null);
+});
+
+test('hoja de ruta: los repechos solo salen si se piden y las filas se agrupan por hora (también las horas sin tomas)', async () => {
+  const R = await import('../logic.js');
+  const input = { distance: 60000, climbs: [{ start: 40000, end: 41000, len: 1000, gain: 50, avg: 0.05, cat: '' }], tomas: [{ d: 5000, items: ['Gel'], grams: 25 }] };
+  assert.equal(R.hojaRutaRows(input).some((r) => r.kind === 'climb'), false);
+  assert.equal(R.hojaRutaRows({ ...input, repechos: true }).some((r) => r.kind === 'climb'), true);
+  const H = 3600000, rows = [{ kind: 'start', ms: 0 }, { kind: 'toma', ms: 0.4 * H, grams: 25 }, { kind: 'wp', ms: 2.2 * H }, { kind: 'station', ms: 2.5 * H, grams: 0 }, { kind: 'finish', ms: 3 * H }];
+  const g = R.hojaRutaHours(rows, [{ h: 0, hc: 25, target: 80 }, { h: 1, hc: 0, target: 80 }, { h: 2, hc: 0, target: 80, low: true }]);
+  assert.deepEqual(g.map((x) => x.rows.length), [2, 0, 3], 'la hora 2 sale vacía, la meta cae en la última');
+  assert.deepEqual(g.map((x) => x.tomas), [1, 0, 0], 'una parada sin comida no cuenta como toma');
+  assert.deepEqual(R.hojaRutaHours(rows, []), []);
+});
+
+test('fuelTotals separa por hora lo que viene de la comida y lo que viene de la bebida', async () => {
+  const R = await import('../logic.js');
+  const foods = { g: { id: 'g', hc: 40, kind: 'solido', na: 0 } };
+  const tomas = [{ ms: 0.5 * 3600000, items: [{ id: 'g', n: 1 }] }];
+  const drink = { hcAt: (ms) => (ms / 3600000) * 60, naAt: () => 0 };
+  const t = R.fuelTotals(tomas, foods, 2 * 3600000, { gph: 80, drink });
+  assert.deepEqual(t.hours.map((x) => [Math.round(x.food), Math.round(x.drink), Math.round(x.hc)]), [[40, 60, 100], [0, 60, 60]]);
 });

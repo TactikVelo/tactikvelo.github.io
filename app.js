@@ -2227,14 +2227,22 @@ function hrText(r) {
   return { ttl, det, edit };
 }
 function hojaRutaHtml(tomas) {
-  const rows = R.hojaRutaRows(hojaRutaInput(tomas));
-  const lis = rows.map((r) => {
+  const P = S.track.points, rows = R.hojaRutaRows(hojaRutaInput(tomas)).map((r) => ({ ...r, ms: R.timeAt(P, S.tl.t, r.d) }));
+  const tot = R.fuelTotals(tomas, foodsById(), S.tl.total, { gph: S.gph, drink: drinkObj() });
+  const row = (r) => {
     const { ttl, det, edit } = hrText(r), kindTxt = KIND_SHORT;
     const w = r.kind === 'start' || r.kind === 'finish' ? null : wxAt(r.d);
     const meteo = w && w.wind !== undefined ? `<span class="hr-w">${int(w.wind)} km/h ${kindTxt(w.rel.kind)}${w.temp !== null && w.temp !== undefined ? ` · ${int(w.temp)} °C` : ''}</span>` : '';
     return `<li class="hr-row hr-${r.kind}"><button type="button" class="hr-b" data-act="hr-go" data-d="${Math.round(r.d)}"><span class="hr-km num">KM ${km(r.d)} <i>//</i> ${hm(at(r.d))}</span><b class="hr-t">${ttl}</b>${det ? `<small class="hr-d">${det}</small>` : ''}${meteo}</button>${edit !== null && edit !== undefined ? `<button type="button" class="hr-edit" data-act="toma-open" data-i="${edit}">Cambiar</button>` : ''}</li>`;
+  };
+  const lis = R.hojaRutaHours(rows, tot.hours).map((g) => {
+    const sc = Math.max(g.target, g.hc) || 1, pf = Math.round((g.food / sc) * 100), pd = Math.round((g.drink / sc) * 100), pt = Math.round((g.target / sc) * 100);
+    const state = !g.tomas ? 'none' : g.low ? 'low' : 'ok';
+    const why = !g.tomas ? (g.drink >= 0.8 * g.target && g.target > 0 ? ' · la bebida ya cubre la hora' : ' · sin tomas') : '';
+    const head = `<li class="hr-hour ${state}" aria-label="Hora ${g.h + 1}: ${int(g.food)} gramos de comida y ${int(g.drink)} de bebida, objetivo ${int(g.target)}"><span class="hr-hn num">HORA ${g.h + 1} <i>//</i> ${hm(S.start + g.h * 3600000)}</span><span class="hr-bar" aria-hidden="true"><i class="f" style="width:${pf}%"></i><i class="d" style="width:${pd}%"></i><u style="left:${pt}%"></u></span><span class="hr-hg num">${int(g.hc)} / ${int(g.target)} g${why}</span><small class="hr-hs">${int(g.food)} g de comida${g.drink > 0.5 ? ` + ${int(g.drink)} g de bebida` : ''}</small></li>`;
+    return head + g.rows.map(row).join('');
   }).join('');
-  return `<ol class="hr" aria-label="Hoja de ruta de la salida, por kilómetros">${lis}</ol>`;
+  return `<ol class="hr" aria-label="Hoja de ruta de la salida, hora a hora">${lis}</ol>`;
 }
 /** Qué ha decidido el plan inteligente: los mismos números que se ven en el resto de la sección, y lo que no ha tocado. */
 function planReportHtml(m, { drink, mlh, F, runKm, holders, nB, spans, tC, naDrinkH }) {
@@ -2494,6 +2502,7 @@ function renderRest() {
     <details class="sec" id="sec-export" data-sec="export" ${S.open.export ? 'open' : ''}><summary class="sechead"><span class="stepb">05</span><span class="sect"><b>Al ciclocomputador y compartir</b><small>Con las tomas y tus waypoints como avisos al llegar</small></span><span class="ver">${S.open.export ? 'Cerrar' : 'Ver'}</span></summary>
     <p>Descarga la ruta con tus waypoints para Garmin Connect, Wahoo, Karoo, iGPSport y otros.</p>
     ${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpType(w.type)[1]} ${esc(w.name)}</b><small class="muted">km ${km(w.d)} · ${hm(at(w.d))}</small></div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
+    ${wpCleanHtml()}
     <button class="btn small" data-act="addwp">+ Añadir waypoint</button>
     <div class="export" style="margin-top:1rem">
       <label>Nombre de la ruta en el ciclocomputador<input id="expname" maxlength="40" value="${esc(name15)}"></label>
@@ -2506,6 +2515,7 @@ function renderRest() {
       ${usedF.length ? '' : `<p class="hint">${S.feeding ? 'Ningún relleno del plan cae en una fuente.' : 'Con el plan de avituallamiento activo, aquí salen las fuentes en las que rellenas.'}</p>`}
       <label class="check sec2"><input type="checkbox" data-exp="fuentesAll" ${S.exp.fuentesAll ? 'checked' : ''} ${fountains().length ? '' : 'disabled'}> Todas las fuentes del track (${fountains().length}); el Garmin avisará en cada una</label>
       <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Horas de paso previstas (para el «compañero virtual»; van con fecha de 2020 para que Garmin las acepte, el ritmo es el mismo)</label>
+      ${simpHtml()}
       <button class="btn primary" data-act="fit">Descargar .FIT (Garmin / Wahoo)</button>
       <p class="hint">Incluye iconos nativos y avisos sonoros para Próximos puntos (Up Ahead).</p>
       <button class="btn" data-act="gpx">Descargar .gpx</button>
@@ -2533,6 +2543,32 @@ function renderRest() {
     </details>`;
 }
 
+/** Selector «Puntos del track» del archivo: la ruta entera o simplificada para ciclocomputadores antiguos. */
+function simpHtml() {
+  const n = S.track.points.length, opts = SIMP_OPTS.filter((m) => n > m);
+  if (!opts.length) return '';
+  const cur = opts.includes(+S.exp.simp) ? +S.exp.simp : 0, idx = cur ? exportIdx() : null;
+  const f = (v) => v.toLocaleString('es-ES');
+  return `<label class="simp">Puntos del track en el archivo<select data-expn="simp"><option value="0" ${cur ? '' : 'selected'}>Todos (${f(n)})</option>${opts.map((m) => `<option value="${m}" ${cur === m ? 'selected' : ''}>Simplificar a ${f(m)} puntos</option>`).join('')}</select></label>
+      <p class="hint">${idx ? `El archivo lleva ${f(idx.length)} de ${f(n)} puntos (el ${Math.round(100 - (idx.length / n) * 100)} % menos). La forma y el perfil se mantienen; el track de la pantalla no cambia.` : 'Un track con muchos puntos puede ir lento o no cargar en un Garmin o Wahoo antiguo.'}</p>`;
+}
+/** «Quitar todos los de…»: un botón por tipo de waypoint (sin las paradas oficiales, que son datos del plan: esas se quitan una a una). */
+function wpCleanHtml() {
+  const by = new Map();
+  S.wps.forEach((w) => { if (w.type !== 'oficial') by.set(w.type, (by.get(w.type) || 0) + 1); });
+  const total = [...by.values()].reduce((a, b) => a + b, 0);
+  if (total < 3) return '';
+  return `<div class="wpclean"><small class="muted">Quitar todos los de</small><div class="row">${[...by].map(([id, n]) => `<button class="btn small ghost" data-act="wp-clear-type" data-type="${id}">${wpType(id)[1]} ${esc(wpType(id)[2])} ×${n} ✕</button>`).join('')}</div></div>`;
+}
+/** Puntos del track que van al archivo: la ruta entera o una versión simplificada (solo el archivo; el track de la pantalla no cambia). */
+const SIMP_OPTS = [3000, 2000, 1000];
+function exportIdx() {
+  const max = +S.exp.simp || 0, n = S.track.points.length;
+  if (!max || n <= max) return null;
+  const key = `${S.id}|${n}|${max}`;
+  if (!S.simpCache || S.simpCache.key !== key) S.simpCache = { key, idx: R.simplifyRoute(S.track.points, max) };
+  return S.simpCache.idx;
+}
 /** Los avisos del .gpx y del .fit: cada uno con su coordenada, su km (`d`) y su icono de Garmin (`ty`). */
 function exportData() {
   const name = (document.getElementById('expname')?.value || S.name).trim() || 'Ruta';
@@ -2559,17 +2595,18 @@ function exportData() {
   // fuentes: solo en las que rellenas (el Garmin pita donde de verdad paras) y, si lo pides, todas las demás
   if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(S.start + ms)}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
   if (S.exp.fuentesAll) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f) : []); fountains().filter((f) => !used.has(f)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
-  return { name, P, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
+  const idx = exportIdx();
+  return { name, P: idx ? idx.map((i) => P[i]) : P, tt: idx ? idx.map((i) => S.tl.t[i]) : S.tl.t, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
 }
 function exportGPX() {
-  const { name, P, wps, base } = exportData();
-  return { text: R.toGPX(name, P, wps, S.exp.times ? { startMs: S.start, t: S.tl.t } : {}), file: `${base}.gpx` };
+  const { name, P, tt, wps, base } = exportData();
+  return { text: R.toGPX(name, P, wps, S.exp.times ? { startMs: S.start, t: tt } : {}), file: `${base}.gpx` };
 }
 /** Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
 function exportFIT() {
-  const { name, P, wps, base } = exportData();
+  const { name, P, tt, wps, base } = exportData();
   const real = !!S.exp.times;
-  const bytes = buildCourseFit({ name: name.slice(0, 15), points: P, tSec: real ? S.tl.t.map((x) => x / 1000) : null, withTime: real, baseUnixMs: R.pastStart(S.start),
+  const bytes = buildCourseFit({ name: name.slice(0, 15), points: P, tSec: real ? tt.map((x) => x / 1000) : null, withTime: real, baseUnixMs: R.pastStart(S.start),
     cps: wps.map((w) => ({ d: w.d, lat: w.lat, lon: w.lon, name: w.name, type: w.ty })), ascent: S.track.gain });
   return { blob: new Blob([bytes], { type: 'application/octet-stream' }), file: `${base}.fit`, n: Math.min(250, wps.length), cut: Math.max(0, wps.length - 250) };
 }
@@ -3360,6 +3397,11 @@ document.addEventListener('click', async (e) => {
     if (w?.type === 'oficial' && (w.stop > 0 || (w.food && w.food !== 'no'))) fuel().tomas = null;
     S.wps.splice(+b.dataset.i, 1); map?.closePopup(); retime(); update();
   }
+  else if (act === 'wp-clear-type') {
+    const ty = b.dataset.type, n = S.wps.filter((w) => w.type === ty && w.type !== 'oficial').length;
+    if (!n || !confirm(`¿Quitar los ${n} waypoints de «${wpType(ty)[2]}»?`)) return;
+    S.wps = S.wps.filter((w) => w.type !== ty); map?.closePopup(); retime(); update(); toast(`Quitados ${n} waypoints`);
+  }
   else if (act === 'chart-del') { S.charts.splice(+b.dataset.i, 1); saveLast(); renderCharts(); }
   else if (act === 'chart-more') { for (const k of ['humedad', 'uv']) if (!S.charts.includes(k)) S.charts.push(k); saveLast(); renderCharts(); }
   else if (act === 'chart-all') { S.charts = Object.keys(CHARTS); saveLast(); renderCharts(); }
@@ -3623,6 +3665,7 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.inv) { const rows = invRows(invData()), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay()); if (t.checked) st.done[t.dataset.inv] = true; else delete st.done[t.dataset.inv]; store.set(K_INV(S.id), st); }
   else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
   else if (t.dataset.exp) S.exp[t.dataset.exp] = t.checked;
+  else if (t.dataset.expn) { S.exp[t.dataset.expn] = +t.value; update(); }
   else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }
   else if (t.id === 'showfont') { S.showFont = t.checked; layersApplied(); }
   else if (t.id === 'windanim') { S.windAnim = t.checked; t.closest('.lchip')?.classList.toggle('on', t.checked); saveLast(); windAnimToggle(); }
