@@ -157,13 +157,136 @@ export function departureScore(wx, darkMin = 0) {
 
 
 /**
- * Tomas de comida. Devuelve [{ ms, d, grams, moved }].
- * Manual: una cada `everyMin` (la primera a los `firstMin`), con lo que toca a `gph` g/h en ese intervalo.
- * Inteligente (`smart`): las mismas horas hasta `endGapMin` antes de llegar, los hidratos de toda la
- * salida (redondeados a 10 g) a partes iguales, y cada toma se mueve hasta `shiftMin` minutos para no
- * caer en una bajada (< −3 %) ni en una rampa dura (> 7 %): se come mejor en llano o subiendo suave.
+ * Terreno de cada minuto de la salida, para colocar tomas: pendiente y velocidad de ese minuto y del siguiente
+ * (comer lleva uno o dos; vale el peor), clase y coste. Clases: 'ok' (de −3 % a +5 %), 'regular' (solo gel o bebida: de +5 a +8 %
+ * o una bajada suave), 'malo' (bajada rápida o rampa de +8 a +12 %), 'prohibido' (bajada de más del −8 % o de 50 km/h,
+ * o rampa de más del 12 %) y 'parada' (no avanzas: el mejor sitio). En gravel y MTB las bajadas se penalizan antes,
+ * porque se va con las dos manos al manillar. `before`: en los 5–15 min siguientes empieza una subida larga (> 5 %).
+ * Devuelve [{ g, v, cls, cost, before }] indexado por minuto.
  */
-export function feedingPlan(points, t, { gph = 90, everyMin = 30, firstMin = 25, smart = false, endGapMin = 20, shiftMin = 8 } = {}) {
+export function terrainMinutes(points, t, { terrain = 'road' } = {}) {
+  const total = t[t.length - 1], M = Math.max(0, Math.floor(total / 60000));
+  const d = Array.from({ length: M + 3 }, (_, m) => distAtTime(points, t, m * 60000));
+  const es = (x) => pointAt(points, x).es;
+  const strict = terrain === 'gravel' || terrain === 'mtb';
+  const downBad = strict ? -0.03 : -0.05, downBanned = strict ? -0.06 : -0.08, downSoft = strict ? -0.015 : -0.03;
+  // cada minuto se mide por tramos de 1 min: el actual y el siguiente, y vale el peor (comer lleva uno o dos minutos)
+  const seg = (m) => {
+    const d0 = d[Math.min(m, M + 2)], d1 = d[Math.min(m + 1, M + 2)], run = d1 - d0;
+    if (run < 10) return { cls: 'parada', cost: -4, g: 0, v: 0 };
+    const g = (es(d1) - es(d0)) / run, v = (run / 60) * 3.6;
+    if (g <= downBanned || v > 50 || g > 0.12) return { cls: 'prohibido', cost: 600, g, v };
+    if (g <= downBad || v > 40 || g > 0.08) return { cls: 'malo', cost: 200, g, v };
+    if (g < downSoft || g > 0.05) return { cls: 'regular', cost: 32, g, v };
+    return { cls: 'ok', cost: Math.abs(g) * 30, g, v };
+  };
+  const out = [];
+  for (let m = 0; m <= M; m++) {
+    const s0 = seg(m), s1 = seg(m + 1);
+    const w = s0.cls === 'parada' && s1.cls === 'parada' ? s0 : s0.cls === 'parada' ? s1 : s1.cls === 'parada' ? s0 : s1.cost > s0.cost ? s1 : s0;
+    let { cls, cost } = w;
+    let before = false;
+    const a0 = d[Math.min(m + 5, M + 2)], a1 = d[Math.min(m + 15, M + 2)];
+    if (a1 - a0 > 200 && (es(a1) - es(a0)) / (a1 - a0) > 0.05 && cls === 'ok') { before = true; cost -= 8; }
+    out.push({ g: w.g, v: w.v, cls, cost, before });
+  }
+  return out;
+}
+
+/** Terreno en el minuto `ms` (el más cercano) según `terrainMinutes`. */
+export const terrainIn = (tm, ms) => tm[Math.max(0, Math.min(tm.length - 1, Math.round(ms / 60000)))];
+
+/** Frase corta de por qué una toma no está donde tocaba. */
+function terrainWhy(x) {
+  const pc = Math.abs(Math.round(x.g * 100));
+  if (x.g < 0 && (x.cls === 'malo' || x.cls === 'prohibido')) return `bajada${x.v > 40 ? ' rápida' : ''} del ${pc} %`;
+  if (x.g > 0.05) return `subida del ${pc} %`;
+  if (x.g < 0) return `bajada del ${pc} %`;
+  return '';
+}
+
+/**
+ * Horas de las tomas (minutos de la salida) para el reparto inteligente. Parte del reparto ideal (la primera a los
+ * `firstMin`, luego cada `everyMin`, hasta `endGapMin` antes de llegar) y elige para cada toma el minuto que cuesta
+ * menos (ver terrainMinutes), con los huecos entre tomas entre 0,6 y 1,4 veces `everyMin`. Programación dinámica
+ * por tramos: las paradas con comida (`stations` con food mio, suyo o trae) son puntos fijos y cada tramo entre
+ * ellas se resuelve por separado. Si un tramo no tiene solución, se queda con el reparto ideal.
+ * Devuelve [{ ms, base, why, stuck }] (sin las tomas de las paradas: las añade stationTomas).
+ */
+export function smartTomaTimes(points, t, { everyMin = 30, firstMin = 25, endGapMin = 20, stations = [], terrain = 'road', tm = null } = {}) {
+  const total = t[t.length - 1], E = everyMin, MU = 0.6, LAM = 0.08;
+  const ideal = [];
+  for (let ms = firstMin * 60000; ms <= total - endGapMin * 60000; ms += E * 60000) ideal.push(ms / 60000);
+  if (!ideal.length && total > 45 * 60000) ideal.push(Math.round(total / 2 / 60000));
+  if (!ideal.length) return [];
+  const T = tm || terrainMinutes(points, t, { terrain });
+  const Mmax = Math.floor((total - 5 * 60000) / 60000);
+  const sts = stations.filter((x) => x.food === 'mio' || x.food === 'suyo' || x.food === 'trae').sort((a, b) => a.ms - b.ms);
+  const left = ideal.slice();
+  for (const st of sts) {
+    let k = -1, best = 15;
+    left.forEach((m, i) => { const dt = Math.abs(m - st.ms / 60000); if (dt <= best) { best = dt; k = i; } });
+    if (k >= 0) left.splice(k, 1);
+  }
+  const inStop = (m) => sts.some((s) => m * 60000 > s.ms - 10 * 60000 && m * 60000 < s.ms + Math.max(0, +s.stop || 0) * 60000 + 10 * 60000);
+  const bases = left.filter((m) => !inStop(m));
+  const segs = [];
+  let L = 0, aL = false;
+  for (const st of sts) { segs.push({ L, R: st.ms / 60000, aL, aR: true }); L = st.ms / 60000 + Math.max(0, +st.stop || 0); aL = true; }
+  segs.push({ L, R: total / 60000, aL, aR: false });
+  const placed = [];
+  for (const sg of segs) {
+    const bs = bases.filter((m) => m > sg.L && m < sg.R);
+    if (!bs.length) continue;
+    const cand = bs.map((b) => [Math.max(sg.aL ? Math.ceil(sg.L + 0.6 * E) : 10, Math.ceil(b - 0.7 * E)), Math.min(sg.aR ? Math.floor(sg.R - 0.6 * E) : Mmax, Math.floor(b + 0.7 * E))]);
+    let res = null;
+    if (cand.every(([a, z]) => a <= z)) {
+      const best = [], from = [];
+      cand.forEach(([a, z], k) => {
+        best[k] = []; from[k] = [];
+        for (let m = a; m <= z; m++) {
+          const base = bs[k], own = (T[m]?.cost ?? 0) + MU * Math.abs(m - base);
+          if (k === 0) {
+            const gap = m - sg.L;
+            if (sg.aL && (gap > 1.4 * E || gap < 0.6 * E)) { best[k].push(Infinity); from[k].push(-1); continue; }
+            best[k].push(own + (sg.aL ? LAM * (gap - E) ** 2 : 0)); from[k].push(-1);
+          } else {
+            let bc = Infinity, bf = -1;
+            const [pa] = cand[k - 1];
+            for (let mp = pa; mp <= cand[k - 1][1]; mp++) {
+              const gap = m - mp; if (gap < 0.6 * E || gap > 1.4 * E) continue;
+              const c = best[k - 1][mp - pa] + LAM * (gap - E) ** 2;
+              if (c < bc) { bc = c; bf = mp; }
+            }
+            best[k].push(bc + own); from[k].push(bf);
+          }
+        }
+      });
+      const K = cand.length, [la, lz] = cand[K - 1];
+      let bm = -1, bc = Infinity;
+      for (let m = la; m <= lz; m++) { const c = best[K - 1][m - la]; if (c < bc) { bc = c; bm = m; } }
+      if (bm >= 0 && Number.isFinite(bc)) {
+        res = []; let m = bm;
+        for (let k = K - 1; k >= 0; k--) { res[k] = m; m = from[k][m - cand[k][0]]; }
+      }
+    }
+    bs.forEach((b, k) => {
+      const m = res ? res[k] : b, x = T[Math.max(0, Math.min(T.length - 1, m))], x0 = T[Math.max(0, Math.min(T.length - 1, b))];
+      const bad = x.cls === 'malo' || x.cls === 'prohibido';
+      placed.push({ ms: m * 60000, base: b * 60000, why: m !== b ? (terrainWhy(x0) || (x.before ? 'antes de la subida' : '')) : (x.before ? 'antes de la subida' : ''), stuck: bad ? `sin sitio mejor: ${terrainWhy(x)}` : '', moved: m === b ? '' : x0.g < 0 && (x0.cls === 'malo' || x0.cls === 'prohibido' || x0.cls === 'regular') ? 'bajada' : x0.g > 0.05 ? 'rampa' : '' });
+    });
+  }
+  return placed.sort((a, b) => a.ms - b.ms);
+}
+
+/**
+ * Tomas de comida. Devuelve [{ ms, d, grams, moved, why?, stuck? }].
+ * Manual: una cada `everyMin` (la primera a los `firstMin`), con lo que toca a `gph` g/h en ese intervalo.
+ * Inteligente (`smart`): las horas salen de smartTomaTimes (reparto parejo que esquiva bajadas rápidas y rampas duras
+ * mirando la pendiente real de cada minuto, y que prefiere comer antes de una subida larga) y los hidratos de toda la
+ * salida (redondeados a 10 g) van a partes iguales.
+ */
+export function feedingPlan(points, t, { gph = 90, everyMin = 30, firstMin = 25, smart = false, endGapMin = 20, stations = [], terrain = 'road' } = {}) {
   const total = t[t.length - 1];
   const at = (ms) => distAtTime(points, t, ms);
   if (!smart) {
@@ -172,29 +295,11 @@ export function feedingPlan(points, t, { gph = 90, everyMin = 30, firstMin = 25,
     for (let ms = firstMin * 60000; ms < total - 10 * 60000; ms += everyMin * 60000) out.push({ ms, d: at(ms), grams: each, moved: '' });
     return out;
   }
-  const times = [];
-  for (let ms = firstMin * 60000; ms <= total - endGapMin * 60000; ms += everyMin * 60000) times.push(ms);
-  if (!times.length && total > 45 * 60000) times.push(Math.round(total / 2 / 60000) * 60000);
-  if (!times.length) return [];
+  const sm = smartTomaTimes(points, t, { everyMin, firstMin, endGapMin, stations, terrain });
+  if (!sm.length) return [];
   const totalGrams = Math.round((gph * total) / 3600000 / 10) * 10;
-  const grams = Math.max(5, Math.round(totalGrams / times.length / 5) * 5);
-  const terrain = (ms) => gradeAt(points, at(ms), 150);
-  const cost = (g) => (g < -0.03 ? 100 : 0) + (g > 0.07 ? 50 : 0) + Math.abs(g) * 100;
-  const out = [];
-  for (const base of times) {
-    const prev = out[out.length - 1]?.ms ?? -Infinity;
-    let best = base, bestC = Infinity;
-    for (let dm = -shiftMin; dm <= shiftMin; dm++) {
-      const ms = base + dm * 60000;
-      if (ms < 10 * 60000 || ms > total - 5 * 60000 || ms - prev < 15 * 60000) continue;
-      const c = cost(terrain(ms)) + Math.abs(dm) * 0.6;
-      if (c < bestC) { bestC = c; best = ms; }
-    }
-    const g0 = terrain(base);
-    const moved = best === base ? '' : g0 < -0.03 ? 'bajada' : g0 > 0.07 ? 'rampa' : '';
-    out.push({ ms: best, d: at(best), grams, moved });
-  }
-  return out;
+  const grams = Math.max(5, Math.round(totalGrams / sm.length / 5) * 5);
+  return sm.map((x) => ({ ms: x.ms, d: at(x.ms), grams, moved: x.moved, why: x.why, stuck: x.stuck }));
 }
 
 const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -644,7 +749,7 @@ export function shiftForTerrain(points, t, times, { shiftMin = 8, minGapMin = 15
  * `foods`: alimentos activos (no bebidas); `stock`: { id: unidades } si solo vale lo que se lleva (si no, sin límite).
  * Devuelve [{ ms, d, moved, items: [{ id, n }] }].
  */
-export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foods = [], stock = null, drink = null, cafMax = 200, tempC = null, stations = [], pattern = null } = {}) {
+export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foods = [], stock = null, drink = null, cafMax = 200, tempC = null, stations = [], pattern = null, terrain = 'road' } = {}) {
   const total = t[t.length - 1];
   // con «mi hora tipo» las tomas y sus alimentos son los tuyos, repetidos cada hora: no se elige comida ni se añaden sales o cafeína
   const every = Math.max(20, Math.min(60, Math.round(+pattern?.every) || 60)), ids = new Set(foods.map((f) => f.id));
@@ -654,8 +759,9 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
     patTimes = hourPatternTimes(points, t, slots, { every });
     if (pattern.terrain) { const gaps = slots.map((x, i) => (i ? x.min - slots[i - 1].min : x.min + every - slots[slots.length - 1].min)); patTimes = shiftForTerrain(points, t, patTimes, { minGapMin: Math.max(1, Math.min(15, Math.min(...gaps) - 1)) }); }
   }
-  const times = stationTomas(usePat ? patTimes : feedingPlan(points, t, { gph, everyMin, smart }), stations);
+  const times = stationTomas(usePat ? patTimes : feedingPlan(points, t, { gph, everyMin, smart, stations, terrain }), stations);
   const at = (ms) => distAtTime(points, t, ms);
+  const TM = terrainMinutes(points, t, { terrain });
   const left = stock ? { ...stock } : null;
   const eat = foods.filter((f) => f.kind === 'gel' || f.kind === 'solido');
   const caffeine = foods.filter((f) => f.kind === 'cafeina');
@@ -665,9 +771,11 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
   times.forEach((tm, i) => {
     const nextMs = i + 1 < times.length ? times[i + 1].ms : total;
     const want = (gph * nextMs) / 3600000 - (drink ? drink.hcAt(nextMs) : 0) - eaten; // lo que falta hasta la siguiente toma
-    const g = gradeAt(points, tm.d, 300), phase = tm.ms / total;
-    const solidOk = phase < 2 / 3 && g <= 0.05 && g >= -0.03;
-    const preferGel = g > 0.04 || phase >= 2 / 3;
+    // el mismo terreno que usó el reparto de las tomas (minuto a minuto): sólidos solo donde se puede comer cómodo
+    const tc = terrainIn(TM, tm.ms), phase = tm.ms / total;
+    const easy = tc.cls === 'ok' || tc.cls === 'parada';
+    const solidOk = phase < 2 / 3 && easy && tc.g <= 0.05 && tc.g >= -0.03;
+    const preferGel = !easy || tc.g > 0.04 || phase >= 2 / 3;
     const items = [];
     let need = want;
     // en un avituallamiento donde te traen algo: va tal cual (nombre, hidratos y sodio) y el resto del plan se ajusta

@@ -1105,3 +1105,52 @@ test('vista rápida: con GPS manda la posición aunque el reloj diga que ya deb�
   assert.equal(R.quickView({ rows, now: 10000, start: 0, total: 5000 }).mode, 'after');
   assert.equal(R.quickView({ rows, now: 10000, start: 0, total: 5000, posD: 99000 }).mode, 'after');
 });
+
+test('tomas inteligentes: ni en la rampa del 10 % ni en la bajada del −20 %, y bien repartidas', () => {
+  // 0-15 km llano · 15-18 km rampa 10 % · 18-30 km llano · 30-32 km bajada −20 % · 32-70 km llano
+  const f = (k) => (k < 15 ? 300 : k < 18 ? 300 + (k - 15) * 100 : k < 30 ? 600 : k < 32 ? 600 - (k - 30) * 200 : 200);
+  const tr = perfil(70, f), tl = R.timeline(tr.points, { flatKmh: 26 });
+  const plan = R.feedingPlan(tr.points, tl.t, { gph: 90, everyMin: 30, smart: true });
+  const tm = R.terrainMinutes(tr.points, tl.t);
+  for (const x of plan) {
+    const c = R.terrainIn(tm, x.ms);
+    assert.ok(c.cls !== 'malo' && c.cls !== 'prohibido', `toma mal puesta a ${Math.round(x.ms / 60000)} min (km ${(x.d / 1000).toFixed(1)}): ${c.cls}`);
+    assert.ok(!(x.d > 15300 && x.d < 17700) && !(x.d > 30300 && x.d < 31700), `toma dentro de la rampa o la bajada, km ${x.d / 1000}`);
+  }
+  for (let i = 1; i < plan.length; i++) {
+    const gap = (plan[i].ms - plan[i - 1].ms) / 60000;
+    assert.ok(gap >= 18 && gap <= 42, `hueco de ${gap} min entre la ${i} y la ${i + 1}`);
+  }
+  assert.ok(plan[plan.length - 1].ms <= tl.total - 5 * 60000);
+  const otra = R.feedingPlan(tr.points, tl.t, { gph: 90, everyMin: 30, smart: true });
+  assert.deepEqual(otra.map((x) => x.ms), plan.map((x) => x.ms), 'determinista');
+});
+
+test('tomas inteligentes: sin altitud salen exactamente cada 30 min', () => {
+  const tr = perfil(60, () => 300), tl = R.timeline(tr.points, { flatKmh: 25 });
+  const plan = R.feedingPlan(tr.points, tl.t, { gph: 90, everyMin: 30, smart: true });
+  assert.ok(plan.length >= 3);
+  plan.forEach((x, i) => assert.equal(x.ms, (25 + 30 * i) * 60000));
+});
+
+test('tomas inteligentes: una parada con comida en plena subida se respeta y cada tramo se reparte aparte', () => {
+  const tr = perfil(90, (k) => (k < 30 ? 300 : k < 36 ? 300 + (k - 30) * 90 : k < 60 ? 840 : 840 - (k - 60) * 20)), tl = R.timeline(tr.points, { flatKmh: 26 });
+  const msSt = R.timeAt(tr.points, tl.t, 33000);
+  const st = { ms: msSt, d: 33000, food: 'mio', name: 'Avituallamiento', stop: 5 };
+  const plan = R.feedingPlan(tr.points, tl.t, { gph: 90, everyMin: 30, smart: true, stations: [st] });
+  const todas = R.stationTomas(plan, [st]);
+  assert.ok(todas.some((x) => x.station && x.ms === msSt), 'la parada es una toma');
+  for (let i = 1; i < todas.length; i++) {
+    const gap = (todas[i].ms - todas[i - 1].ms) / 60000;
+    assert.ok(gap >= 10, `dos tomas a ${gap} min`);
+  }
+});
+
+test('tomas inteligentes: un descenso final largo adelanta la última toma', () => {
+  const tr = perfil(60, (k) => (k < 35 ? 300 : 300 - (k - 35) * 12)), tl = R.timeline(tr.points, { flatKmh: 26 });
+  const plan = R.feedingPlan(tr.points, tl.t, { gph: 90, everyMin: 30, smart: true });
+  const tm = R.terrainMinutes(tr.points, tl.t), ult = plan[plan.length - 1];
+  assert.ok(plan.length >= 2);
+  assert.ok(ult.ms <= tl.total - 5 * 60000);
+  assert.ok(R.terrainIn(tm, ult.ms).cls !== 'prohibido');
+});

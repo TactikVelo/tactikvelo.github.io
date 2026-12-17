@@ -1729,7 +1729,7 @@ function feeding() {
   if (F.tomas) tomas = F.tomas.map((x) => ({ ...x, ms: Math.min(x.ms, T), items: x.items.map((it) => ({ ...it, food: it.food || byId[it.id] })) }));
   else {
     const foods = pantry().filter((f) => f.on && f.kind !== 'bebida');
-    tomas = R.fuelPlan(P, S.tl.t, { gph: S.gph, everyMin: S.every, smart: S.feedMode === 'smart', pattern: fuel().hourOn ? hourPat() : null, foods, stock: F.onlyStock ? F.stock : null, drink: drinkObj(), cafMax: cafMax(), tempC: meanTemp(), stations: stations() })
+    tomas = R.fuelPlan(P, S.tl.t, { gph: S.gph, everyMin: S.every, smart: S.feedMode === 'smart', terrain: S.pace.terrain, pattern: fuel().hourOn ? hourPat() : null, foods, stock: F.onlyStock ? F.stock : null, drink: drinkObj(), cafMax: cafMax(), tempC: meanTemp(), stations: stations() })
       .map((x) => ({ ...x, items: x.items.map((it) => ({ ...it, food: it.id === R.AVIT_FOOD.id ? { ...R.AVIT_FOOD, hc: it.hc, ...(it.name ? { name: it.name, abbr: 'Trae', na: it.na || 0 } : {}) } : byId[it.id] })) }));
   }
   return tomas.map((x) => ({ ...x, d: R.distAtTime(P, S.tl.t, x.ms), grams: x.items.reduce((a, it) => a + (it.food?.hc || 0) * it.n, 0) }));
