@@ -1208,3 +1208,29 @@ test('ropa: solo en salidas largas y con lo que dice la previsión', () => {
   assert.deepEqual(R.clothingTips([], { totalMs: 5 * H }), []);
   assert.doesNotThrow(() => R.clothingTips([{ d: 0 }, { d: 1 }, { d: 2 }], { totalMs: 5 * H }));
 });
+
+test('revisión: sales sin parejas, huecos junto a una parada con cada 20 min, y agua en una salida larga', () => {
+  const H = 3600000;
+  // sales: con objetivo no se añaden de dos en dos en la misma toma
+  const tr = perfil(150, () => 300), tl = R.timeline(tr.points, { flatKmh: 25 }); // 6 h
+  const foods = [{ id: 'gel', name: 'Gel', abbr: 'Gel', kind: 'gel', hc: 25, na: 0, caf: 0 }, { id: 'sales', name: 'Sales', abbr: 'Sales', kind: 'sales', hc: 0, na: 250, caf: 0 }];
+  const plan = R.fuelPlan(tr.points, tl.t, { gph: 60, everyMin: 30, smart: true, foods, naTarget: 500 });
+  const pastillas = plan.flatMap((x) => x.items).filter((i) => i.id === 'sales').reduce((a, i) => a + i.n, 0);
+  assert.ok(pastillas >= 4, `${pastillas} pastillas`);
+  assert.ok(plan.every((x) => (x.items.find((i) => i.id === 'sales')?.n || 0) <= 1), 'dos pastillas en una misma toma');
+  // parada con comida con cada 20 min: ningún hueco enorme
+  const st = { ms: 100 * 60000, d: R.distAtTime(tr.points, tl.t, 100 * 60000), food: 'mio', name: 'Avit', stop: 0 };
+  const sol = R.stationTomas(R.feedingPlan(tr.points, tl.t, { gph: 60, everyMin: 20, smart: true, stations: [st] }), [st]);
+  for (let i = 1; i < sol.length - 1; i++) assert.ok((sol[i].ms - sol[i - 1].ms) / 60000 <= 30, `hueco de ${(sol[i].ms - sol[i - 1].ms) / 60000} min`);
+  // la última toma no cae a menos de 10 min de llegar
+  assert.ok(sol[sol.length - 1].ms <= tl.total - 10 * 60000);
+  // ir a 42 km/h en llano no hace «mala» ninguna toma
+  const rapido = perfil(120, () => 300), tlr = R.timeline(rapido.points, { flatKmh: 42 });
+  const tm = R.terrainMinutes(rapido.points, tlr.t);
+  assert.ok(tm.every((x) => x.cls === 'ok' || x.cls === 'parada'), 'en llano rápido todo es ok');
+  // agua: en una salida larga y con calor o avisa o llega, nunca calla
+  const bot = R.bottlesFrom([{ ml: 600, hc: 0, na: 0 }, { ml: 600, hc: 0, na: 0 }]);
+  const r = R.smartRefills(10 * H, { mlh: 1000, bottles: bot, holders: 2, spots: [] });
+  assert.ok(r.plan.runOut === null || r.warnings.some((w) => w.kind === 'no-llega' || w.kind === 'sin-fuente'));
+  assert.ok(r.refills.length > 8, `${r.refills.length} rellenos`);
+});

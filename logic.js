@@ -175,8 +175,9 @@ export function terrainMinutes(points, t, { terrain = 'road' } = {}) {
     const d0 = d[Math.min(m, M + 2)], d1 = d[Math.min(m + 1, M + 2)], run = d1 - d0;
     if (run < 10) return { cls: 'parada', cost: -4, g: 0, v: 0 };
     const g = (es(d1) - es(d0)) / run, v = (run / 60) * 3.6;
-    if (g <= downBanned || v > 50 || g > 0.12) return { cls: 'prohibido', cost: 600, g, v };
-    if (g <= downBad || v > 40 || g > 0.08) return { cls: 'malo', cost: 200, g, v };
+    const fast = g < -0.01; // la velocidad solo cuenta en bajada: ir a 42 km/h en llano no es peligroso
+    if (g <= downBanned || (fast && v > 50) || g > 0.12) return { cls: 'prohibido', cost: 600, g, v };
+    if (g <= downBad || (fast && v > 40) || g > 0.08) return { cls: 'malo', cost: 200, g, v };
     if (g < downSoft || g > 0.05) return { cls: 'regular', cost: 32, g, v };
     return { cls: 'ok', cost: Math.abs(g) * 30, g, v };
   };
@@ -220,7 +221,8 @@ export function smartTomaTimes(points, t, { everyMin = 30, firstMin = 25, endGap
   if (!ideal.length && total > 45 * 60000) ideal.push(Math.round(total / 2 / 60000));
   if (!ideal.length) return [];
   const T = tm || terrainMinutes(points, t, { terrain });
-  const Mmax = Math.floor((total - 5 * 60000) / 60000);
+  const Mmax = Math.max(10, Math.floor(total / 60000 - 10)); // la última, a 10 min de llegar como pronto
+  const MG = Math.max(0.6 * E, 16);                          // junto a una parada: más que la ventana con que stationTomas la recoge
   const sts = stations.filter((x) => x.food === 'mio' || x.food === 'suyo' || x.food === 'trae').sort((a, b) => a.ms - b.ms);
   const left = ideal.slice();
   for (const st of sts) {
@@ -238,7 +240,7 @@ export function smartTomaTimes(points, t, { everyMin = 30, firstMin = 25, endGap
   for (const sg of segs) {
     const bs = bases.filter((m) => m > sg.L && m < sg.R);
     if (!bs.length) continue;
-    const cand = bs.map((b) => [Math.max(sg.aL ? Math.ceil(sg.L + 0.6 * E) : 10, Math.ceil(b - 0.7 * E)), Math.min(sg.aR ? Math.floor(sg.R - 0.6 * E) : Mmax, Math.floor(b + 0.7 * E))]);
+    const cand = bs.map((b) => [Math.max(sg.aL ? Math.ceil(sg.L + MG) : 10, Math.ceil(b - 0.7 * E)), Math.min(sg.aR ? Math.floor(sg.R - MG) : Mmax, Math.floor(b + 0.7 * E))]);
     let res = null;
     if (cand.every(([a, z]) => a <= z)) {
       const best = [], from = [];
@@ -248,7 +250,7 @@ export function smartTomaTimes(points, t, { everyMin = 30, firstMin = 25, endGap
           const base = bs[k], own = (T[m]?.cost ?? 0) + MU * Math.abs(m - base);
           if (k === 0) {
             const gap = m - sg.L;
-            if (sg.aL && (gap > 1.4 * E || gap < 0.6 * E)) { best[k].push(Infinity); from[k].push(-1); continue; }
+            if (sg.aL && (gap > 1.4 * E || gap < MG)) { best[k].push(Infinity); from[k].push(-1); continue; }
             best[k].push(own + (sg.aL ? LAM * (gap - E) ** 2 : 0)); from[k].push(-1);
           } else {
             let bc = Infinity, bf = -1;
@@ -839,12 +841,13 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
   const salt = foods.find((f) => f.kind === 'sales');
   if (salt && out.length && total > 90 * 60000) {
     const near = (ms) => out.reduce((b, x) => (Math.abs(x.ms - ms) < Math.abs(b.ms - ms) ? x : b), out[0]);
-    const addSalt = (ms) => { const tk = near(ms), it = tk.items.find((x) => x.id === salt.id); if (it) { if (it.n >= 2) return false; it.n++; } else tk.items.push({ id: salt.id, n: 1 }); if (left) left[salt.id]--; return true; };
+    const lastBefore = (ms) => out.reduce((b, x) => (x.ms <= ms ? x : b), out[0]);   // con objetivo, la pastilla va en una toma que ya cuenta en ese momento
+    const addSalt = (ms, byTarget = false) => { const tk = byTarget ? lastBefore(ms) : near(ms), it = tk.items.find((x) => x.id === salt.id); if (it) { if (it.n >= 2) return false; it.n++; } else tk.items.push({ id: salt.id, n: 1 }); if (left) left[salt.id]--; return true; };
     if (naTarget > 0 && salt.na > 0) {
-      const have = (ms) => out.reduce((a, x) => a + (x.ms <= ms ? x.items.reduce((c, it) => { const f = foods.find((q) => q.id === it.id); return c + (f ? (f.na || 0) * it.n : 0); }, 0) : 0), 0) + (drink ? drink.naAt(ms) : 0);
+      const have = (ms) => out.reduce((a, x) => a + (x.ms <= ms ? x.items.reduce((c, it) => { const f = foods.find((q) => q.id === it.id); return c + (f ? (f.na || 0) * it.n : (it.na || 0)); }, 0) : 0), 0) + (drink ? drink.naAt(ms) : 0);
       for (let ms = 45 * 60000; ms < total - 15 * 60000; ms += 30 * 60000) {
         const need = (naTarget * ms) / 3600000 * 0.9;
-        while (have(ms) + salt.na / 2 < need && (!left || (left[salt.id] || 0) > 0)) { if (!addSalt(ms)) break; }
+        while (have(ms) + salt.na / 2 < need && (!left || (left[salt.id] || 0) > 0)) { if (!addSalt(ms, true)) break; }
       }
     } else {
       const every = (tempC !== null && tempC >= 22 ? 60 : 90) * 60000;
@@ -1651,7 +1654,8 @@ export function routePos(points, lat, lon, { prevD = null, dtMs = 0, expectD = n
 export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25 } = {}) {
   const out = [], warnings = [];
   const run = () => drinkPlan(total, { mlh, bottles, holders, refills: [...fixed, ...out.map((r) => r.ms)], refill });
-  for (let it = 0; it < 8; it++) {
+  const cap = Math.ceil(total / (minGapMin * 60000)) + 2;
+  for (let it = 0; it < cap; it++) {
     const plan = run();
     if (plan.runOut === null) return { refills: out, warnings, plan };
     const lastMs = Math.max(0, ...fixed.filter((m) => m < plan.runOut), ...out.map((r) => r.ms));
@@ -1680,7 +1684,9 @@ export function smartRefills(total, { mlh = 500, bottles = [], holders = null, f
     out.push({ ms: pick.ms, ...(pick.d != null ? { d: pick.d } : {}), name: pick.name || '', kind: pick.kind || 'fuente', unsure: !!pick.unsure });
     out.sort((a, b) => a.ms - b.ms);
   }
-  return { refills: out, warnings, plan: run() };
+  const last = run();
+  if (last.runOut !== null && !warnings.some((w) => w.kind === 'no-llega')) warnings.push({ kind: 'no-llega', ms: last.runOut });
+  return { refills: out, warnings, plan: last };
 }
 
 // ---------- Qué ponerse (rutas largas) ----------
@@ -1731,18 +1737,18 @@ export function clothingTips(along = [], { totalMs = 0, climbs = [], minMin = 12
   const rainy = a.filter((w) => (w.rainProb ?? 0) >= 40 || (w.rain ?? 0) >= 0.3);
   if (rainy.length) {
     const pm = Math.max(...rainy.map((w) => w.rainProb ?? 0)), r0 = rainy[0], r1 = rainy[rainy.length - 1], cold = Math.min(...rainy.map(feel)) <= 12;
-    tips.push({ id: 'lluvia', level: pm >= 70 ? 'importante' : 'util', title: 'Lluvia', text: `Hay hasta un ${Math.round(pm)} % de probabilidad de lluvia entre el km ${kmTxt(r0.d)} y el ${kmTxt(r1.d)}: impermeable ligero plegable${pm >= 70 ? ', guardabarros y guantes que no se empapen' : ''}${cold ? '; con este frío, mejor chaleco debajo' : ''}.`, d: r0.d, ms: r0.eta });
+    tips.push({ id: 'lluvia', level: pm >= 70 ? 'importante' : 'util', title: 'Lluvia', text: `${pm > 0 ? `Hay hasta un ${Math.round(pm)} % de probabilidad de lluvia` : 'Se espera lluvia'} entre el km ${kmTxt(r0.d)} y el ${kmTxt(r1.d)}: impermeable ligero plegable${pm >= 70 ? ', guardabarros y guantes que no se empapen' : ''}${cold ? '; con este frío, mejor chaleco debajo' : ''}.`, d: r0.d, ms: r0.eta });
   }
   // 5) viento fuerte
   const gustMax = Math.max(...a.map((w) => w.gust ?? w.wind ?? 0)), windMax = Math.max(...a.map((w) => w.wind ?? 0));
   if (gustMax >= 45 || windMax >= 30) tips.push({ id: 'viento', level: gustMax >= 60 ? 'importante' : 'util', title: 'Viento fuerte', text: `Rachas de hasta ${Math.round(gustMax)} km/h: un cortavientos ligero pesa poco y se nota mucho, sobre todo en las bajadas y si pasas calor al subir.`, d: 0, ms: t0 });
   // 6) calor y sol
   const tmax = Math.max(...a.map((w) => w.temp)), hot = a.find((w) => w.temp >= 28 || feel(w) >= 30), uv = Math.max(...a.map((w) => w.uv ?? 0));
-  if (hot) tips.push({ id: 'calor', level: tmax >= 33 ? 'importante' : 'util', title: 'Calor', text: `Se llega a ${deg(tmax)}: ropa clara y transpirable, casco ventilado, un bidón de más (o un relleno extra) y algo para refrescarte en las fuentes.`, d: hot.d, ms: hot.eta });
-  if (uv >= 6) tips.push({ id: 'sol', level: uv >= 8 ? 'importante' : 'util', title: 'Sol fuerte', text: `Índice UV de hasta ${Math.round(uv)}: crema solar 30+ antes de salir y de nuevo a las 2 horas, gafas y, si te molesta el sol en la cara, gorra bajo el casco.`, d: 0, ms: t0 });
+  if (hot) tips.push({ id: 'calor', level: tmax >= 33 ? 'importante' : 'util', title: 'Calor', text: `Se llega a ${deg(tmax)}${feel(hot) >= tmax + 3 ? ` (sensación de ${deg(feel(hot))})` : ''}: ropa clara y transpirable, casco ventilado, un bidón de más (o un relleno extra) y algo para refrescarte en las fuentes.`, d: hot.d, ms: hot.eta });
+  if (uv >= 6) tips.push({ id: 'sol', level: uv >= 8 ? 'importante' : 'util', title: 'Sol fuerte', text: `Índice UV de hasta ${Math.round(uv)}: protección solar antes de salir y a media salida, gafas y, si te molesta el sol en la cara, gorra bajo el casco.`, d: 0, ms: t0 });
   // 7) noche
   const dark = a.find((w) => w.isDay === 0 || w.isDay === false);
-  if (dark) tips.push({ id: 'noche', level: 'importante', title: 'Luces', text: `Hacia el km ${kmTxt(dark.d)} ya es de noche: luces delante y detrás cargadas y chaleco o prendas reflectantes.`, d: dark.d, ms: dark.eta });
+  if (dark) tips.push({ id: 'noche', level: 'importante', title: 'Luces', text: dark === a[0] ? 'Sales de noche: luces delante y detrás cargadas y chaleco o prendas reflectantes.' : `Hacia el km ${kmTxt(dark.d)} ya es de noche: luces delante y detrás cargadas y chaleco o prendas reflectantes.`, d: dark.d, ms: dark.eta });
   const order = { importante: 0, util: 1 };
   return tips.sort((x, y) => order[x.level] - order[y.level] || x.d - y.d).slice(0, max);
 }

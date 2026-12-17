@@ -619,3 +619,4 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .tip b { font: 800 .82rem var(--font-display, var(--font)); text-transform: uppercase; letter-spacing: .08em; }
 .tip small { margin-left: .5rem; }
 .tip p { margin: .15rem 0 0; font-size: .92rem; line-height: 1.4; }
+@media (max-width: 360px) { .fuelbar .lbl-pi { text-transform: none; font-size: .84rem; } .fuelbar .btn.go { padding-inline: .5rem; } }

@@ -562,6 +562,7 @@ async function readFile(file) {
   } catch (e) { toast(`No se ha podido leer el archivo: ${e.message}`, true); }
 }
 function openRoute(name, points, settings = null) {
+  SMART_UNDO = null;
   const pts = Array.isArray(points[0]) ? points : R.decimate(points, 4000);
   const id = settings?.id || `r${Date.now().toString(36)}`;
   Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
@@ -1335,6 +1336,7 @@ function setRange(r) {
   const lost = [];
   for (const [k, b] of (S.fuel?.bottles || []).entries()) if (b.pick) { const d = b.pick.d + oldOff - newOff; if (d > 0 && d <= newLen) b.pick = { d }; else { delete b.pick; lost.push(k + 1); } }
   const nRefBefore = (S.fuel?.refills || []).length;
+  SMART_UNDO = null;
   S.range = r; if (S.fuel) { S.fuel.tomas = null; S.fuel.refills = (S.fuel.refills || []).filter((x) => x.d != null).map(({ ms, ...x }) => ({ ...x, d: x.d + oldOff - newOff })).filter((x) => x.d > 0 && x.d <= newLen); } S.cursorD = null; S.tCursor = null; fitted = false;
   build(); update(); fetchWeather();
   toast((r ? `Planificando del km ${km(r[0])} al ${km(r[1])}` : 'Planificando toda la ruta') + (lost.length ? `. El bidón ${lost.join(', ')} ya no se coge en este tramo: ahora sale contigo` : '') + (S.fuel && S.fuel.refills.length < nRefBefore ? `. ${nRefBefore - S.fuel.refills.length} relleno${nRefBefore - S.fuel.refills.length > 1 ? 's' : ''} quedan fuera del tramo` : ''));
@@ -1638,7 +1640,7 @@ function pantry() {
 }
 function savePantry(fn) { const saved = store.get(K_PANTRY, null) || {}; fn(saved); store.set(K_PANTRY, saved); }
 const foodsById = () => Object.fromEntries(pantry().map((f) => [f.id, f]));
-const fuel = () => { const F = (S.fuel ||= FUEL_DEF()); if (!Array.isArray(F.bottles)) R.migrateBottles(F, foodsById()); if (F.holders == null) F.holders = Math.max(2, F.bottles.filter((b) => !b.pick).length); return F; };
+const fuel = () => { const F = (S.fuel ||= FUEL_DEF()); if (!Array.isArray(F.bottles)) R.migrateBottles(F, foodsById()); if (F.holders == null) F.holders = Math.max(2, F.bottles.filter((b) => !b.pick).length); if (F.drinkMode == null && F.refills?.length) F.drinkMode = 'manual'; return F; };
 /** Bidones iguales juntos: [{ n, ml, hc, na }] en el orden en que se beben. */
 function bottleGroups() {
   const out = [];
@@ -1696,6 +1698,7 @@ const drinkMode = () => { const F = fuel(); return F.drinkMode || (F.refills.len
 let WMEMO = null;
 /** Lo que había antes del último «Plan inteligente», para «Deshacer» (solo en memoria: no sobrevive a recargar). */
 let SMART_UNDO = null;
+const undoOk = () => !!SMART_UNDO && SMART_UNDO.id === S.id;
 /** Rellenos propuestos por la app (memorizados): no pueden llamar a refillsNow, que los usa. */
 function smartWaterNow() {
   const F = fuel(), P = S.track.points, tl = S.tl.t, T = S.tl.total;
@@ -1712,6 +1715,12 @@ function refillsNow() {
   const P = S.track.points, F = fuel();
   if (drinkMode() === 'smart' && S.tl) return smartWaterNow().refills.map((r) => { const d = r.d != null ? r.d : R.distAtTime(P, S.tl.t, r.ms); return { ms: r.ms, d, ...(r.kind === 'fuente' && r.name ? { font: r.name } : {}), smart: true }; });
   return F.refills.map((r) => { const d = r.d != null ? Math.min(r.d, S.track.distance) : R.distAtTime(P, S.tl.t, r.ms); return { ...r, d, ms: r.d != null ? R.timeAt(P, S.tl.t, d) : r.ms }; });
+}
+/** Pasa a manual para probar un cambio; devuelve cómo dejarlo todo como estaba si el cambio no se puede hacer. */
+function manualTry() {
+  const F = fuel(), prev = { mode: F.drinkMode, refills: JSON.parse(JSON.stringify(F.refills)) };
+  drinkToManual();
+  return () => { F.refills = prev.refills; if (prev.mode === undefined) delete F.drinkMode; else F.drinkMode = prev.mode; };
 }
 /** Pasa a manual quedándote con los rellenos que había propuesto la app. */
 function drinkToManual() {
@@ -2035,7 +2044,7 @@ function hojaRutaInput(tomas) {
     distance: S.track.distance,
     climbs: S.climbs.map((c) => ({ start: c.start, end: c.end, len: c.length, gain: c.gain, avg: c.avg, cat: catOf(c), name: climbName(c) })),
     tomas: tomas.map((f) => ({ d: f.d, grams: f.grams, station: f.station?.name ?? f.station, items: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`) })),
-    refills: refillsNow().filter((r) => r.ms > 0 && r.ms < T).map((r) => ({ d: r.d, name: r.font || waterNameAt(r.d) })),
+    refills: S.feeding ? refillsNow().filter((r) => r.ms > 0 && r.ms < T).map((r) => ({ d: r.d, name: r.font || waterNameAt(r.d) })) : [],
     stations: stations(), picks: picksNow(), wps: S.wps.map((w) => ({ d: w.d, name: w.name, type: w.type })),
     ele: (d) => R.pointAt(S.track.points, d).es,
   };
@@ -2114,7 +2123,7 @@ function fuelHtml(tomas) {
     ${FA('reparto', 'Reparto de las tomas', true, false, F.tomas ? 'a mano' : hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'reparto inteligente' : `cada ${S.every} min`)}`;
   const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano</span>` : `<span class="fb-st">Plan al día · ${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g</span>`;
   return `
-    <div class="fuelbar"><button class="btn small go" data-act="smart-all">${svg('bolt')} Plan inteligente</button>${SMART_UNDO ? '<button class="btn small ghost" data-act="smart-undo">Deshacer</button>' : ''}<button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh" aria-label="Refrescar el plan">${ic('refresh')}<span class="lbl-rf"> Refrescar el plan</span></button>${fbSt}</div>
+    <div class="fuelbar"><button class="btn small go" data-act="smart-all" aria-label="Plan inteligente">${svg('bolt')}<span class="lbl-pi">Plan inteligente</span></button>${undoOk() ? '<button class="btn small ghost" data-act="smart-undo">Deshacer</button>' : ''}<button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh" aria-label="Refrescar el plan">${ic('refresh')}<span class="lbl-rf"> Refrescar el plan</span></button>${fbSt}</div>
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
     <div class="row fsub-all"><button class="chipbtn" data-act="fsub-all" data-v="0">Plegar los bloques</button><button class="chipbtn" data-act="fsub-all" data-v="1">Abrir los bloques</button></div>
     ${FA('hidratos', 'Hidratos por hora', true, true, `${S.gph} g/h`)}
@@ -2196,7 +2205,7 @@ function fuelHtml(tomas) {
     ${hourHtml}
     ${hpUse ? '<p class="hint">Con tu hora tipo no se usa el reparto automático.</p>' : `    <div class="seg narrow"><button data-feedmode="smart" class="${S.feedMode === 'smart' ? 'on' : ''}">Inteligente</button><button data-feedmode="manual" class="${S.feedMode === 'manual' ? 'on' : ''}">Cada X min</button></div>
     <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`}
-    ${hpUse ? '' : `<details class="more"><summary>Cómo hace el plan</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.every} minutos${S.feedMode === 'smart' ? ', moviendo cada una hasta 8 minutos para que no caiga en una bajada ni en una rampa dura' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; con calor, una pastilla de sales cada hora (cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>`}
+    ${hpUse ? '' : `<details class="more"><summary>Cómo hace el plan</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.every} minutos${S.feedMode === 'smart' ? ', moviendo cada una (hasta unos 20 minutos) para que no caiga en una bajada rápida ni en una rampa dura, y manteniendo los huecos parejos' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; si marcas pastillas de sales, las reparte para llegar a tu objetivo de sodio (o, sin objetivo, una cada hora con calor y cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>`}
     ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
     ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Refrescar el plan», arriba, para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
@@ -3048,7 +3057,7 @@ document.addEventListener('click', async (e) => {
     try { localStorage.setItem('pacing-route', JSON.stringify({ name: S.name || 'Mi ruta', pts: R.decimate(S.track.points, 3500) })); } catch { return toast('No se pudo pasar la ruta a Pacing'); }
     location.href = `${PACING_URL}?de=ruta`;
   }
-  else if (act === 'reverse') { const off = S.range ? S.range[0] : 0, flip = (d) => S.full.distance - (d + off); S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.reversed = !S.reversed; for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: flip(w.d) })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
+  else if (act === 'reverse') { SMART_UNDO = null; const off = S.range ? S.range[0] : 0, flip = (d) => S.full.distance - (d + off); S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.reversed = !S.reversed; for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: flip(w.d) })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
   else if (act === 'addwp') setAdding(true);
   else if (act === 'cancelwp') setAdding(false);
   else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Rellenarás en ese avituallamiento'); } }
@@ -3126,8 +3135,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'refill-pick') {
     const v = document.getElementById('refill-src')?.value, kmTxt = document.getElementById('refill-km')?.value, d = (v === 'km' || kmTxt) ? Math.round(parseFloat(kmTxt) * 1000) : +v;
     if (!Number.isFinite(d) || d <= 0 || d > S.track.distance) return toast('Pon un km dentro de la ruta', true);
-    drinkToManual();
-    if (!addRefillAt(d)) return toast('Ahí ya tienes un relleno, una parada o un bidón', true);
+    const undo = manualTry();
+    if (!addRefillAt(d)) { undo(); return toast('Ahí ya tienes un relleno, una parada o un bidón', true); }
     update(); toast('Relleno añadido: también irá como aviso al ciclocomputador');
   }
   else if (act === 'bottle-del') { fuel().bottles.splice(+b.dataset.i, 1); update(); }
@@ -3137,25 +3146,25 @@ document.addEventListener('click', async (e) => {
   else if (act === 'hour-step') hourEdit((h) => { const sl = h.slots[+b.dataset.s], it = sl?.items[+b.dataset.i]; if (!it) return; it.n += +b.dataset.d; if (it.n < 1) sl.items.splice(+b.dataset.i, 1); else it.n = Math.min(6, it.n); });
   else if (act === 'smart-all') {
     const F = fuel();
-    const own = [F.tomas ? 'tus tomas' : '', drinkMode() === 'manual' && F.refills.length ? 'tus rellenos' : '', F.mlh ? 'tus ml/h' : '', !F.naAuto && F.naTarget ? 'tu sodio' : ''].filter(Boolean);
+    const own = [F.tomas ? 'tus tomas' : '', F.hourOn ? 'tu hora tipo (se desactiva)' : '', drinkMode() === 'manual' && F.refills.length ? 'tus rellenos' : '', F.mlh ? 'tus ml/h' : '', !F.naAuto && F.naTarget ? 'tu sodio' : ''].filter(Boolean);
     if (own.length && !confirm(`El plan inteligente se rehace con tu ruta y lo que has marcado, y se pierde ${own.join(', ')}. Puedes deshacerlo justo después. ¿Seguir?`)) return;
-    SMART_UNDO = { fuel: JSON.parse(JSON.stringify(F)), feedMode: S.feedMode, feeding: S.feeding };
+    SMART_UNDO = { id: S.id, fuel: JSON.parse(JSON.stringify(F)), feedMode: S.feedMode, feeding: S.feeding, expTomas: S.exp.tomas };
     S.feedMode = 'smart'; S.feeding = true; S.exp.tomas = true;
-    F.tomas = null; F.drinkMode = 'smart'; F.refills = []; F.mlh = null; F.naAuto = true; F.naTarget = null;
+    F.tomas = null; F.hourOn = false; F.drinkMode = 'smart'; F.refills = []; F.mlh = null; F.naAuto = true; F.naTarget = null;
     if (!S.fountains) fetchFountains();
     update();
-    const tk = feeding(), mv = tk.filter((x) => x.moved || x.why).length, w = refillsNow().length, na = naTargetNow();
+    const tk = feeding(), mv = tk.filter((x) => x.moved).length, w = refillsNow().length, na = naTargetNow();
     toast(`Plan inteligente: ${tk.length} tomas${mv ? ` (${mv} movidas para esquivar rampas y bajadas)` : ''}, ${w ? `${w} relleno${w > 1 ? 's' : ''} de agua` : 'sin rellenos'}${na ? `, sodio hacia ${na} mg/h` : ''}.`);
   }
   else if (act === 'smart-undo') {
-    if (!SMART_UNDO) return;
-    S.fuel = SMART_UNDO.fuel; S.feedMode = SMART_UNDO.feedMode; S.feeding = SMART_UNDO.feeding; SMART_UNDO = null;
+    if (!undoOk()) { SMART_UNDO = null; return update(); }
+    S.fuel = SMART_UNDO.fuel; S.feedMode = SMART_UNDO.feedMode; S.feeding = SMART_UNDO.feeding; S.exp.tomas = SMART_UNDO.expTomas; SMART_UNDO = null;
     update(); toast('Plan inteligente deshecho');
   }
   else if (act === 'fuel-refresh') { const F = fuel(); if (!F.tomas) return toast('El plan ya está al día con tu despensa'); if (!confirm('Se rehace el plan con los alimentos que llevas y se pierden los cambios que hayas hecho en las tomas. ¿Seguir?')) return; F.tomas = null; update(); toast('Plan rehecho con tu despensa'); }
   else if (act === 'refill-add') {
-    drinkToManual();
-    if (!addRefillAt(+b.dataset.d)) return toast('Ahí ya tienes un relleno o un bidón', true);
+    const undo = manualTry();
+    if (!addRefillAt(+b.dataset.d)) { undo(); return toast('Ahí ya tienes un relleno o un bidón', true); }
     update(); toast('Relleno añadido: también irá como aviso al ciclocomputador');
   }
   else if (act === 'bring-add' || act === 'bring-del') {
@@ -3247,11 +3256,11 @@ document.addEventListener('change', (e) => {
     update();
   }
   else if (t.dataset.refkm !== undefined) {
-    drinkToManual();
+    const undo = manualTry();
     const F = fuel(), i = +t.dataset.refkm, r = F.refills[i], d = Math.round(parseFloat(t.value) * 1000);
-    if (!r) return;
-    if (!Number.isFinite(d) || d <= 0 || d > S.track.distance) { toast('Pon un km dentro de la ruta', true); return update(); }
-    if ([...refillsNow().filter((_, j) => j !== i), ...stationRefills(), ...picksNow()].some((x) => Math.abs(x.d - d) < 300)) { toast('Ahí ya tienes un relleno, una parada o un bidón', true); return update(); }
+    if (!r) { undo(); return; }
+    if (!Number.isFinite(d) || d <= 0 || d > S.track.distance) { undo(); toast('Pon un km dentro de la ruta', true); return update(); }
+    if ([...refillsNow().filter((_, j) => j !== i), ...stationRefills(), ...picksNow()].some((x) => Math.abs(x.d - d) < 300)) { undo(); toast('Ahí ya tienes un relleno, una parada o un bidón', true); return update(); }
     r.d = d; delete r.ms; const font = waterNameAt(d); if (font) r.font = font; else delete r.font;
     F.refills.sort((x, y) => (x.d ?? 0) - (y.d ?? 0)); update();
   }
