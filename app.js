@@ -405,8 +405,8 @@ function weekHtml() {
     inner = `<div class="weekstrip">${days.map((d, i) => (d.none
       ? `<div class="daycard none"><b>${label(d, i)}</b><small>sin salida posible</small></div>`
       : `<button class="daycard${i === bestI ? ' best' : ''}${startOfDay(S.start) === d.day ? ' cur' : ''}" data-act="best-apply" data-st="${d.st}">
-        <b>${label(d, i)}</b>${i === bestI ? '<em>★ Mejor día</em>' : ''}<span class="ic">${R.weatherLabel(d.code)[0] || '☀️'}</span>
-        <span class="dc-h">Salir a las ${hm(d.st)}</span><small>${int(d.tmin)}–${int(d.tmax)} °C</small>
+        <b>${label(d, i)}</b>${i === bestI ? '<em>Mejor día</em>' : ''}<span class="wx">${R.weatherLabel(d.code)[1] || ''}</span>
+        <span class="dc-h">Salir ${hm(d.st)}</span><small>${int(d.tmin)}–${int(d.tmax)} °C</small>
         <small>${d.headShare >= 0.1 ? `de cara ${int(d.headShare * 100)} %` : 'sin viento de cara'} · hasta ${int(d.maxWind)} km/h</small>
         <small>${d.rain >= 10 ? `lluvia ${int(d.rain)} %` : 'sin lluvia'}</small>${d.darkMin > 15 ? `<small class="bad">⚠ ${int(d.darkMin)} min de noche</small>` : ''}<small class="muted">${d.reliability}</small></button>`)).join('')}</div>
       <p class="hint">Cada día, con la mejor hora de salida con luz (menos viento de cara, lluvia, frío y calor). Pasados 3 o 4 días, la previsión es solo orientativa.</p>`;
@@ -425,7 +425,7 @@ function renderBest() {
     const first = Array.isArray(S.wx) ? S.wx[0] : S.wx, h = first.hourly;
     const hourAt = (k, ms) => R.interpHourly(h.time, h[k], ms);
     const sel = BEST.sel ?? best?.st ?? null;
-    body = `${best ? `<div class="tip">Para toda la salida, con luz, menos viento y menos lluvia: <b>a las ${hm(best.st)}</b>, ${int(best.w.temp)} °C y viento de ${int(best.w.wind)} km/h al salir.
+    body = `${best ? `<div class="tip"><small class="eyebrow">Recomendado</small><br>Para toda la salida, con luz, menos viento y menos lluvia: <b>a las ${hm(best.st)}</b>, ${int(best.w.temp)} °C y viento de ${int(best.w.wind)} km/h al salir.
         <br><button class="btn small" data-act="best-apply" data-st="${best.st}">Salir a las ${hm(best.st)}</button></div>`
       : '<p class="warn">Ese día ya no da tiempo a hacer la ruta con la previsión disponible.</p>'}
       ${sel !== null ? `<p class="readout"><b>${hm(sel)}</b>: ${int(hourAt('temperature_2m', sel))} °C, viento ${int(hourAt('wind_speed_10m', sel))} km/h (rachas ${int(hourAt('wind_gusts_10m', sel))} km/h), lluvia ${int(hourAt('precipitation_probability', sel) ?? 0)} %</p>` : ''}

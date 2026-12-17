@@ -123,7 +123,7 @@ label.inline input { width: auto; flex: 1; min-width: 4rem; }
 .arrive mark { background: #fff27a; color: #111; padding: 0 .2rem; font-size: 1.6rem; }
 .btn.go { width: 100%; margin: 1rem 0; font-weight: 700; min-height: 56px; font-size: 1.05rem; }
 .best .daynav { display: flex; justify-content: center; align-items: center; gap: 1rem; margin: .4rem 0 .8rem; }
-.best .tip { border-left: 4px solid #e6c229; background: var(--warn-bg); padding: .6rem .8rem; border-radius: 0 8px 8px 0; margin-bottom: .6rem; font-size: .92rem; }
+.best .tip { border: 0; border-top: 1px solid var(--line-strong); background: none; padding: .7rem 0 0; border-radius: 0; margin-bottom: .6rem; font-size: .92rem; }
 .best .tip .btn { margin-top: .5rem; }
 .daychart { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; }
 .daychart text { fill: var(--muted); font-size: 10px; }
@@ -184,7 +184,7 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .kmdir { width: 16px; height: 16px; font-size: 11px; line-height: 16px; text-align: center; color: #17181b; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
 /* Avituallamiento: despensa, plan por toma, totales y lista */
 .pantry { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .45rem; margin: .4rem 0 .6rem; }
-.pantry .food { display: flex; gap: .5rem; align-items: center; text-align: left; font: inherit; color: var(--text); background: var(--card); border: 1.5px solid var(--line); border-radius: var(--r); padding: .45rem .55rem; cursor: pointer; opacity: .55; }
+.pantry .food { display: flex; gap: .5rem; align-items: center; text-align: left; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: .45rem .55rem; cursor: pointer; opacity: .55; }
 .pantry .food.on { opacity: 1; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .pantry .food b { display: block; font-size: .85rem; line-height: 1.15; }
 .pantry .food small { color: var(--muted); font-size: .75rem; }
@@ -254,17 +254,16 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .weekstrip { display: flex; gap: .45rem; overflow-x: auto; padding: .4rem 0 .5rem; scroll-snap-type: x proximity; }
 .daycard { flex: none; width: 128px; scroll-snap-align: start; display: flex; flex-direction: column; gap: .1rem; text-align: left; font: inherit; color: var(--text); background: var(--card); border: 1.5px solid var(--line); border-radius: var(--r); padding: .5rem .55rem; cursor: pointer; }
 .daycard.none { opacity: .55; cursor: default; }
-.daycard.best { border-color: #16a34a; box-shadow: inset 0 0 0 1px #16a34a; background: #effaf2; color: #111; }
-.daycard.cur { outline: 2px solid var(--accent); outline-offset: 1px; }
-.daycard em { font-style: normal; font-size: .72rem; font-weight: 800; color: #15803d; }
-.daycard .ic { font-size: 1.5rem; line-height: 1.3; }
-.daycard .dc-h { font-weight: 800; }
+.daycard.best { border-color: var(--line-strong); }
+.daycard.cur { border-color: var(--text); box-shadow: inset 0 -3px 0 var(--text); }
+.daycard em { font: 700 .66rem var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--tick); }
+.daycard .wx { font: 600 .72rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--meteo); }
+.daycard .dc-h { font: 700 1.05rem var(--mono); white-space: nowrap; letter-spacing: -.01em; }
 .daycard small { font-size: .74rem; line-height: 1.25; color: var(--muted); }
-.daycard.best small { color: #4b5563; }
 /* Después de la salida */
 .cmp { background: var(--card); border-radius: var(--r); box-shadow: var(--rs-shadow, 0 2px 8px rgb(0 0 0 / .08)); padding: .7rem .8rem; margin: .8rem 0; }
 .cmptab td, .cmptab th { padding: .35rem .3rem; }
-.calnote { background: #effaf2; color: #111; border-left: 4px solid #16a34a; border-radius: 0 10px 10px 0; padding: .5rem .7rem; margin: .6rem 0; font-size: .9rem; }
+.calnote { background: none; color: var(--text); border-left: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .5rem .7rem; margin: .6rem 0; font-size: .9rem; }
 
 /* Fuentes: lista plegable y con altura limitada */
 .fuentes-det { margin: .3rem 0 .5rem; }
