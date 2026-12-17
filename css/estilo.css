@@ -582,7 +582,7 @@ body.menuopen { overflow: hidden; }
 .qv-gps { margin: .4rem 0; font-weight: 700; color: var(--text); }
 .qv-hours { list-style: none; margin: .3rem 0 0; padding: 0; }
 .qv-hour { margin-top: .6rem; }
-.qv-hh { display: flex; align-items: baseline; gap: .6rem; padding: .45rem 0; border-bottom: 1px solid var(--line-strong); }
+.qv-hh { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; padding: .45rem 0; border-bottom: 1px solid var(--line-strong); }
 .qv-hh b { font: 800 .8rem var(--font-display, var(--font)); text-transform: uppercase; letter-spacing: .1em; }
 .qv-hh .num { color: var(--muted); font-size: .82rem; }
 .qv-hq { margin-left: auto; font-size: .82rem; }
@@ -591,5 +591,5 @@ body.menuopen { overflow: hidden; }
 .qv-d { margin-top: .4rem; }
 .qv-d summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
 .qv-foot { display: grid; gap: .4rem; margin-top: 1.1rem; }
-.qv-tot b { font-size: 1.15rem; white-space: nowrap; }
+.qv-tot b { font-size: 1.1rem; overflow-wrap: anywhere; }
 .qv-tot b small { font-size: .7rem; }

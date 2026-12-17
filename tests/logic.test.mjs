@@ -1093,3 +1093,15 @@ test('routePos: ida y vuelta, ventana que crece, fuera de ruta y tramo', () => {
   const fuera = R.routePos(pts, lat + 0.02, 0.5 + 5000 / kx); assert.equal(fuera.outside, true); assert.ok(fuera.off > 1000);
   assert.equal(R.routePos([], 0, 0), null);
 });
+
+test('vista rápida: con GPS manda la posición aunque el reloj diga que ya debías haber llegado', () => {
+  const rows = [{ kind: 'toma', d: 20000, ms: 1000 }, { kind: 'toma', d: 60000, ms: 2000 }, { kind: 'toma', d: 90000, ms: 3000 }];
+  const tarde = R.quickView({ rows, now: 10000, start: 0, total: 5000, posD: 50000 });
+  assert.equal(tarde.mode, 'during');
+  assert.equal(tarde.done, 1);
+  assert.equal(tarde.rest[0].d, 60000);
+  assert.ok(tarde.rest[0].next);
+  // sin GPS, pasada la hora de llegada, todo está hecho; con GPS al final, también
+  assert.equal(R.quickView({ rows, now: 10000, start: 0, total: 5000 }).mode, 'after');
+  assert.equal(R.quickView({ rows, now: 10000, start: 0, total: 5000, posD: 99000 }).mode, 'after');
+});

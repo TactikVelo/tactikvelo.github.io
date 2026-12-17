@@ -23,20 +23,26 @@ self.addEventListener('activate', (e) => {
 });
 
 /** Primero la red (así siempre es la versión última); si tarda más de `ms` o falla, lo guardado. */
+const INDEX = new URL('index.html', self.registration.scope).href;
+/** Las páginas con parámetros (?start=…) comparten una sola copia: la de index.html. */
+const keyOf = (req) => (req.mode === 'navigate' ? INDEX : req);
 function networkFirst(req, ms) {
   return new Promise((resolve) => {
     let done = false;
-    const fromCache = () => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true })).then((r) => r || (req.mode === 'navigate' ? caches.open(CACHE).then((c) => c.match('index.html')) : undefined));
-    const timer = setTimeout(() => { if (!done) fromCache().then((r) => { if (r && !done) { done = true; resolve(r); } }); }, ms);
-    fetch(req).then((res) => {
+    const give = (r) => { if (!done && r) { done = true; resolve(r); return true; } return false; };
+    const fromCache = () => caches.open(CACHE).then((c) => c.match(keyOf(req), { ignoreSearch: true })).then((r) => r || (req.mode === 'navigate' ? caches.open(CACHE).then((c) => c.match(INDEX)) : undefined));
+    const timer = setTimeout(() => { if (!done) fromCache().then(give); }, ms);
+    fetch(req).then(async (res) => {
       clearTimeout(timer);
-      if (res && res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}); }
-      if (!done) { done = true; resolve(res); }
-    }).catch(() => { clearTimeout(timer); fromCache().then((r) => { if (!done) { done = true; resolve(r || Response.error()); } }); });
+      if (res && res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(keyOf(req), copy)).catch(() => {}); give(res); return; }
+      // un 404 o 503 pasajero (p. ej. mientras GitHub publica) no debe estropear una copia buena
+      if (!res || !res.ok) { const r = await fromCache(); if (give(r)) return; }
+      give(res);
+    }).catch(() => { clearTimeout(timer); fromCache().then((r) => { if (!give(r)) give(Response.error()); }); });
   });
 }
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return; // lo de otros orígenes (previsión, mapas…) pasa tal cual
-  e.respondWith(networkFirst(req, req.mode === 'navigate' ? 3000 : 6000));
+  e.respondWith(networkFirst(req, req.mode === 'navigate' ? 3000 : 12000));
 });

@@ -163,7 +163,7 @@ const wxAt = (d) => {
 
 /** Última previsión guardada (una sola, la de la última ruta): sirve sin cobertura si es de las mismas muestras y el mismo día. */
 const K_PREV = 'tv-prevision';
-const savedWx = (key) => { const v = store.get(K_PREV, null); return v && v.id === S.id && v.key === key && v.json ? v : null; };
+const savedWx = (key) => { const v = store.get(K_PREV, null); return v && v.key === key && v.json ? v : null; };
 const wxWhen = (at) => `${dayName(at)} ${new Date(at).toLocaleDateString('es-ES', { day: 'numeric', month: 'numeric' })} a las ${hm(at)}`;
 async function fetchWeather() {
   const from = startOfDay(S.start), to = startOfDay(S.start) + 86400000 + S.tl.total;
@@ -181,6 +181,7 @@ async function fetchWeather() {
     const res = await fetch(`${R.forecastUrl(S.samples, from, to)}&daily=sunrise,sunset`);
     const json = await res.json();
     if (!res.ok || json.error) throw new Error(json.reason || `Error ${res.status}`);
+    if (key !== wxKeyNow()) { S.wxLoading = false; return fetchWeather(); } // llegó tarde: ya se pidió otro día, sentido o tramo
     S.wx = json; S.wxKey = key; S.wxStale = null;
     store.set(K_PREV, { id: S.id, key, at: Date.now(), json });
   } catch (e) {
@@ -2711,7 +2712,7 @@ function renderQuick() {
   const tomas = S.feeding ? feeding() : [];
   const drink = S.feeding ? drinkObj() : null;
   const rows = R.hojaRutaRows(hojaRutaInput(tomas)).map((r) => ({ ...r, ms: at(r.d) - S.start }));
-  const G = QV.gps, gpsD = G && G.on && G.d != null && !G.out ? G.d : null;
+  const G = QV.gps, gpsD = G && G.on && G.d != null && !G.out && Date.now() - (G.t || 0) < 120000 ? G.d : null;
   const qv = R.quickView({ rows, now, start: S.start, total: T, posD: gpsD });
   const when = (d) => (gpsD !== null ? now + (tAt(d) - tAt(gpsD)) : at(d)); // hora de paso: con GPS, contada desde donde estás
   const tot = S.feeding ? R.fuelTotals(tomas, foodsById(), T, { gph: S.gph, drink }) : null;
@@ -2726,7 +2727,7 @@ function renderQuick() {
     <p class="qv-line num">${km(S.track.distance)} km · +${int(S.track.gain)} m${ports.length ? ` · ${ports.length} puerto${ports.length === 1 ? '' : 's'} · ${int(portGain)} m en subida` : ''}</p>
     ${alerts.length ? `<ul class="qv-alerts">${alerts.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}`;
   const banner = wxStaleNote() + (qv.mode === 'during' && gpsD === null ? '<p class="qv-ban">En marcha · según el plan, no por GPS</p>' : qv.mode === 'after' ? '<p class="qv-ban">La salida ya ha terminado</p>' : '');
-  const gpsMsg = !G || !G.want ? '' : G.err ? `<p class="warn">${esc(G.err)}</p>`
+  const gpsMsg = !G ? '' : G.err ? `<p class="warn">${esc(G.err)}</p>` : !G.want ? ''
     : G.out ? `<p class="warn">${S.range ? 'Estás fuera del tramo elegido' : 'Estás fuera de la ruta'} (a ${int(G.offM)} m). Mientras, se sigue por el reloj.</p>`
     : gpsD !== null ? `<p class="qv-gps num">Vas por el km ${km(gpsD)} · te quedan ${km(Math.max(0, S.track.distance - gpsD))} km · llegas hacia las ${hm(when(S.track.distance))}</p>`
     : '<p class="hint">Buscando la señal del GPS…</p>';

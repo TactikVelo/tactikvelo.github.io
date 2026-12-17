@@ -1469,11 +1469,12 @@ const QV_WP = new Set(['avit', 'oficial', 'agua', 'bar', 'reagrupa']);
  */
 export function quickView({ rows = [], now = null, start = 0, total = 0, posD = null } = {}) {
   const keep = rows.filter((r) => !QV_DROP.has(r.kind) && (r.kind !== 'wp' || QV_WP.has(r.type)));
-  const mode = now === null || now < start ? 'before' : now > start + total ? 'after' : 'during';
-  const elapsed = mode === 'during' ? now - start : -1;
-  const byPos = posD !== null && Number.isFinite(posD) && mode !== 'after'; // con GPS manda dónde estás, no el reloj
-  const done = mode === 'after' ? keep.length : byPos ? keep.filter((r) => r.d < posD - 100).length : mode === 'during' ? keep.filter((r) => r.ms < elapsed).length : 0;
-  const rest = keep.slice(done).map((r, i) => (i === 0 && (mode === 'during' || byPos) ? { ...r, next: true } : r));
+  const mode0 = now === null || now < start ? 'before' : now > start + total ? 'after' : 'during';
+  const elapsed = mode0 === 'during' ? now - start : -1;
+  const byPos = posD !== null && Number.isFinite(posD); // con GPS manda dónde estás, no el reloj (ir más lento que el plan es lo normal)
+  const done = byPos ? keep.filter((r) => r.d < posD - 100).length : mode0 === 'after' ? keep.length : mode0 === 'during' ? keep.filter((r) => r.ms < elapsed).length : 0;
+  const rest = keep.slice(done).map((r, i) => (i === 0 && (mode0 === 'during' || byPos) ? { ...r, next: true } : r));
+  const mode = mode0 === 'after' && byPos && rest.length ? 'during' : mode0;
   return { mode, done, rest };
 }
 
