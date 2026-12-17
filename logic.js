@@ -1402,3 +1402,34 @@ export function solarTimes(lat, lon, ms) {
   const w = Math.acos(c) / rad / 360, toMs = (j) => (j - 2440587.5) * 86400000;
   return { rise: toMs(tr - w), set: toMs(tr + w) };
 }
+
+// ---------- Hoja de ruta vertical ----------
+const HR_ORDER = ['start', 'climb-start', 'climb', 'pick', 'refill', 'station', 'toma', 'wp', 'climb-top', 'finish'];
+/**
+ * Filas de la hoja de ruta, en el orden en que las encuentras en la carretera.
+ * Entrada ya aplanada (esta función no conoce la interfaz):
+ *  climbs [{ start, end, len, gain, avg, cat, name }] · tomas [{ d, items:[nombre], grams, station }] · refills [{ d, name }]
+ *  stations [{ i, d, name, stop, water, food }] · picks [{ d, ml, name }] · wps [{ d, name, type }] · distance · ele(d)
+ * Una toma hecha en una parada (`station` definido y a menos de 300 m) se funde con la fila de la parada, que guarda su `tomaRef`. Una subida con categoría da dos filas (inicio y cima);
+ * un repecho, una sola.
+ */
+export function hojaRutaRows({ distance, climbs = [], tomas = [], refills = [], stations = [], picks = [], wps = [], ele = () => null } = {}) {
+  const rows = [{ kind: 'start', d: 0 }];
+  climbs.forEach((c, i) => {
+    const base = { ref: i, cat: c.cat || '', name: c.name || '', len: c.len, gain: c.gain, avg: c.avg };
+    if (c.cat) { rows.push({ ...base, kind: 'climb-start', d: c.start }, { ...base, kind: 'climb-top', d: c.end, ele: ele(c.end) }); }
+    else rows.push({ ...base, kind: 'climb', d: c.start });
+  });
+  const used = new Set();
+  for (const s of stations) {
+    const k = tomas.findIndex((t, j) => t.station !== undefined && !used.has(j) && Math.abs(t.d - s.d) < 300);
+    if (k >= 0) used.add(k);
+    rows.push({ kind: 'station', d: s.d, ref: s.i, name: s.name, stop: s.stop || 0, water: s.water !== false, items: k >= 0 ? tomas[k].items : [], grams: k >= 0 ? tomas[k].grams : 0, tomaRef: k >= 0 ? k : null });
+  }
+  tomas.forEach((t, i) => { if (!used.has(i)) rows.push({ kind: 'toma', d: t.d, ref: i, items: t.items, grams: t.grams }); });
+  refills.forEach((r, i) => rows.push({ kind: 'refill', d: r.d, ref: i, name: r.name || '' }));
+  picks.forEach((p, i) => rows.push({ kind: 'pick', d: p.d, ref: i, ml: p.ml, name: p.name || '' }));
+  wps.filter((w) => w.type !== 'oficial').forEach((w, i) => rows.push({ kind: 'wp', d: w.d, ref: i, name: w.name, type: w.type }));
+  rows.push({ kind: 'finish', d: distance });
+  return rows.filter((r) => Number.isFinite(r.d)).sort((a, b) => a.d - b.d || HR_ORDER.indexOf(a.kind) - HR_ORDER.indexOf(b.kind));
+}

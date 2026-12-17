@@ -1964,6 +1964,38 @@ function chartPick(ev) {
 /** Bloque plegable dentro de una sección: abre el bloque y cierra el anterior (salvo el primero). */
 const FA = (k, t, def, first = false, sum = '') => `${first ? '' : FZ}<details class="card2 sub fsub" data-sec="f-${k}" ${isOpen(`f-${k}`, def) ? 'open' : ''}><summary class="subhead"><h3>${t}${sum ? `<small class="fsum">${sum}</small>` : ''}</h3><span class="ver">${verTxt(`f-${k}`, def)}</span></summary><div class="subbody">`;
 const FZ = '</div></details>';
+/** Hoja de ruta vertical: subidas, tomas, rellenos, paradas y meta en el orden en que los encuentras, con la hora y el tiempo de cada punto. */
+function hojaRutaHtml(tomas) {
+  const T = S.tl.total, kindTxt = (k) => (k === 'cara' ? 'de cara' : k === 'favor' ? 'a favor' : k === 'poco' ? 'poco viento' : 'lateral');
+  const rows = R.hojaRutaRows({
+    distance: S.track.distance,
+    climbs: S.climbs.map((c) => ({ start: c.start, end: c.end, len: c.length, gain: c.gain, avg: c.avg, cat: catOf(c), name: climbName(c) })),
+    tomas: tomas.map((f) => ({ d: f.d, grams: f.grams, station: f.station, items: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`) })),
+    refills: refillsNow().filter((r) => r.ms > 0 && r.ms < T).map((r) => ({ d: r.d, name: r.font || waterNameAt(r.d) })),
+    stations: stations(), picks: picksNow(), wps: S.wps.map((w) => ({ d: w.d, name: w.name, type: w.type })),
+    ele: (d) => R.pointAt(S.track.points, d).es,
+  });
+  const lis = rows.map((r) => {
+    const climb = r.ref !== undefined && r.kind.startsWith('climb') ? S.climbs[r.ref] : null, no = climb ? climbNo(climb) : '', nm = r.name ? ` · ${esc(r.name)}` : '';
+    let ttl = '', det = '', edit = null;
+    if (r.kind === 'start') { ttl = 'Salida'; det = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'Sin bidones'; }
+    else if (r.kind === 'climb-start') { ttl = `Subida ${no} · ${R.catLabel(r.cat)}${nm}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`; }
+    else if (r.kind === 'climb-top') { ttl = `Cima de la subida ${no}`; det = r.ele !== null && r.ele !== undefined ? `${int(r.ele)} m` : ''; }
+    else if (r.kind === 'climb') { ttl = `Repecho ${no}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`; }
+    else if (r.kind === 'toma') { ttl = r.items.map(esc).join(' + ') || 'Nada'; det = `${int(r.grams)} g de hidratos`; edit = r.ref; }
+    else if (r.kind === 'station') {
+      ttl = `Avituallamiento${r.name ? ` · ${esc(r.name)}` : ''}`;
+      det = [r.stop > 0 ? `parada de ${r.stop} min` : '', r.water ? 'agua' : '', r.items.length ? `${r.items.map(esc).join(' + ')} · ${int(r.grams)} g` : ''].filter(Boolean).join(' · '); edit = r.tomaRef;
+    } else if (r.kind === 'refill') { ttl = 'Rellenar bidones'; det = esc(r.name); }
+    else if (r.kind === 'pick') { ttl = 'Coges un bidón'; det = `${r.ml} ml${r.name ? ` en ${esc(r.name)}` : ''}`; }
+    else if (r.kind === 'wp') { ttl = esc(r.name || 'Waypoint'); }
+    else if (r.kind === 'finish') { ttl = 'Meta'; det = `${km(S.track.distance)} km`; }
+    const w = r.kind === 'start' || r.kind === 'finish' ? null : wxAt(r.d);
+    const meteo = w && w.wind !== undefined ? `<span class="hr-w">${int(w.wind)} km/h ${kindTxt(w.rel.kind)} · ${int(w.temp)} °C</span>` : '';
+    return `<li class="hr-row hr-${r.kind}"><button type="button" class="hr-b" data-act="hr-go" data-d="${Math.round(r.d)}"><span class="hr-km num">KM ${km(r.d)} <i>//</i> ${hm(at(r.d))}</span><b class="hr-t">${ttl}</b>${det ? `<small class="hr-d">${det}</small>` : ''}${meteo}</button>${edit !== null && edit !== undefined ? `<button type="button" class="hr-edit" data-act="toma-open" data-i="${edit}">Cambiar</button>` : ''}</li>`;
+  }).join('');
+  return `<ol class="hr" aria-label="Hoja de ruta de la salida, por kilómetros">${lis}</ol>`;
+}
 function fuelHtml(tomas) {
   const F = fuel(), byId = foodsById(), T = S.tl.total, P = pantry();
   const drink = drinkObj(), tot = R.fuelTotals(tomas, byId, T, { gph: S.gph, drink });
@@ -2010,6 +2042,7 @@ function fuelHtml(tomas) {
   const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano</span>` : `<span class="fb-st">Plan al día · ${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g</span>`;
   return `
     <div class="fuelbar"><button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh">${ic('refresh')} Refrescar el plan</button>${fbSt}</div>
+    <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
     <div class="row fsub-all"><button class="chipbtn" data-act="fsub-all" data-v="0">Plegar los bloques</button><button class="chipbtn" data-act="fsub-all" data-v="1">Abrir los bloques</button></div>
     ${FA('hidratos', 'Hidratos por hora', true, true, `${S.gph} g/h`)}
     <div class="opts">${opts.map(([v, a, b]) => `<button data-gph="${v}" class="${S.gph === v ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}
@@ -2120,9 +2153,7 @@ function fuelHtml(tomas) {
     ${FA('tomas', 'Tus tomas, una por una', true, false, `${tomas.length} toma${tomas.length === 1 ? '' : 's'}`)}
     ${feedTimelineHtml(tomas, F)}
     <label class="check"><input type="checkbox" id="feedmap" ${S.feedOnMap ? 'checked' : ''}> Ver las tomas en el perfil (en el mapa, con el botón de capas)</label>
-    <details class="fuentes-det tomas-det" data-sec="tomas" ${S.open.tomas ? 'open' : ''}><summary><span class="when-closed">Ver las ${tomas.length} toma${tomas.length === 1 ? '' : 's'}, una por una</span><span class="when-open">Ocultar las tomas</span></summary>
-    <ul class="mini-list tomas">${tomas.map((f, i) => `<li class="tappable"><button class="sv-item tomarow" data-act="toma-open" data-i="${i}">
-      <span class="ti">${tomaIcons(f)}</span><span class="tt"><b>${hm(S.start + f.ms)} · km ${km(f.d)}</b><small>${f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${esc(it.food?.name || '?')}`).join(' + ') || 'Nada'}</small><small class="muted">${f.station !== undefined ? `🏁 En el avituallamiento${f.station ? ` ${esc(f.station)}` : ''} · ` : ''}Aviso: «${esc(tomaLabel(f))}»${f.moved ? ` · movida para no caer en ${f.moved === 'bajada' ? 'la bajada' : 'la rampa'}` : ''}</small></span><b class="tg">${int(f.grams)} g</b></button></li>`).join('')}</ul></details>
+    ${hojaRutaHtml(tomas)}
     <button class="btn" data-act="toma-add">+ Añadir una toma</button>
 
     ${FA('lista', 'Lista para llevar', false)}
@@ -2184,7 +2215,9 @@ function renderRest() {
     </tbody></table></div></details>`;
 
   const tomas = S.feeding ? feeding() : [];
-  const avit = S.feeding ? fuelHtml(tomas) : `<p>Qué comer y beber, cuándo y dónde en tus ${dur(S.tl.total)} de salida, con tus alimentos.</p><button class="btn" data-act="feed-on">Calcular</button>`;
+  const avit = S.feeding ? fuelHtml(tomas) : `<div class="avit-empty"><span class="eyebrow">Tu salida dura</span><b class="num">${dur(S.tl.total)}</b>
+      <ol class="steps"><li><span class="num">01</span>Objetivo de hidratos por hora</li><li><span class="num">02</span>Lo que llevas: despensa y bidones</li><li><span class="num">03</span>Qué tomar y cuándo, en la hoja de ruta</li></ol>
+      <button class="btn go block" data-act="feed-on">Calcular el plan</button></div>`;
 
   const name15 = S.name.slice(0, 15);
   el.innerHTML = `
@@ -2652,6 +2685,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'wp-here') { map?.closePopup(); wpDialog(+b.dataset.d); }
   else if (act === 'map-me') { e.preventDefault(); map.locate({ enableHighAccuracy: true, timeout: 10000 }); }
   else if (act === 'layers') { e.preventDefault(); const lp = document.getElementById('layerpanel'); if (lp) { lp.hidden = !lp.hidden; layersUi(); } }
+  else if (act === 'hr-go') { focusAt(+b.dataset.d); document.querySelectorAll('.hr-row.on').forEach((x) => x.classList.remove('on')); b.closest('.hr-row')?.classList.add('on'); }
   else if (act === 'cz-in') czZoom(1.6);
   else if (act === 'cz-out') czZoom(1 / 1.6);
   else if (act === 'cz-prev') czPan(-1);

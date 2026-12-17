@@ -1018,3 +1018,22 @@ test('solarTimes: duración del día en Monzón (junio y diciembre) y polos', ()
   assert.ok(Math.abs(new Date(jun.rise).getUTCHours() * 60 + new Date(jun.rise).getUTCMinutes() - 260) < 15, new Date(jun.rise).toISOString());
   assert.equal(R.solarTimes(80, 0, Date.UTC(2026, 5, 21, 10)), null);
 });
+
+test('hoja de ruta: filas por km, subida con categoría en dos filas, repecho en una y toma fundida con su parada', async () => {
+  const R = await import('../logic.js');
+  const rows = R.hojaRutaRows({
+    distance: 60000,
+    climbs: [{ start: 12000, end: 20000, len: 8000, gain: 400, avg: 0.05, cat: '3', name: 'Puerto A' }, { start: 40000, end: 41000, len: 1000, gain: 50, avg: 0.05, cat: '' }],
+    tomas: [{ d: 5000, items: ['Gel'], grams: 25 }, { d: 30100, items: ['Barrita', 'Plátano'], grams: 60, station: 'Parada 1' }],
+    stations: [{ i: 0, d: 30000, name: 'Parada 1', stop: 5, water: true }],
+    refills: [{ d: 45000, name: 'Fuente X' }], picks: [{ d: 25000, ml: 750, name: '' }],
+    wps: [{ d: 50000, name: 'Bar', type: 'bar' }, { d: 30000, name: 'Parada 1', type: 'oficial' }],
+    ele: (d) => 700 + d / 1000,
+  });
+  const kinds = rows.map((r) => `${r.kind}@${Math.round(r.d / 1000)}`);
+  assert.deepEqual(kinds, ['start@0', 'toma@5', 'climb-start@12', 'climb-top@20', 'pick@25', 'station@30', 'climb@40', 'refill@45', 'wp@50', 'finish@60']);
+  assert.equal(rows.filter((r) => r.kind === 'toma').length, 1, 'la toma de la parada no se repite');
+  const st = rows.find((r) => r.kind === 'station'); assert.deepEqual(st.items, ['Barrita', 'Plátano']); assert.equal(st.grams, 60); assert.equal(st.stop, 5); assert.equal(st.tomaRef, 1);
+  assert.equal(rows.find((r) => r.kind === 'climb-top').ele, 720);
+  assert.equal(rows.filter((r) => r.kind === 'wp').length, 1, 'las paradas oficiales no salen como waypoint');
+});
