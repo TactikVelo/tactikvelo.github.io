@@ -1924,3 +1924,10 @@ test('foodGlyph: un icono de línea por tipo de alimento, sin emojis', () => {
   assert.equal(R.foodGlyph(null), 'fork');
   assert.equal(R.foodGlyph({ kind: 'cosa rara' }), 'fork');
 });
+
+test('weatherLabel devuelve una clave de icono de línea y el texto, nunca un emoji', () => {
+  for (const [code, key, lab] of [[0, 'sun', 'Despejado'], [2, 'partly', 'Poco nuboso'], [3, 'cloud', 'Cubierto'], [45, 'fog', 'Niebla'], [63, 'rain', 'Lluvia'], [73, 'snow', 'Nieve'], [95, 'storm', 'Tormenta']]) {
+    assert.deepEqual(R.weatherLabel(code), [key, lab]);
+  }
+  assert.deepEqual(R.weatherLabel(null), ['', '']);
+});

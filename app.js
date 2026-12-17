@@ -55,15 +55,16 @@ function toast(msg, error = false) {
 }
 
 const WP_TYPES = [
-  ['avit', '🍌', 'Avituallamiento', 'Food'], ['oficial', '🏁', 'Avituallamiento oficial', 'Food'],
-  ['agua', '💧', 'Agua', 'Drinking Water'], ['inicio', '⛰️', 'Inicio de puerto', 'Summit'],
-  ['fin', '🚩', 'Fin de puerto', 'Summit'], ['peligro', '⚠️', 'Zona peligrosa', 'Danger Area'],
-  ['bajada', '↘️', 'Bajada técnica', 'Danger Area'], ['cruce', '🔀', 'Cruce o desvío', 'Navaid, Blue'],
-  ['bar', '☕', 'Bar o tienda', 'Restaurant'], ['reagrupa', '👥', 'Reagrupamiento', 'Flag, Blue'],
-  ['foto', '📷', 'Foto o mirador', 'Scenic Area'], ['auxilio', '➕', 'Primeros auxilios', 'Medical Facility'],
-  ['otro', '📍', 'Otro', 'Flag, Blue'],
+  ['avit', 'fork', 'Avituallamiento', 'Food'], ['oficial', 'flag', 'Avituallamiento oficial', 'Food'],
+  ['agua', 'drop', 'Agua', 'Drinking Water'], ['inicio', 'peak', 'Inicio de puerto', 'Summit'],
+  ['fin', 'flag', 'Fin de puerto', 'Summit'], ['peligro', 'warn', 'Zona peligrosa', 'Danger Area'],
+  ['bajada', 'slope', 'Bajada técnica', 'Danger Area'], ['cruce', 'route', 'Cruce o desvío', 'Navaid, Blue'],
+  ['bar', 'cup', 'Bar o tienda', 'Restaurant'], ['reagrupa', 'people', 'Reagrupamiento', 'Flag, Blue'],
+  ['foto', 'camera', 'Foto o mirador', 'Scenic Area'], ['auxilio', 'plus', 'Primeros auxilios', 'Medical Facility'],
+  ['otro', 'pin', 'Otro', 'Flag, Blue'],
 ];
 const wpType = (id) => WP_TYPES.find((t) => t[0] === id) || WP_TYPES[WP_TYPES.length - 1];
+const wpIc = (id) => ic(wpType(id)[1]);
 
 // ---------- Estado ----------
 const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
@@ -72,6 +73,17 @@ const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   hist: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
   pill: 'M10.5 20.5a5 5 0 0 1-7-7l9-9a5 5 0 0 1 7 7zM8.5 8.5l7 7',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  partly: 'M12 2v2M4.9 4.9l1.4 1.4M2 12h2M19.1 4.9l-1.4 1.4M16 12a4 4 0 0 0-7.5-1.9M7 20a4 4 0 0 1 0-8 5 5 0 0 1 9.7 1A3.5 3.5 0 0 1 16.5 20z',
+  fog: 'M4 9h16M3 13h18M5 17h14',
+  rain: 'M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 18 9a3.5 3.5 0 0 1-1 6M8 19l-1 2M12 19l-1 2M16 19l-1 2',
+  snow: 'M7 14a4 4 0 1 1 1-7.9A5 5 0 0 1 18 8a3.5 3.5 0 0 1-1 6M8 18h.01M12 18h.01M16 18h.01M10 21h.01M14 21h.01',
+  storm: 'M7 14a4 4 0 1 1 1-7.9A5 5 0 0 1 18 8a3.5 3.5 0 0 1-1 6M13 12l-3 5h4l-3 5',
+  cup: 'M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h2a2 2 0 0 1 0 4h-2M8 3v2M11 3v2',
+  people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5.2a3 3 0 0 1 0 5.6M18 14a6 6 0 0 1 3 6',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  plus: 'M12 5v14M5 12h14',
+  slope: 'M5 5l14 14M19 9v10H9',
   route: 'M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7',
   map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14',
   wind: 'M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5',
@@ -575,7 +587,7 @@ function weekHtml() {
         <b>${label(d, i)}</b>${i === bestI ? '<em>Mejor día</em>' : ''}<span class="dc-wx">${R.weatherLabel(d.code)[1] || ''}</span>
         <span class="dc-h">Salir ${hm(d.st)}</span><small>${int(d.tmin)}–${int(d.tmax)} °C</small>
         <small>${d.headShare >= 0.1 ? `de cara ${int(d.headShare * 100)} %` : 'sin viento de cara'} · hasta ${int(d.maxWind)} km/h</small>
-        <small>${d.rain >= 10 ? `lluvia ${int(d.rain)} %` : 'sin lluvia'}</small>${d.darkMin > 15 ? `<small class="bad">⚠ ${int(d.darkMin)} min de noche</small>` : ''}<small class="muted">${d.reliability}</small></button>`)).join('')}</div>
+        <small>${d.rain >= 10 ? `lluvia ${int(d.rain)} %` : 'sin lluvia'}</small>${d.darkMin > 15 ? `<small class="bad">${ic('warn')} ${int(d.darkMin)} min de noche</small>` : ''}<small class="muted">${d.reliability}</small></button>`)).join('')}</div>
       <p class="hint">Cada día, con la mejor hora de salida con luz (menos viento de cara, lluvia, frío y calor). Pasados 3 o 4 días, la previsión es solo orientativa.</p>`;
   }
   return `<div class="weekbox"><b>Próximos días</b>${inner}</div>`;
@@ -1202,7 +1214,7 @@ function drawMap() {
   });
   if (S.mapWps || S.addingWp) S.wps.forEach((w, i) => {
     const p = R.pointAt(P, w.d);
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [24, 24], html: `<div class="cnum wp">${wpType(w.type)[1]}</div>` }) })
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [24, 24], html: `<div class="cnum wp" title="${esc(wpType(w.type)[2])}">${wpIc(w.type)}</div>` }) })
       .bindPopup(`<b>${esc(w.name)}</b><br>km ${km(w.d)} · ${hm(at(w.d))}<br><button class="linkbtn" data-act="del-wp" data-i="${i}">Quitar</button>`).addTo(mapLayer);
   });
   if (S.feeding && S.mapFood) feeding().forEach((f, i) => {
@@ -1353,7 +1365,7 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
   const feeds = S.feeding && S.feedOnMap ? (feedsIn || feeding()).map((fd, i) => (inR(fd.d) ? `<g class="ptoma" data-act="toma-open" data-i="${i}"><circle cx="${x(fd.d)}" cy="${base - 10}" r="9" fill="var(--card)" stroke="var(--tick)" stroke-width="1.5"/>${pIcon(tomaIcons(fd)[0], x(fd.d), base - 10, 'var(--text)')}</g>` : '')).join('') : '';
   const drops = (S.showFont ? fountains() : []).filter((fo) => inR(fo.d)).map((fo) => pIcon('drop', x(fo.d), base - 16, 'var(--meteo)')).join('');
   const flags = zoom ? '' : stations().filter((st) => inR(st.d)).map((st) => pIcon('flag', x(st.d), base - 16, 'var(--tick)')).join('');
-  const pins = fine ? S.wps.filter((w) => inR(w.d)).map((w) => `<text x="${x(w.d)}" y="${PAD.t + 14}" text-anchor="middle" style="font-size:13px">${wpType(w.type)[1]}</text><line x1="${x(w.d)}" x2="${x(w.d)}" y1="${PAD.t + 18}" y2="${base}" stroke="var(--accent)" stroke-dasharray="2 3"/>`).join('') : '';
+  const pins = fine ? S.wps.filter((w) => inR(w.d)).map((w) => `${pIcon(wpType(w.type)[1], x(w.d), PAD.t + 9, 'var(--text)')}<line x1="${x(w.d)}" x2="${x(w.d)}" y1="${PAD.t + 18}" y2="${base}" stroke="var(--accent)" stroke-dasharray="2 3"/>`).join('') : '';
   // poblaciones arriba, para orientarse: de la más a la menos importante, mientras quepan sin pisarse
   // (en el perfil entero sin aldeas; en la lupa, todas)
   const tw = towns().filter((tn) => inR(tn.d) && (zoom || (detail && span <= 15000) || tn.place !== 'hamlet'));
@@ -1394,7 +1406,7 @@ function renderRangeBar() {
   if (!el) return;
   if (!S.range) { el.innerHTML = ''; return; }
   const [a, b] = S.range, T = S.full.distance;
-  el.innerHTML = `<div class="rangebar"><div class="rbtext"><b>✂ Solo el tramo del km ${km(a)} al ${km(b)}</b> <small>(de ${km(T)} km)</small></div>
+  el.innerHTML = `<div class="rangebar"><div class="rbtext"><b>Solo el tramo del km ${km(a)} al ${km(b)}</b> <small>(de ${km(T)} km)</small></div>
     <div class="rbtrack"><i style="left:${(a / T) * 100}%;width:${((b - a) / T) * 100}%"></i></div>
     <button class="btn small primary" data-act="range-off">Volver a la ruta entera</button></div>`;
 }
@@ -2243,7 +2255,7 @@ function profileStripHtml(T, hrs, pxh) {
   const top = [];
   for (const st of stations()) if (st.ms > 0 && st.ms < T) top.push({ ms: st.ms, prio: 0, cls: 'fl', text: `  ${st.name}`, html: `${ic('flag')} ${esc(st.name)}` });
   S.climbs.forEach((c, k) => { const a = R.timeAt(P, S.tl.t, c.start), b = R.timeAt(P, S.tl.t, c.end), nm = climbName(c), t = `${climbNo(c)}${nm ? ` ${nm}` : ''}`; top.push({ ms: (a + b) / 2, prio: 1 + k * 0.001, cls: 'cl', text: t, html: `<b style="color:${catColor(c)}">${climbNo(c)}</b>${nm ? ` ${esc(nm)}` : ''}` }); });
-  for (const w of S.wps) if (w.type !== 'oficial' && w.d <= S.track.distance) { const ms = R.timeAt(P, S.tl.t, w.d); if (ms > 0 && ms < T) top.push({ ms, prio: 3, cls: 'wp', w: 22, text: '', html: (WP_TYPES.find((x) => x[0] === w.type) || [])[1] || '📍' }); }
+  for (const w of S.wps) if (w.type !== 'oficial' && w.d <= S.track.distance) { const ms = R.timeAt(P, S.tl.t, w.d); if (ms > 0 && ms < T) top.push({ ms, prio: 3, cls: 'wp', w: 22, text: '', html: wpIc(w.type) }); }
   const rank = { city: 0, town: 1, village: 2, hamlet: 3 };
   const bot = towns().slice().sort((a, b) => (rank[a.place] ?? 4) - (rank[b.place] ?? 4) || (b.pop || 0) - (a.pop || 0)).slice(0, 60)
     .map((tn, k) => ({ ms: R.timeAt(P, S.tl.t, tn.d), prio: k, cls: 'tw', text: tn.name.slice(0, 16), html: esc(tn.name.slice(0, 16)) })).filter((x) => x.ms > 0 && x.ms < T);
@@ -2605,7 +2617,7 @@ function fuelHtml(tomas) {
       : `Te llega el agua para toda la salida (unos ${nf1.format(drink.need / 1000)} l${nRef ? `, con ${nRef} relleno${nRef > 1 ? 's' : ''}${stRef.length ? ` (${stRef.length} en avituallamientos)` : ''}` : ''}).`}</p>
     ${drink.runOut !== null && !F.bottles.length ? '<p class="hint">Sin bidones: añade al menos uno arriba.</p>' : ''}
     ${stNext ? `<button class="btn small" data-act="st-water" data-i="${stNext.i}">${ic('flag')} Rellenar en el avituallamiento del km ${km(stNext.d)}</button>` : ''}
-    ${drink.runOut !== null && F.bottles.length && runKm > 500 ? `<div class="row">${fNext && fNext.d > 300 ? `<button class="btn small" data-act="refill-add" data-d="${fNext.d}">💧 Rellenar en la fuente del km ${km(fNext.d)}</button>` : ''}
+    ${drink.runOut !== null && F.bottles.length && runKm > 500 ? `<div class="row">${fNext && fNext.d > 300 ? `<button class="btn small" data-act="refill-add" data-d="${fNext.d}">${ic('drop')} Rellenar en la fuente del km ${km(fNext.d)}</button>` : ''}
       <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Rellenar en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}${fNext ? '' : ' (en un pueblo o bar)'}</button></div>` : ''}
     </div>
     ${F.bottles.length && mlh > 0 ? `<p class="hint">A ${int(mlh)} ml/h, un bidón de ${b0.ml} ml te dura ${durShort(b0.ml / mlh * 3600000)}${F.bottles.some((b) => b.ml !== b0.ml) ? ' (los demás varían con su tamaño)' : ''}.</p>` : ''}
@@ -2723,7 +2735,7 @@ function renderRest() {
   else wxHtml = `${wxStaleNote()}${clothingHtml()}
     <div id="wcharts">${chartsHtml()}</div>
     <details class="fact"><summary><b>Ver la tabla</b></summary><div class="wrap-x"><table class="wx"><thead><tr><th>Hora</th><th>Km</th><th></th><th>Temp.</th><th>Lluvia</th><th>Viento (rachas)</th></tr></thead><tbody>
-    ${S.along.filter((w) => w.wind !== undefined).map((w) => { const [ic, lab] = R.weatherLabel(w.code); return `<tr><td><b>${hm(w.eta)}</b></td><td class="k">${km(w.d)}</td><td title="${lab}">${ic}</td>
+    ${S.along.filter((w) => w.wind !== undefined).map((w) => { const [wk, lab] = R.weatherLabel(w.code); return `<tr><td><b>${hm(w.eta)}</b></td><td class="k">${km(w.d)}</td><td title="${lab}">${wk ? ic(wk) : ''} <small class="muted">${lab}</small></td>
       <td>${int(w.temp)}°</td><td>${int(w.rainProb ?? 0)} %${w.rain >= 0.1 ? ` <small class="muted">${nf1.format(w.rain)} mm</small>` : ''}</td>
       <td><span class="pill ${w.rel.kind}">${KIND[w.rel.kind]}</span> ${int(w.wind)} <small class="muted">(${int(w.gust)}) ${compass(w.windFrom)}</small></td></tr>`; }).join('')}
     </tbody></table></div></details>`;
@@ -2742,7 +2754,7 @@ function renderRest() {
     <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${avit}${closeBtn('avit')}</details>
     <details class="sec" id="sec-export" data-sec="export" ${S.open.export ? 'open' : ''}><summary class="sechead"><span class="stepb">05</span><span class="sect"><b>Al ciclocomputador y compartir</b><small>Con las tomas y tus waypoints como avisos al llegar</small></span><span class="ver">${S.open.export ? 'Cerrar' : 'Ver'}</span></summary>
     <p>Descarga la ruta con tus waypoints para Garmin Connect, Wahoo, Karoo, iGPSport y otros.</p>
-    ${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpType(w.type)[1]} ${esc(w.name)}</b><small class="muted">km ${km(w.d)} · ${hm(at(w.d))}</small></div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
+    ${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}</b><small class="muted">km ${km(w.d)} · ${hm(at(w.d))}</small></div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
     ${wpCleanHtml()}
     <button class="btn small" data-act="addwp">+ Añadir waypoint</button>
     <div class="export" style="margin-top:1rem">
@@ -2801,7 +2813,7 @@ function wpCleanHtml() {
   S.wps.forEach((w) => { if (w.type !== 'oficial') by.set(w.type, (by.get(w.type) || 0) + 1); });
   const total = [...by.values()].reduce((a, b) => a + b, 0);
   if (total < 3) return '';
-  return `<div class="wpclean"><small class="muted">Quitar todos los de</small><div class="row">${[...by].map(([id, n]) => `<button class="btn small ghost" data-act="wp-clear-type" data-type="${id}">${wpType(id)[1]} ${esc(wpType(id)[2])} ×${n} ✕</button>`).join('')}</div></div>`;
+  return `<div class="wpclean"><small class="muted">Quitar todos los de</small><div class="row">${[...by].map(([id, n]) => `<button class="btn small ghost" data-act="wp-clear-type" data-type="${id}">${wpIc(id)} ${esc(wpType(id)[2])} ×${n} ✕</button>`).join('')}</div></div>`;
 }
 /** Puntos del track que van al archivo: la ruta entera o una versión simplificada (solo el archivo; el track de la pantalla no cambia). */
 const SIMP_OPTS = [3000, 2000, 1000];
@@ -2898,13 +2910,13 @@ async function copyBrief() {
 }
 function shareText() {
   const t = S.track, end = S.start + S.tl.total;
-  const lines = [`🚴 ${S.name}`, `📅 ${dayName(S.start)} ${new Date(S.start).toLocaleDateString('es-ES')} · salida ${hm(S.start)}, llegada ${hm(end)}`,
-    `📏 ${km(t.distance)} km · ⛰️ ${int(t.gain)} m+ · ${paceText()}`];
+  const lines = [`${S.name}`, `${dayName(S.start)} ${new Date(S.start).toLocaleDateString('es-ES')} · salida ${hm(S.start)}, llegada ${hm(end)}`,
+    `${km(t.distance)} km · ${int(t.gain)} m+ · ${paceText()}`];
   const h = hardest();
-  if (h) lines.push(`🔺 Subida más dura: ${km(h.length)} km al ${pct(h.avg)} (km ${km(h.start)})`);
+  if (h) lines.push(`Subida más dura: ${km(h.length)} km al ${pct(h.avg)} (km ${km(h.start)})`);
   if (S.along) {
     const a = S.along.filter((w) => w.wind !== undefined);
-    lines.push(`🌡️ ${int(Math.min(...a.map((w) => w.temp)))}-${int(Math.max(...a.map((w) => w.temp)))} °C · 💨 máx. ${int(Math.max(...a.map((w) => w.wind)))} km/h · 🌧️ ${int(Math.max(...a.map((w) => w.rainProb ?? 0)))} %`);
+    lines.push(`Temperatura ${int(Math.min(...a.map((w) => w.temp)))}-${int(Math.max(...a.map((w) => w.temp)))} °C · viento máx. ${int(Math.max(...a.map((w) => w.wind)))} km/h · lluvia ${int(Math.max(...a.map((w) => w.rainProb ?? 0)))} %`);
   }
   return lines.join('\n');
 }
@@ -2925,7 +2937,7 @@ const calNote = () => {
   const c = calibrated(S.pace.terrain, S.pace.mode);
   if (!c) return '';
   const txt = S.pace.mode === 'power' ? `${c.pFlat} W en llano y ${c.pClimb} W en subidas` : `${nf1.format(c.kmh)} km/h de media`;
-  return `<div class="calnote">✔ <b>Tu ritmo calibrado</b> (mediana de ${c.n} salida${c.n > 1 ? 's' : ''} en ${R.TERRAIN[S.pace.terrain].label.toLowerCase()}): ${txt}. <button class="linkbtn" data-act="cal-use">Usarlo</button></div>`;
+  return `<div class="calnote"><b>Tu ritmo calibrado</b> (mediana de ${c.n} salida${c.n > 1 ? 's' : ''} en ${R.TERRAIN[S.pace.terrain].label.toLowerCase()}): ${txt}. <button class="linkbtn" data-act="cal-use">Usarlo</button></div>`;
 };
 function cmpHtml() {
   const X = S.cmp;
@@ -3148,7 +3160,7 @@ function wpDialog(d) {
   let type = 'avit';
   dialog.innerHTML = `<form class="dlg" method="dialog" id="wpform"><h3>Nuevo waypoint <small class="muted">km ${km(d)}</small> <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     <p class="hint">Qué hay en este punto</p>
-    <div class="types">${WP_TYPES.map(([id, ic, lab]) => `<button type="button" data-type="${id}" class="${id === type ? 'on' : ''}">${ic} ${lab}</button>`).join('')}</div>
+    <div class="types">${WP_TYPES.map(([id, , lab]) => `<button type="button" data-type="${id}" class="${id === type ? 'on' : ''}">${wpIc(id)} ${lab}</button>`).join('')}</div>
     <label>Nombre del aviso<input id="wpname" maxlength="15" value="Avituallamiento"></label>
     <p class="hint">Es lo que te enseña el ciclocomputador al llegar: hasta 15 caracteres, lo que admite Garmin.</p>
     <label>Kilómetro<input id="wpkm" type="number" step="0.1" min="0" max="${(S.track.distance / 1000).toFixed(1)}" value="${(d / 1000).toFixed(1)}" inputmode="decimal"></label>

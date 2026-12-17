@@ -148,6 +148,12 @@ test('la ficha, la chuleta y la tira de tubo no dibujan emojis ni leen el icono 
     const src = await readFile(new URL(`../${f}`, import.meta.url), 'utf8');
     assert.ok(!/\.icon\s*(\}|\|\|)/.test(src), `${f} lee el icono emoji de un alimento`);
   }
+  // la interfaz tampoco: solo se permiten los campos de datos `icon: '…'` de los alimentos (compatibilidad con lo guardado)
+  for (const f of ['app.js', 'logic.js']) {
+    const src = await readFile(new URL(`../${f}`, import.meta.url), 'utf8');
+    const lineas = src.split('\n').filter((l) => emoji.test(l.replace(/\u2715/g, '')) && !/\bicon: '/.test(l));
+    assert.deepEqual(lineas.map((l) => l.trim().slice(0, 90)), [], `${f} tiene emojis en la interfaz`);
+  }
   const card = await readFile(new URL('../card.js', import.meta.url), 'utf8');
   assert.ok(!/invert\(1\)|#0e1626|rgba\(11,17,30/.test(card), 'la ficha conserva el aspecto nocturno');
 });

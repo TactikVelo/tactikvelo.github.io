@@ -76,16 +76,16 @@ export function interpDirection(times, dirs, speeds, ms) {
 /** Código de tiempo WMO de Open-Meteo → icono y texto corto. */
 export function weatherLabel(code) {
   if (code === null || code === undefined) return ['', ''];
-  if (code === 0) return ['☀️', 'Despejado'];
-  if (code <= 2) return ['🌤️', 'Poco nuboso'];
-  if (code === 3) return ['☁️', 'Cubierto'];
-  if (code <= 48) return ['🌫️', 'Niebla'];
-  if (code <= 57) return ['🌦️', 'Llovizna'];
-  if (code <= 67) return ['🌧️', 'Lluvia'];
-  if (code <= 77) return ['🌨️', 'Nieve'];
-  if (code <= 82) return ['🌦️', 'Chubascos'];
-  if (code <= 86) return ['🌨️', 'Chubascos de nieve'];
-  return ['⛈️', 'Tormenta'];
+  if (code === 0) return ['sun', 'Despejado'];
+  if (code <= 2) return ['partly', 'Poco nuboso'];
+  if (code === 3) return ['cloud', 'Cubierto'];
+  if (code <= 48) return ['fog', 'Niebla'];
+  if (code <= 57) return ['rain', 'Llovizna'];
+  if (code <= 67) return ['rain', 'Lluvia'];
+  if (code <= 77) return ['snow', 'Nieve'];
+  if (code <= 82) return ['rain', 'Chubascos'];
+  if (code <= 86) return ['snow', 'Chubascos de nieve'];
+  return ['storm', 'Tormenta'];
 }
 
 /** URL de Open-Meteo para varios puntos a la vez, en hora UTC y con tiempos unix. */
