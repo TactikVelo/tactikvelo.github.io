@@ -1425,6 +1425,10 @@ function climbCard() {
 // ---------- Tiempo, avituallamiento y exportar ----------
 // ---------- Avituallamiento: despensa, bidones y plan por toma ----------
 const K_PANTRY = 'tv-despensa';
+const K_HOUR = 'tv-horatipo';
+/** Mi hora tipo (global, en este dispositivo, como la despensa): lo que tomas cada hora. Que se use o no, se guarda en cada ruta (`F.hourOn`). */
+const hourPat = () => { const h = store.get(K_HOUR, null) || {}; return { every: 60, terrain: !!h.terrain, slots: Array.isArray(h.slots) ? h.slots.filter((x) => x && Array.isArray(x.items)).map((x) => ({ min: Math.max(0, Math.min(59, Math.round(+x.min) || 0)), items: x.items.filter((i) => i && typeof i.id === 'string').map((i) => ({ id: i.id, n: Math.max(1, Math.min(6, Math.round(+i.n) || 1)) })) })) : [] }; };
+const saveHour = (fn) => { const h = hourPat(); fn(h); store.set(K_HOUR, { slots: h.slots, terrain: h.terrain }); };
 const FUEL_DEF = () => ({ v: 3, bottles: [{ ml: 600, hc: 36, na: 360, auto: true }, { ml: 600, hc: 36, na: 360, auto: true }], refillWith: 'igual', mlh: null, naTarget: null, refills: [], onlyStock: false, stock: {}, tomas: null });
 /** Despensa (global, en este dispositivo): alimentos por defecto con tus cambios y los que añadas, y cuáles usas. */
 function pantry() {
@@ -1512,7 +1516,7 @@ function feeding() {
   if (F.tomas) tomas = F.tomas.map((x) => ({ ...x, ms: Math.min(x.ms, T), items: x.items.map((it) => ({ ...it, food: it.food || byId[it.id] })) }));
   else {
     const foods = pantry().filter((f) => f.on && f.kind !== 'bebida');
-    tomas = R.fuelPlan(P, S.tl.t, { gph: S.gph, everyMin: S.every, smart: S.feedMode === 'smart', foods, stock: F.onlyStock ? F.stock : null, drink: drinkObj(), cafMax: cafMax(), tempC: meanTemp(), stations: stations() })
+    tomas = R.fuelPlan(P, S.tl.t, { gph: S.gph, everyMin: S.every, smart: S.feedMode === 'smart', pattern: fuel().hourOn ? hourPat() : null, foods, stock: F.onlyStock ? F.stock : null, drink: drinkObj(), cafMax: cafMax(), tempC: meanTemp(), stations: stations() })
       .map((x) => ({ ...x, items: x.items.map((it) => ({ ...it, food: it.id === R.AVIT_FOOD.id ? { ...R.AVIT_FOOD, hc: it.hc, ...(it.name ? { name: it.name, abbr: 'Trae', na: it.na || 0 } : {}) } : byId[it.id] })) }));
   }
   return tomas.map((x) => ({ ...x, d: R.distAtTime(P, S.tl.t, x.ms), grams: x.items.reduce((a, it) => a + (it.food?.hc || 0) * it.n, 0) }));
@@ -1546,6 +1550,8 @@ function own() { const F = fuel(); if (!F.tomas) F.tomas = feeding().map((f) => 
 /** Si hay tomas propias, pregunta antes de rehacer el plan. */
 /** Un alimento propio desaparece: la bebida y el relleno vuelven a los de siempre y se olvidan sus unidades. */
 function dropFood(id) { const F = fuel(); if (F.refillWith === id) F.refillWith = 'igual'; if (F.stock) delete F.stock[id]; }
+/** Cambia la hora tipo (guardada en el dispositivo) y rehace el plan; si habías tocado tomas a mano, antes pregunta. */
+function hourEdit(fn) { if (!keepOwn()) return update(); saveHour(fn); fuel().tomas = null; update(); }
 const keepOwn = () => !fuel().tomas || confirm('Esto rehace el plan automático y pierdes los cambios que has hecho en las tomas. ¿Seguir?');
 
 // ---------- Gráficas del tiempo en la ruta ----------
@@ -1672,6 +1678,21 @@ function fuelHtml(tomas) {
   const need = {};
   for (const tk of tomas) for (const it of tk.items) { const k = it.food?.id || it.id; if (k === R.AVIT_FOOD.id) continue; need[k] = need[k] || { f: it.food || byId[it.id], n: 0 }; need[k].n += it.n; }
   const pack = Object.values(need).filter((x) => x.f).sort((a, b) => b.n - a.n);
+  const hp = hourPat(), hpOn = !!F.hourOn, hpUse = hpOn && !F.tomas && hp.slots.some((x) => x.items.some((i) => byId[i.id]?.on));
+  const hpHc = hp.slots.reduce((a, sl) => a + sl.items.reduce((b, it) => b + (byId[it.id]?.hc || 0) * it.n, 0), 0);
+  const hpGone = [...new Set(hp.slots.flatMap((x) => x.items).filter((it) => !byId[it.id]?.on).map((it) => byId[it.id]?.name || it.id))];
+  const hourHtml = `<h3>Mi hora tipo</h3>
+    <label class="check"><input type="checkbox" data-hour="on" ${hpOn ? 'checked' : ''}> Usar lo que tomo cada hora (se repite toda la salida)</label>
+    ${hpOn ? `<div class="hslots">${hp.slots.map((sl, k) => `<div class="hslot"><div class="hs-h"><label class="inline">A los <select data-hmin="${k}" aria-label="Minuto de la toma ${k + 1}">${Array.from({ length: 12 }, (_, m) => m * 5).concat(sl.min % 5 ? [sl.min] : []).sort((x, y) => x - y).map((m) => `<option value="${m}" ${sl.min === m ? 'selected' : ''}>${m}</option>`).join('')}</select> min</label>
+        <button class="chipbtn" data-act="hour-del-slot" data-s="${k}">Quitar esta toma</button></div>
+        <ul class="hitems">${sl.items.map((it, i) => `<li><span>${byId[it.id]?.icon || ''} ${esc(byId[it.id]?.name || it.id)}${byId[it.id]?.on ? '' : ' <small class="muted">(no lo marcas)</small>'}</span><span class="hstep"><button class="chipbtn" data-act="hour-step" data-s="${k}" data-i="${i}" data-d="-1" aria-label="Una unidad menos">−</button><b>${it.n}</b><button class="chipbtn" data-act="hour-step" data-s="${k}" data-i="${i}" data-d="1" aria-label="Una unidad más">+</button></span></li>`).join('') || '<li class="muted">Elige qué tomas a ese minuto.</li>'}</ul>
+        <label>Añadir alimento<select data-hadd="${k}"><option value="">Elige…</option>${onFoods.map((f) => `<option value="${esc(f.id)}">${f.icon} ${esc(f.name)}</option>`).join('')}</select></label></div>`).join('')}</div>
+      <button class="chipbtn" data-act="hour-add-slot">+ Añadir una toma a la hora</button>
+      ${hp.slots.length ? `<p class="hint">Cada hora: <b>${int(hpHc)} g</b> de comida${hcPerH ? ` + unos ${int(hcPerH)} g/h de bebida` : ''} = <b>${int(hpHc + hcPerH)} g</b> de tu objetivo de ${S.gph} g/h.</p>` : '<p class="hint">Añade una toma y los alimentos que sueles tomar a ese minuto de cada hora (por ejemplo, a los 15 min, 2 dátiles).</p>'}
+      ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
+      ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Refrescar el plan».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
+      <label class="check"><input type="checkbox" data-hour="terrain" ${hp.terrain ? 'checked' : ''}> Mover cada toma hasta 8 min para no caer en una bajada ni en una rampa dura</label>` : '<p class="hint">Si solo llevas dos o tres alimentos, defines una hora y se repite: así sabes qué toca a cada minuto.</p>'}
+    <h3>Reparto de las tomas</h3>`;
   const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano</span>` : `<span class="fb-st">Plan al día · ${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g</span>`;
   return `
     <div class="fuelbar"><button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh">${ic('refresh')} Refrescar el plan</button>${fbSt}</div>
@@ -1725,9 +1746,9 @@ function fuelHtml(tomas) {
       <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Rellenar en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}${fNext ? '' : ' (en un pueblo o bar)'}</button></div>` : ''}
     ${F.refills.length ? `<ul class="mini-list">${refillsNow().map((r, i) => `<li><div><b>${ic('drop')} Relleno en el km ${km(r.d)}${r.font ? ` · ${esc(r.font)}` : ''}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(refillName())}</small></div><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
 
-    <h3>Reparto de las tomas</h3>
-    <div class="seg narrow"><button data-feedmode="smart" class="${S.feedMode === 'smart' ? 'on' : ''}">Inteligente</button><button data-feedmode="manual" class="${S.feedMode === 'manual' ? 'on' : ''}">Cada X min</button></div>
-    <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>
+    ${hourHtml}
+    ${hpUse ? '<p class="hint">Con tu hora tipo no se usa el reparto automático.</p>' : `    <div class="seg narrow"><button data-feedmode="smart" class="${S.feedMode === 'smart' ? 'on' : ''}">Inteligente</button><button data-feedmode="manual" class="${S.feedMode === 'manual' ? 'on' : ''}">Cada X min</button></div>
+    <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`}
     <details class="more"><summary>Cómo hace el plan</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.every} minutos${S.feedMode === 'smart' ? ', moviendo cada una hasta 8 minutos para que no caiga en una bajada ni en una rampa dura' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; con calor, una pastilla de sales cada hora (cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>
     ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
     ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Refrescar el plan», arriba, para rehacerlo.</p>` : ''}
@@ -2342,6 +2363,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'bottle-add') { const F = fuel(); if (F.bottles.length < 6) { const l = F.bottles[F.bottles.length - 1] || { ml: 600, hc: 30 }; F.bottles.push({ ml: l.ml, hc: l.hc, na: l.na ?? R.autoNa(l.hc), auto: l.auto }); } update(); }
   else if (act === 'bottle-del') { fuel().bottles.splice(+b.dataset.i, 1); update(); }
   else if (act === 'bottle-all') { const g = +b.dataset.g; for (const x of fuel().bottles) { x.hc = g; if (x.auto !== false) x.na = R.autoNa(g); } update(); }
+  else if (act === 'hour-add-slot') hourEdit((h) => { const used = new Set(h.slots.map((x) => x.min)); h.slots.push({ min: [15, 45, 0, 30, 5, 10, 20, 25, 35, 40, 50, 55].find((m) => !used.has(m)) ?? 0, items: [] }); h.slots.sort((x, y) => x.min - y.min); });
+  else if (act === 'hour-del-slot') hourEdit((h) => { h.slots.splice(+b.dataset.s, 1); });
+  else if (act === 'hour-step') hourEdit((h) => { const sl = h.slots[+b.dataset.s], it = sl?.items[+b.dataset.i]; if (!it) return; it.n += +b.dataset.d; if (it.n < 1) sl.items.splice(+b.dataset.i, 1); else it.n = Math.min(6, it.n); });
   else if (act === 'fuel-refresh') { const F = fuel(); if (!F.tomas) return toast('El plan ya está al día con tu despensa'); if (!confirm('Se rehace el plan con los alimentos que llevas y se pierden los cambios que hayas hecho en las tomas. ¿Seguir?')) return; F.tomas = null; update(); toast('Plan rehecho con tu despensa'); }
   else if (act === 'refill-add') {
     const F = fuel(), d = Math.max(0, Math.min(S.track.distance, +b.dataset.d));
@@ -2391,6 +2415,12 @@ document.addEventListener('change', (e) => {
     if (ex) ex.n++; else c[i].items.push({ id: f.id, n: 1, food: { ...f } });
     update(); tomaSheet(i);
   }
+  else if (t.dataset.hour !== undefined) {
+    if (t.dataset.hour === 'on') { if (!keepOwn()) { t.checked = !t.checked; return; } fuel().hourOn = t.checked; fuel().tomas = null; update(); }
+    else hourEdit((h) => { h.terrain = t.checked; });
+  }
+  else if (t.dataset.hmin !== undefined) hourEdit((h) => { const sl = h.slots[+t.dataset.hmin]; if (sl) { sl.min = +t.value; h.slots.sort((x, y) => x.min - y.min); } });
+  else if (t.dataset.hadd !== undefined) { if (!t.value) return; hourEdit((h) => { const sl = h.slots[+t.dataset.hadd]; if (!sl) return; const ex = sl.items.find((i) => i.id === t.value); if (ex) ex.n = Math.min(6, ex.n + 1); else sl.items.push({ id: t.value, n: 1 }); }); }
   else if (t.dataset.bpick !== undefined) {
     const b = fuel().bottles[+t.dataset.bpick]; if (!b) return;
     if (t.value === 'start') delete b.pick;

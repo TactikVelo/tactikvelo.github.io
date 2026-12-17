@@ -880,3 +880,33 @@ test('chuleta de tubo: el bidón que coges sale como fila propia', () => {
   assert.deepEqual(rows.map((r) => [r.kind, r.d]), [['agua', 20000], ['bidon', 40000]]);
   assert.equal(rows[1].ml, 750);
 });
+
+test('mi hora tipo: se repite cada hora, la última hora sale parcial y no se cuelan alimentos ni sales ni cafeína', () => {
+  const t = R.buildTrack(perfil(100, () => 100).points);
+  const tl = R.timeline(t.points, { flatKmh: 25 });                        // ~4 h
+  const foods = R.FOODS_DEFAULT.filter((f) => ['dátil', 'guayaba', 'dat', 'platano', 'gel', 'sales', 'cafeina'].some((k) => f.id.includes(k) || f.kind === k));
+  const dat = foods.find((f) => f.id === 'platano') || foods[0], gel = foods.find((f) => f.id === 'gel') || foods[1];
+  const pattern = { every: 60, slots: [{ min: 15, items: [{ id: dat.id, n: 2 }] }, { min: 45, items: [{ id: gel.id, n: 1 }] }] };
+  const plan = R.fuelPlan(t.points, tl.t, { gph: 60, foods: foods.filter((f) => f.kind !== 'bebida'), pattern });
+  const mins = plan.map((x) => Math.round(x.ms / 60000));
+  assert.deepEqual(mins.slice(0, 4), [15, 45, 75, 105]);
+  assert.ok(mins.every((m) => m % 60 === 15 || m % 60 === 45));
+  assert.ok(plan.every((x) => x.items.every((i) => [dat.id, gel.id].includes(i.id))), 'sin sales ni cafeína automáticas');
+  assert.deepEqual(plan[0].items, [{ id: dat.id, n: 2 }]);
+  assert.ok(plan[plan.length - 1].ms <= tl.total - 10 * 60000, 'no se come en la meta');
+  // alimento que ya no existe y patrón vacío: se limpia / vuelve al plan automático
+  assert.deepEqual(R.normalizeHourSlots([{ min: 15, items: [{ id: 'nada', n: 2 }] }], { ids: new Set([dat.id]) }), []);
+  const auto = R.fuelPlan(t.points, tl.t, { gph: 60, foods: foods.filter((f) => f.kind !== 'bebida'), pattern: { slots: [] } });
+  assert.ok(auto.length > 0 && auto.some((x) => x.ms % 3600000 !== 15 * 60000));
+  // minutos fuera de rango, dos tomas en el mismo minuto, unidades acotadas
+  const nz = R.normalizeHourSlots([{ min: 15, items: [{ id: dat.id, n: 2 }] }, { min: 15.4, items: [{ id: dat.id, n: 9 }, { id: gel.id, n: 1 }] }, { min: 99, items: [{ id: gel.id, n: 1 }] }]);
+  assert.deepEqual(nz.map((x) => x.min), [15, 59]);
+  assert.equal(nz[0].items.find((i) => i.id === dat.id).n, 6);
+  // el interruptor del terreno solo mueve ≤ 8 min y mantiene el orden
+  const mv = R.fuelPlan(t.points, tl.t, { gph: 60, foods: foods.filter((f) => f.kind !== 'bebida'), pattern: { ...pattern, terrain: true } });
+  assert.equal(mv.length, plan.length);
+  assert.ok(mv.every((x, i) => Math.abs(x.ms - plan[i].ms) <= 8 * 60000 && (!i || x.ms > mv[i - 1].ms)));
+  // salida corta: la hora tipo no llega a aplicarse
+  const short = R.timeline(R.buildTrack(perfil(6, () => 100).points).points, { flatKmh: 25 });
+  assert.deepEqual(R.fuelPlan(t.points.slice(0, 5), short.t.slice(0, 5), { foods, pattern: { slots: [{ min: 0, items: [{ id: dat.id, n: 1 }] }] } }).length, 0);
+});

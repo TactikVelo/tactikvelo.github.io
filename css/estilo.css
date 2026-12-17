@@ -266,3 +266,11 @@ dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: in
 .fuelbar .fb-st.edit { color: var(--text); font-weight: 700; }
 @media (max-width: 360px) { .fuelbar .fb-st { display: none; } }
 .bpick select { max-width: 100%; }
+.hslots { display: grid; gap: .6rem; margin: .5rem 0; }
+.hslot { padding: .6rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.hslot .hs-h { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+.hslot select { min-height: 44px; }
+.hitems { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .3rem; }
+.hitems li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 44px; }
+.hstep { display: inline-flex; align-items: center; gap: .5rem; }
+.hstep .chipbtn { min-width: 44px; min-height: 44px; }

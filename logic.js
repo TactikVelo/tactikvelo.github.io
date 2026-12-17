@@ -577,6 +577,56 @@ export function parseKmList(text, total) {
   return out.sort((a, b) => a - b).slice(0, 30);
 }
 
+// ---------- Mi hora tipo: lo que tomas cada hora, repetido ----------
+/**
+ * Limpia las tomas de una hora tipo: minuto entero (0 a every−5, de 5 en 5 no obligatorio), unidades 1–6, solo alimentos
+ * que existen (`ids`), dos tomas en el mismo minuto se funden y las vacías se quitan. Devuelve [{ min, items: [{ id, n }] }] ordenado.
+ */
+export function normalizeHourSlots(slots, { every = 60, ids = null } = {}) {
+  const by = new Map();
+  for (const sl of Array.isArray(slots) ? slots : []) {
+    const min = Math.max(0, Math.min(every - 1, Math.round(+sl?.min)));
+    if (!Number.isFinite(min)) continue;
+    const cur = by.get(min) || new Map();
+    for (const it of Array.isArray(sl?.items) ? sl.items : []) {
+      const n = Math.max(1, Math.min(6, Math.round(+it?.n) || 1));
+      if (typeof it?.id !== 'string' || (ids && !ids.has(it.id))) continue;
+      cur.set(it.id, Math.min(6, (cur.get(it.id) || 0) + n));
+    }
+    if (cur.size) by.set(min, cur);
+  }
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([min, m]) => ({ min, items: [...m.entries()].map(([id, n]) => ({ id, n })) }));
+}
+/** Las tomas de la hora tipo repetidas cada `every` min desde la salida, sin la primera de 10 min ni las de los últimos `endGapMin`. [{ ms, d, moved, items }] */
+export function hourPatternTimes(points, t, slots, { every = 60, endGapMin = 10 } = {}) {
+  const total = t[t.length - 1], out = [];
+  for (let h = 0; h * every * 60000 < total; h++) for (const sl of slots) {
+    const ms = (h * every + sl.min) * 60000;
+    if (ms < 10 * 60000 || ms > total - endGapMin * 60000) continue;
+    out.push({ ms, d: distAtTime(points, t, ms), moved: '', items: sl.items.map((x) => ({ ...x })) });
+  }
+  return out.sort((a, b) => a.ms - b.ms);
+}
+/** Mueve cada toma hasta `shiftMin` min para no caer en una bajada ni en una rampa dura (como el modo inteligente), sin juntar dos a menos de `minGapMin`. */
+export function shiftForTerrain(points, t, times, { shiftMin = 8, minGapMin = 15 } = {}) {
+  const total = t[t.length - 1], terrain = (ms) => gradeAt(points, distAtTime(points, t, ms), 150);
+  const cost = (g) => (g < -0.03 ? 100 : 0) + (g > 0.07 ? 50 : 0) + Math.abs(g) * 100;
+  const out = [];
+  times.forEach((tm, i) => {
+    const prev = out.length ? out[out.length - 1].ms : -Infinity, next = i + 1 < times.length ? times[i + 1].ms : Infinity;
+    let best = tm.ms, bestC = Infinity;
+    for (let dm = -shiftMin; dm <= shiftMin; dm++) {
+      const ms = tm.ms + dm * 60000;
+      if (ms < 10 * 60000 || ms > total - 5 * 60000 || ms - prev < minGapMin * 60000 || next - ms < minGapMin * 60000) continue;
+      const c = cost(terrain(ms)) + Math.abs(dm) * 0.6;
+      if (c < bestC) { bestC = c; best = ms; }
+    }
+    const g0 = terrain(tm.ms);
+    out.push({ ...tm, ms: best, d: distAtTime(points, t, best), moved: best === tm.ms ? '' : g0 < -0.03 ? 'bajada' : g0 > 0.07 ? 'rampa' : '' });
+  });
+  return out;
+}
+
 /**
  * Plan de comida por toma. Las horas salen de feedingPlan (modo inteligente o cada `everyMin`); en cada toma
  * se eligen hasta 2 alimentos distintos (y hasta 4 unidades, repitiendo si hace falta) de la despensa para llegar a lo que toca hasta la siguiente toma (g/h × tiempo,
@@ -587,9 +637,17 @@ export function parseKmList(text, total) {
  * `foods`: alimentos activos (no bebidas); `stock`: { id: unidades } si solo vale lo que se lleva (si no, sin límite).
  * Devuelve [{ ms, d, moved, items: [{ id, n }] }].
  */
-export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foods = [], stock = null, drink = null, cafMax = 200, tempC = null, stations = [] } = {}) {
+export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foods = [], stock = null, drink = null, cafMax = 200, tempC = null, stations = [], pattern = null } = {}) {
   const total = t[t.length - 1];
-  const times = stationTomas(feedingPlan(points, t, { gph, everyMin, smart }), stations);
+  // con «mi hora tipo» las tomas y sus alimentos son los tuyos, repetidos cada hora: no se elige comida ni se añaden sales o cafeína
+  const every = Math.max(20, Math.min(60, Math.round(+pattern?.every) || 60)), ids = new Set(foods.map((f) => f.id));
+  const slots = pattern ? normalizeHourSlots(pattern.slots, { every, ids }) : [], usePat = slots.length > 0;
+  let patTimes = null;
+  if (usePat) {
+    patTimes = hourPatternTimes(points, t, slots, { every });
+    if (pattern.terrain) { const gaps = slots.map((x, i) => (i ? x.min - slots[i - 1].min : x.min + every - slots[slots.length - 1].min)); patTimes = shiftForTerrain(points, t, patTimes, { minGapMin: Math.max(1, Math.min(15, Math.min(...gaps) - 1)) }); }
+  }
+  const times = stationTomas(usePat ? patTimes : feedingPlan(points, t, { gph, everyMin, smart }), stations);
   const at = (ms) => distAtTime(points, t, ms);
   const left = stock ? { ...stock } : null;
   const eat = foods.filter((f) => f.kind === 'gel' || f.kind === 'solido');
@@ -619,6 +677,14 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
       const hc = Math.max(20, Math.min(150, Math.round(want / 5) * 5));
       items.push({ id: AVIT_FOOD.id, n: 1, hc }); eaten += hc; prev = new Set();
       out.push({ ms: tm.ms, d: tm.d, moved: '', items, station: tm.station.name || '' });
+      return;
+    }
+    // toma de tu hora tipo (también la que se ha movido a una parada «como lo mío»)
+    if (usePat && tm.items?.length) {
+      const its = tm.items.map((x) => ({ id: x.id, n: x.n })), byF = Object.fromEntries(foods.map((f) => [f.id, f]));
+      for (const it of its) { const f = byF[it.id]; if (!f) continue; eaten += (f.hc || 0) * it.n; caf += (f.caf || 0) * it.n; used[f.id] = (used[f.id] || 0) + it.n; if (left) left[f.id] = (left[f.id] || 0) - it.n; }
+      prev = new Set(its.map((x) => x.id));
+      out.push({ ms: tm.ms, d: tm.d, moved: tm.moved || '', items: its, ...(tm.station ? { station: tm.station.name || '' } : {}) });
       return;
     }
     const avail = (f, relax) => (!left || (left[f.id] || 0) > 0) && f.hc > 0 && (f.kind !== 'solido' || solidOk || relax) && (!f.caf || (phase >= 0.5 && caf + f.caf <= cafMax));
@@ -652,6 +718,7 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
     prev = new Set(items.map((x) => x.id));
     out.push({ ms: tm.ms, d: tm.d, moved: tm.moved, items, ...(tm.station ? { station: tm.station.name || '' } : {}) });
   });
+  if (usePat) return out;
   // sales: cada 60 min con calor, cada 90 si no; a la toma más cercana
   const salt = foods.find((f) => f.kind === 'sales');
   if (salt && out.length && total > 90 * 60000) {
