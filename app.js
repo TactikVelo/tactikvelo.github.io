@@ -203,6 +203,29 @@ async function fetchWeather() {
 }
 /** Qué ponerse en salidas largas (a partir de 2 h): frío al salir, chaleco antes de bajar, lluvia, calor, sol y noche. */
 const clothTips = () => (S.along && S.tl ? R.clothingTips(S.along, { totalMs: S.tl.total, climbs: S.climbs || [] }) : []);
+/** Equipo: ítems por la previsión + los de siempre (se pueden ocultar) + los tuyos. Las marcas valen solo para esa salida. */
+const K_GEARB = 'tv-equipo-base', K_GEAR = (id) => `tv-equipo-${id}`;
+const gearDay = () => new Date(S.start).toLocaleDateString('sv-SE');
+function gearItems() {
+  if (!S.track) return { items: [], st: { done: {}, manual: [] }, hidden: [], meteo: [] };
+  const meteo = R.gearList({ along: S.along || [], climbs: S.climbs || [], points: S.track.points, t: S.tl?.t || null, sun: sunTimes(), start: S.start, end: S.start + (S.tl?.total || 0) });
+  const hidden = store.get(K_GEARB, {}).hidden || [];
+  const base = R.gearBase().filter((x) => !hidden.includes(x.id));
+  const st = R.mergeGear(store.get(K_GEAR(S.id), null), [...meteo, ...base], gearDay());
+  const manual = st.manual.map((m) => ({ id: m.id, label: m.label, why: '', crit: false, kind: 'manual' }));
+  return { items: [...meteo, ...base, ...manual], st, hidden, meteo };
+}
+const saveGear = (st) => store.set(K_GEAR(S.id), st);
+function gearHtml() {
+  const { items, st, hidden, meteo } = gearItems();
+  if (!items.length && !hidden.length) return '';
+  const row = (x) => `<li class="grow${x.crit ? ' crit' : ''}"><label class="check"><input type="checkbox" data-gear="${esc(x.id)}" ${st.done[x.id] ? 'checked' : ''}><span class="gl">${esc(x.label)}</span></label>${x.why ? `<span class="gbadge num">${esc(x.why)}</span>` : ''}${x.kind === 'manual' ? `<button type="button" class="linkbtn" data-act="gear-del" data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.label)}">Quitar</button>` : x.kind === 'base' ? `<button type="button" class="linkbtn" data-act="gear-hide" data-id="${esc(x.id)}" aria-label="Ocultar ${esc(x.label)}">Ocultar</button>` : ''}</li>`;
+  const grp = (t, k) => { const l = items.filter((x) => x.kind === k); return l.length ? `<div class="lbl">${t}</div><ul class="gear">${l.map(row).join('')}</ul>` : ''; };
+  const wxNote = S.along?.length ? '' : '<p class="hint">Sin previsión solo salen las luces y lo de siempre. Cuando llegue, se añade lo que pida el tiempo.</p>';
+  return `${wxNote}${meteo.length ? grp('Por la previsión', 'meteo') : '<p class="hint">Con la previsión de esta salida no hace falta nada extra.</p>'}${grp('Lo de siempre', 'base')}${grp('Lo tuyo', 'manual')}
+    <div class="row gearadd"><input id="gearnew" maxlength="40" placeholder="Batería externa Garmin" aria-label="Ítem nuevo"><button type="button" class="btn" data-act="gear-add">Añadir</button></div>
+    <div class="row"><button type="button" class="linkbtn" data-act="gear-clear">Desmarcar todo</button>${hidden.length ? `<button type="button" class="linkbtn" data-act="gear-show">Mostrar los ${hidden.length} ocultos</button>` : ''}</div>`;
+}
 function clothingHtml() {
   const t = clothTips();
   if (!t.length) return '';
@@ -2460,7 +2483,9 @@ function renderRest() {
       <button class="btn primary" data-act="fit">Descargar .FIT (Garmin / Wahoo)</button>
       <p class="hint">Incluye iconos nativos y avisos sonoros para Próximos puntos (Up Ahead).</p>
       <button class="btn" data-act="gpx">Descargar .gpx</button>
-      ${FA('pasa', 'Pásasela a tu grupeta', true, true)}
+      ${FA('equipo', 'Equipo para la salida', true, true, (() => { const g = gearItems(); const n = g.items.length, d = g.items.filter((x) => g.st.done[x.id]).length; return n ? `${d}/${n}` : ''; })())}
+      ${gearHtml()}
+      ${FA('pasa', 'Pásasela a tu grupeta', true)}
       <p class="hint">Una ficha en imagen con el mapa del viento, el perfil con las subidas y el tiempo, lista para el grupo de WhatsApp.</p>
       <button class="btn wa" data-act="card">${ic('image')} Crear la ficha para compartir</button>
       <button class="btn" data-act="brief" style="margin-top:.5rem">${ic('clip')} Copiar resumen para la grupeta</button>
@@ -2872,6 +2897,7 @@ function menuHtml() {
     ${sec('sec-avit', '04', 'Avituallamiento')}
     ${S.feeding ? `<details class="mdet"><summary class="mi sub"><span>Los ${MENU_BLOCKS.length} bloques</span></summary>${MENU_BLOCKS.map(([k, t]) => sub(k, t)).join('')}</details>` : ''}
     ${sec('sec-export', '05', 'Al ciclocomputador y compartir')}
+    ${sub('f-equipo', 'Equipo para la salida')}
     ${sec('sec-compare', '06', 'Después de la salida')}
     <div class="mh">Ajustes</div>
     ${act('sol', `<span>Modo sol</span>${st(document.documentElement.dataset.theme === 'light')}`)}
@@ -2903,7 +2929,7 @@ function goTo(id) {
   closeMenu();
   if (id === 'top') { window.scrollTo(0, 0); return; }
   const key = MENU_SUBS[id] || id;
-  const sec = id.startsWith('sec-') ? id.slice(4) : MENU_SUBS[id] ? 'mapa' : /^f-(pasa|enlace)$/.test(id) ? 'export' : 'avit';
+  const sec = id.startsWith('sec-') ? id.slice(4) : MENU_SUBS[id] ? 'mapa' : /^f-(pasa|enlace|equipo)$/.test(id) ? 'export' : 'avit';
   if (['tiempo', 'avit', 'export', 'compare'].includes(sec)) { S.view = 'completa'; S.open[sec] = true; if (!id.startsWith('sec-')) S.open[key] = true; update(); }
   const find = () => (id.startsWith('sec-') ? document.getElementById(id) : document.querySelector(`[data-sec="${key}"]`) || document.getElementById(id));
   const el = find() || document.getElementById(`sec-${sec}`); if (!el) return;
@@ -3033,6 +3059,8 @@ function renderQuick() {
       <details class="qv-d" data-qk="wx" ${QVS.wx ? 'open' : ''}><summary>Hora a hora</summary><div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${w.temp == null ? '–' : int(w.temp) + '°'}</td><td>${int(w.wind)} km/h <small>${w.kind ? KIND_SHORT(w.kind) : ''}</small></td><td class="num">${int(w.rainProb ?? 0)} %</td></tr>`).join('')}</tbody></table></div></details>`
     : `<p class="qv-line">${S.wxErr ? esc(S.wxErr) : 'Sin previsión todavía.'}</p>`;
   const pack = tomas.length ? qvPack(tomas) : [], cl = clothTips();
+  const gk = gearItems(), gearKey = gk.meteo.filter((x) => x.crit && !gk.st.done[x.id]);
+  const gearHtmlQ = gearKey.length ? `<p class="qv-line qv-gear"><b>Equipo clave</b> · ${gearKey.map((x) => esc(x.label)).join(' · ')} <button type="button" class="linkbtn" data-act="gear-go">Ver la lista</button></p>` : '';
   const clothHtml = cl.length ? `<details class="qv-d" data-qk="cloth" ${QVS.cloth ? 'open' : ''}><summary>Qué ponerse</summary>${cl.map((x) => `<p class="qv-line"><b>${esc(x.title)}</b>${x.d > 0 ? ` · km ${km(x.d)}` : ''} · ${hm(x.ms)}<br>${esc(x.text)}</p>`).join('')}</details>` : '';
   const packHtml = pack.length ? `<details class="qv-d" data-qk="pack" ${QVS.pack ? 'open' : ''}><summary>Qué llevas</summary><p class="qv-line">${pack.join(' · ')}</p>${tot ? water : ''}</details>` : '';
 
@@ -3049,6 +3077,7 @@ function renderQuick() {
       ${road}
       <div class="qv-head"><h3>Tiempo</h3>${edit('sec-tiempo', 'el tiempo', 'wx')}</div>
       ${wxHtml}
+      ${gearHtmlQ}
       ${clothHtml}
       ${packHtml}
       <div class="qv-foot">
@@ -3172,7 +3201,7 @@ document.addEventListener('click', async (e) => {
     if (dialog.open) dialog.close();
     if (r) openRoute(r.name, r.pts, act === 'resume' ? { ...last, dem: r.dem } : { id: r.id, dem: r.dem });
   } else if (act === 'forget') { store.del(K_LAST); renderHome(); }
-  else if (act === 'del-rec') { store.set(K_REC, store.get(K_REC, []).filter((x) => x.id !== b.dataset.id)); showRecent(); }
+  else if (act === 'del-rec') { store.set(K_REC, store.get(K_REC, []).filter((x) => x.id !== b.dataset.id)); store.del(K_GEAR(b.dataset.id)); showRecent(); }
   else if (act === 'best') openBest();
   else if (act === 'best-close') dialog.close();
   else if (act === 'best-pick') { BEST.sel = +b.dataset.st; renderBest(); }
@@ -3263,6 +3292,15 @@ document.addEventListener('click', async (e) => {
   else if (act === 'chu-share') shareChuleta(b.dataset.k);
   else if (act === 'chu-save') { const k = b.dataset.k || 'chuleta'; if (CHU[k]?.blob) saveBlob(chuName(k), CHU[k].blob); }
   else if (act === 'brief') copyBrief();
+  else if (act === 'gear-add') {
+    const inp = document.getElementById('gearnew'), label = (inp?.value || '').trim().slice(0, 40); if (!label) { inp?.focus(); return; }
+    const { st } = gearItems(); st.manual.push({ id: `m${Date.now().toString(36)}`, label }); saveGear(st); update(); document.getElementById('gearnew')?.focus();
+  }
+  else if (act === 'gear-del') { const { st } = gearItems(); st.manual = st.manual.filter((m) => m.id !== b.dataset.id); delete st.done[b.dataset.id]; saveGear(st); update(); }
+  else if (act === 'gear-hide') { const h = store.get(K_GEARB, {}).hidden || []; store.set(K_GEARB, { hidden: [...new Set([...h, b.dataset.id])] }); update(); }
+  else if (act === 'gear-show') { store.set(K_GEARB, { hidden: [] }); update(); }
+  else if (act === 'gear-clear') { const { st } = gearItems(); st.done = {}; saveGear(st); update(); }
+  else if (act === 'gear-go') { document.getElementById('qv')?.close(); goTo('f-equipo'); }
   else if (act === 'link-copy') linkAction(false);
   else if (act === 'link-share') linkAction(true);
   else if (act === 'shared-open') openShared();
@@ -3554,6 +3592,7 @@ document.addEventListener('change', (e) => {
     update();
   }
   else if (t.id === 'feedmap') { S.feedOnMap = t.checked; saveLast(); renderProfile(); }
+  else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
   else if (t.dataset.exp) S.exp[t.dataset.exp] = t.checked;
   else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }
   else if (t.id === 'showfont') { S.showFont = t.checked; layersApplied(); }

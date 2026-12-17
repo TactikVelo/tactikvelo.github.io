@@ -1943,3 +1943,85 @@ export function smartBottles({ totalMs, mlh, gph, naTarget = null, holders = 2, 
     why: { n, ml: size, mlh: rate, need, durMin: (size / rate) * 60, hcL: hcPerMl * 1000, naL: naPerMl * 1000, share: hcRate / (gph || 1), hcH: hcPerMl * rate, naH: naPerMl * rate },
   };
 }
+
+// ---------- Equipo: checklist según la ruta y la previsión ----------
+const GEAR_BASE = [
+  ['multi', 'Multiherramienta'], ['camara', 'Cámara o mechas'], ['bomba', 'Bomba o CO2'], ['dni', 'DNI y licencia'], ['movil', 'Móvil cargado'],
+];
+export const gearBase = () => GEAR_BASE.map(([id, label]) => ({ id, label, why: '', crit: false, kind: 'base' }));
+
+/**
+ * Bajadas largas tras cada puerto: desde su final hasta que la altitud sube 30 m sobre el mínimo, o hasta el puerto siguiente.
+ * Devuelve [{ climb, d0, d1, ms, temp, feels }] con la duración según el calendario `t` de la ruta.
+ */
+export function longDescents(points, t, climbs, along, { minMin = 12 } = {}) {
+  const out = [];
+  if (!points?.length || !t || !(climbs || []).length) return out;
+  const cs = [...climbs].sort((a, b) => a.start - b.start);
+  const near = (d) => (along || []).reduce((b, w) => (!b || Math.abs(w.d - d) < Math.abs(b.d - d) ? w : b), null);
+  for (let k = 0; k < cs.length; k++) {
+    const c = cs[k], lim = k + 1 < cs.length ? cs[k + 1].start : Infinity;
+    let i = points.findIndex((p) => p.d >= c.end);
+    if (i < 0) continue;
+    let min = points[i].es, d1 = points[i].d;
+    for (; i < points.length && points[i].d <= lim; i++) {
+      min = Math.min(min, points[i].es);
+      d1 = points[i].d;
+      if (points[i].es - min >= 30) break;
+    }
+    const ms = timeAt(points, t, d1) - timeAt(points, t, c.end);
+    if (ms <= minMin * 60000) continue;
+    const w = near(c.end);
+    if (!w || Math.abs(w.d - c.end) > 3000) continue;
+    out.push({ climb: c, d0: c.end, d1, ms, temp: w.temp, feels: Number.isFinite(w.feels) ? w.feels : w.temp });
+  }
+  return out;
+}
+
+/**
+ * Lista de equipo (ids estables) a partir de la ruta y la previsión. Sin previsión solo salen la base y las luces.
+ * { along, climbs, points, t, sun: {rise,set}, start, end }.
+ */
+export function gearList({ along = [], climbs = [], points = [], t = null, sun = null, start = 0, end = 0 } = {}) {
+  const items = [];
+  const add = (id, label, why, crit = true, ref = null) => items.push({ id, label, why, crit, kind: 'meteo', ...(ref ? { ref } : {}) });
+  const a = (along || []).filter((w) => Number.isFinite(w?.temp));
+  const feel = (w) => (Number.isFinite(w.feels) ? w.feels : w.temp), km1 = (d) => `${(d / 1000).toFixed(d >= 100000 ? 0 : 1).replace('.', ',')}`;
+  const hmm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (a.length) {
+    const cold = a.reduce((b, w) => (feel(w) < feel(b) ? w : b), a[0]), f = feel(cold);
+    if (f < 10) { add('manguitos', 'Manguitos', `MÍN ${Math.round(f)}°C · km ${km1(cold.d)}`); add('chaleco', 'Chaleco cortavientos', `MÍN ${Math.round(f)}°C`); }
+    if (f < 5) add('guantes', 'Guantes largos y braga o gorro fino', `MÍN ${Math.round(f)}°C`);
+    const desc = longDescents(points, t, climbs, a).filter((x) => x.feels < 12);
+    if (desc.length) {
+      const x = desc[0];
+      add('chaleco-cima', 'Cerrar el chaleco en la cima', `BAJADA ${Math.round(x.ms / 60000)} MIN · ${Math.round(x.feels)}°C${desc.length > 1 ? ` · +${desc.length - 1}` : ''}`, true);
+    }
+    const rain = a.filter((w) => (w.rainProb ?? 0) >= 40);
+    if (rain.length) {
+      const pm = Math.round(Math.max(...rain.map((w) => w.rainProb))), r0 = rain[0];
+      add('chubasquero', 'Chubasquero', `${pm} % LLUVIA · km ${km1(r0.d)}`); add('bolsa-movil', 'Bolsa estanca para el móvil', `${pm} % LLUVIA`, false);
+    }
+    const uv = Math.max(0, ...a.map((w) => w.uv ?? 0));
+    if (uv >= 7) { add('crema', 'Crema solar', `UV ${Math.round(uv)}`, false); add('gafas', 'Gafas oscuras', `UV ${Math.round(uv)}`, false); }
+  }
+  if (sun && end > start) {
+    const margen = sun.set - end;
+    if (margen < 45 * 60000) { const why = `OCASO ${hmm(sun.set)} · ${margen >= 0 ? `MARGEN ${Math.round(margen / 60000)} MIN` : 'LLEGAS DE NOCHE'}`; add('luz-trasera', 'Luz trasera', why); add('foco', 'Foco delantero', why); }
+    else if (start < sun.rise) { const why = `AMANECER ${hmm(sun.rise)}`; add('luz-trasera', 'Luz trasera', why); add('foco', 'Foco delantero', why); }
+  }
+  return items;
+}
+
+/**
+ * Estado del checklist: marcas por salida (se vacían si cambia el día), ítems base ocultos y manuales.
+ * Devuelve el estado nuevo; `prev` = { day, done, manual }.
+ */
+export function mergeGear(prev, items, day) {
+  const p = prev && typeof prev === 'object' ? prev : {};
+  const ids = new Set([...(items || []).map((x) => x.id), ...((p.manual || []).map((x) => x.id))]);
+  const same = p.day === day;
+  const done = {};
+  if (same) for (const [k, v] of Object.entries(p.done || {})) if (v && ids.has(k)) done[k] = true;
+  return { day, done, manual: Array.isArray(p.manual) ? p.manual.filter((x) => x && x.id && x.label) : [] };
+}

@@ -689,3 +689,20 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .wrow:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .rbadge { grid-column: 3 / 4; font: 700 .62rem/1 var(--mono); letter-spacing: var(--track); padding: .2rem .35rem; border-radius: 2px; justify-self: start; background: var(--warn); color: #0B111E; }
 .rbadge.bad { background: var(--bad); }
+
+/* Equipo para la salida: casillas cuadradas, motivo a la derecha en mono */
+.gear { list-style: none; margin: .2rem 0 .8rem; padding: 0; border: 1px solid var(--line); border-radius: 2px; }
+.gear .grow { display: flex; align-items: center; gap: .5rem; padding: 0 .6rem; min-height: 44px; border-bottom: 1px solid var(--line); }
+.gear .grow:last-child { border-bottom: 0; }
+.gear .grow label.check { flex: 1; min-width: 0; margin: 0; }
+.gear .grow input[type=checkbox] { appearance: none; -webkit-appearance: none; width: 20px; height: 20px; flex: none; margin: 0; border: 1px solid var(--muted); border-radius: 2px; background: transparent; display: grid; place-content: center; }
+.gear .grow input[type=checkbox]:checked { background: var(--text); border-color: var(--text); }
+.gear .grow input[type=checkbox]:checked::after { content: ''; width: 10px; height: 5px; border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg); transform: rotate(-45deg) translate(1px, -1px); }
+.gear .grow input[type=checkbox]:checked + .gl { color: var(--muted); text-decoration: line-through; }
+.gear .gbadge { font: 600 .68rem/1.2 var(--mono, ui-monospace, monospace); letter-spacing: .04em; text-transform: uppercase; color: var(--text); border: 1px solid var(--line); border-radius: 2px; padding: .15rem .35rem; white-space: nowrap; }
+.gear .grow.crit .gbadge { border-color: var(--warn); color: var(--warn); }
+.gear .linkbtn { flex: none; font-size: .78rem; }
+.gearadd { margin: .4rem 0; align-items: stretch; }
+.gearadd input { flex: 1; min-width: 0; }
+.qv-gear small.num { font-family: var(--mono, ui-monospace, monospace); color: var(--muted); }
+@media (max-width: 380px) { .gear .grow { flex-wrap: wrap; padding: .3rem .6rem; } .gear .gbadge { margin-left: 28px; } }

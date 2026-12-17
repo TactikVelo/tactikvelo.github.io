@@ -1413,3 +1413,67 @@ test('viento por hora de salida: km de cara/favor, penalización y comparación'
   assert.equal(R.windInsight([{ st: 1, head: 20000, penalty: 12 }, { st: 2, head: 19000, penalty: 5 }], { st: 1, head: 20000, penalty: 12 })?.st, 2, 'basta con 5 km/h menos de media');
   assert.equal(R.windInsight([base], base), null);
 });
+
+// ---------- Equipo ----------
+const gAlong = (over = {}) => Array.from({ length: 8 }, (_, i) => ({ d: i * 4000, eta: 1e12 + i * 600000, temp: 14, feels: 14, rainProb: 0, uv: 3, ...over }));
+const ids = (l) => l.map((x) => x.id);
+test('gearList: frío por sensación mínima de toda la ruta', () => {
+  assert.deepEqual(ids(R.gearList({ along: gAlong({ feels: 10 }) })), []);
+  const l9 = R.gearList({ along: gAlong({ feels: 9.9 }) });
+  assert.deepEqual(ids(l9), ['manguitos', 'chaleco']);
+  assert.match(l9[0].why, /^MÍN 10°C/);
+  const l4 = R.gearList({ along: gAlong({ feels: 4 }) });
+  assert.deepEqual(ids(l4), ['manguitos', 'chaleco', 'guantes']);
+  assert.ok(!ids(R.gearList({ along: gAlong({ feels: 5 }) })).includes('guantes'));
+  // el mínimo puede estar en cualquier punto, no solo al salir
+  const mid = gAlong(); mid[5].feels = 2;
+  assert.ok(ids(R.gearList({ along: mid })).includes('guantes'));
+});
+test('gearList: lluvia desde el 40 %, UV desde 7, sin dato no hay ítem', () => {
+  assert.ok(!ids(R.gearList({ along: gAlong({ rainProb: 39 }) })).includes('chubasquero'));
+  const r = R.gearList({ along: gAlong({ rainProb: 40 }) });
+  assert.deepEqual(ids(r), ['chubasquero', 'bolsa-movil']);
+  assert.match(r[0].why, /40 % LLUVIA/);
+  assert.deepEqual(ids(R.gearList({ along: gAlong({ uv: 7 }) })), ['crema', 'gafas']);
+  assert.deepEqual(ids(R.gearList({ along: gAlong({ uv: null }) })), []);
+});
+test('gearList: luces según el margen al ocaso (menos de 45 min o ya de noche) y el amanecer', () => {
+  const sun = { rise: 6 * 3600000, set: 18 * 3600000 };
+  const start = 9 * 3600000;
+  assert.deepEqual(ids(R.gearList({ sun, start, end: 17 * 3600000 + 15 * 60000 })), []); // 45 min justos: no
+  assert.deepEqual(ids(R.gearList({ sun, start, end: 17 * 3600000 + 16 * 60000 })), ['luz-trasera', 'foco']);
+  const noche = R.gearList({ sun, start, end: 18 * 3600000 + 60000 });
+  assert.match(noche[0].why, /LLEGAS DE NOCHE/);
+  assert.deepEqual(ids(R.gearList({ sun, start: 5 * 3600000, end: 9 * 3600000 })), ['luz-trasera', 'foco']); // sale antes del amanecer
+  assert.deepEqual(ids(R.gearList({ along: [], sun: null, start, end: 20 * 3600000 })), []); // sin sol conocido, solo la base la pone la app
+});
+test('longDescents y chaleco en la cima: más de 12 min de bajada y menos de 12 °C', () => {
+  // sube 0-10 km, baja 10-20 km (de 1000 a 400 m), sube otra vez desde el 20
+  const P = [], t = [];
+  for (let i = 0; i <= 30; i++) { const d = i * 1000, es = i <= 10 ? 400 + i * 60 : i <= 20 ? 1000 - (i - 10) * 60 : 400 + (i - 20) * 60; P.push({ d, es, lat: 0, lon: 0 }); t.push(i * 120000); }
+  const climbs = [{ start: 0, end: 10000, gain: 600 }, { start: 20000, end: 30000, gain: 600 }];
+  const along = [{ d: 10000, temp: 8, feels: 6, eta: 1 }, { d: 20000, temp: 12, feels: 12, eta: 2 }, { d: 30000, temp: 8, feels: 8, eta: 3 }];
+  const d = R.longDescents(P, t, climbs, along);
+  assert.equal(d.length, 1);
+  assert.equal(Math.round(d[0].ms / 60000), 20); // 10 km a 2 min por km
+  const l = R.gearList({ along: [{ ...along[0] }, { ...along[1] }, { ...along[2] }], climbs, points: P, t });
+  assert.ok(ids(l).includes('chaleco-cima'));
+  assert.match(l.find((x) => x.id === 'chaleco-cima').why, /BAJADA 20 MIN · 6°C/);
+  // con 12 °C o más en la cima no sale
+  assert.ok(!ids(R.gearList({ along: [{ ...along[0], feels: 12 }, along[1], along[2]], climbs, points: P, t })).includes('chaleco-cima'));
+  // una bajada de 12 min o menos no cuenta
+  const t2 = t.map((x, i) => (i <= 10 ? x : 10 * 120000 + (i - 10) * 72000));
+  assert.equal(R.longDescents(P, t2, climbs, along).length, 0);
+});
+test('mergeGear: las marcas se vacían al cambiar de día y los manuales se quedan', () => {
+  const items = [{ id: 'manguitos' }, { id: 'chaleco' }];
+  const prev = { day: '2026-12-20', done: { manguitos: true, luz: true }, manual: [{ id: 'm1', label: 'Batería' }] };
+  const mismo = R.mergeGear(prev, items, '2026-12-20');
+  assert.deepEqual(mismo.done, { manguitos: true }); // 'luz' ya no existe
+  assert.equal(mismo.manual.length, 1);
+  const otro = R.mergeGear(prev, items, '2026-12-27');
+  assert.deepEqual(otro.done, {});
+  assert.equal(otro.manual.length, 1);
+  assert.deepEqual(R.mergeGear(null, items, 'x'), { day: 'x', done: {}, manual: [] });
+  assert.equal(R.gearBase().length, 5);
+});
