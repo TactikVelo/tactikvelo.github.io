@@ -203,6 +203,28 @@ async function fetchWeather() {
 }
 /** Qué ponerse en salidas largas (a partir de 2 h): frío al salir, chaleco antes de bajar, lluvia, calor, sol y noche. */
 const clothTips = () => (S.along && S.tl ? R.clothingTips(S.along, { totalMs: S.tl.total, climbs: S.climbs || [] }) : []);
+/** Inventario de salida: qué va en la bici y qué en cada bolsillo. Una sola fuente para la sección 4 y la vista rápida. */
+const K_INV = (id) => `tv-inv-${id}`;
+function invData() {
+  const tomas = S.feeding ? feeding() : [], picks = picksNow();
+  const stops = [...picks.map((x) => x.ms), ...tomas.filter((t) => t.items.some((i) => i.id === R.AVIT_FOOD.id)).map((t) => t.ms)].filter((x) => x > 0);
+  return R.inventory({ tomas, bottles: bottleGroups(), picks, sachets: powderSachets(), totalMs: S.tl.total, gph: S.gph, firstStopMs: stops.length ? Math.min(...stops) : null });
+}
+function invRows(inv) {
+  const rows = [];
+  inv.bike.bottles.forEach((g) => rows.push({ id: g.id, zone: 'bici', text: `<b class="num">${g.n}×</b> bidón de <span class="num">${g.ml} ml</span> · ${g.hc ? `<span class="num">${int(g.hc)} g</span> de hidratos` : 'agua sola'}${g.na ? ` · <span class="num">${int(g.na)} mg</span> de sodio` : ''}` }));
+  inv.bike.picks.forEach((x, i) => rows.push({ id: `k-${i}`, zone: 'coger', text: `Bidón de <span class="num">${x.ml} ml</span> que coges ${x.name ? `en ${esc(x.name)} ` : ''}(km <span class="num">${km(x.d)}</span>)` }));
+  inv.pockets.forEach((pk) => pk.items.forEach((it) => rows.push({ id: `p-${pk.key}-${it.id}`, zone: pk.key, text: `<b class="num">${it.n}×</b> ${esc(it.name)}` })));
+  if (inv.bike.sachets) rows.push({ id: 'sobres', zone: 'central', text: `<b class="num">${inv.bike.sachets.n}×</b> sobre de polvo para rellenar (<span class="num">${int(inv.bike.sachets.hc)} g</span> de hidratos y <span class="num">${int(inv.bike.sachets.na)} mg</span> de sodio)` });
+  return rows;
+}
+function invHtml(inv, compact = false) {
+  const rows = invRows(inv), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay());
+  const zone = (z, title, sub) => { const l = rows.filter((r) => (Array.isArray(z) ? z : [z]).includes(r.zone)); return l.length ? `<section class="invcard"><h4>${title}${sub ? `<small class="num">${sub}</small>` : ''}</h4><ul class="gear">${l.map((r) => `<li class="grow"><label class="check"><input type="checkbox" data-inv="${esc(r.id)}" ${st.done[r.id] ? 'checked' : ''}><span class="gl">${r.text}</span></label></li>`).join('')}</ul></section>` : ''; };
+  const t = inv.totals;
+  const sum = `<p class="invsum num">Total cargado: ${t.hc} g CHO · ${t.na} mg Na <span>|</span> Objetivo ruta: ${t.objective} g CHO</p>`;
+  return `${sum}${inv.warn ? `<p class="warn">${esc(inv.warn)}</p>` : ''}<div class="invgrid">${zone(['bici', 'coger'], 'En la bici', 'bidones')}${inv.pockets.map((pk) => zone(pk.key, esc(pk.label.split(' · ')[0]), esc(pk.label.split(' · ')[1] || ''))).join('')}${zone('central', 'Bolsillo central', 'recarga')}</div>${compact ? '' : '<p class="hint">Lo de las fuentes y el agua que coges va en «Bidones y agua». Si cambias una toma o un relleno, esta lista se rehace sola.</p>'}`;
+}
 /** Equipo: ítems por la previsión + los de siempre (se pueden ocultar) + los tuyos. Las marcas valen solo para esa salida. */
 const K_GEARB = 'tv-equipo-base', K_GEAR = (id) => `tv-equipo-${id}`;
 const gearDay = () => new Date(S.start).toLocaleDateString('sv-SE');
@@ -2397,12 +2419,8 @@ function fuelHtml(tomas) {
     ${hojaRutaHtml(tomas)}
     <button class="btn" data-act="toma-add">+ Añadir una toma</button>
 
-    ${FA('lista', 'Lista para llevar', false)}
-    <ul class="packlist">${pack.map((x) => `<li><span>${x.f.icon}</span><b>${x.n}×</b> ${esc(x.f.name)}</li>`).join('')}
-      ${bottleGroups().map((g) => `<li><span>${ic('drop')}</span><b>${g.n}×</b> ${esc(bottleText(g))}</li>`).join('')}
-      ${picksNow().map((x) => `<li><span>${ic('drop')}</span>Un bidón de ${x.ml} ml que coges ${x.name ? `en ${esc(x.name)} ` : ''}(km ${km(x.d)})</li>`).join('')}
-      ${refillsNow().length ? `<li><span>${ic('drop')}</span>${refillsNow().length} relleno${refillsNow().length > 1 ? 's' : ''} con ${esc(refillName())}</li>` : ''}
-      ${(() => { const ps = powderSachets(); return ps ? `<li><span>${ic('drop')}</span><b>${ps.n}×</b> sobre de polvo para los rellenos (${ps.hc} g de hidratos y ${ps.na} mg de sodio cada uno)</li>` : ''; })()}</ul>
+    ${FA('lista', 'Inventario de salida', false)}
+    ${invHtml(invData())}
     <button class="btn small" data-act="pack-copy">Copiar la lista</button>
     <p class="hint">Guía orientativa: los gramos son los habituales de cada alimento; cámbialos por los de tu marca en «Elegir y editar». El sodio y lo que bebes varían mucho de una persona a otra.</p>
     ${FZ}
@@ -2866,7 +2884,7 @@ function wpDialog(d) {
 
 
 // ---------- Menú del plan (cabecera) ----------
-const MENU_BLOCKS = [['f-reparto', 'Reparto de las tomas'], ['f-hidratos', 'Hidratos por hora'], ['f-despensa', 'Tu despensa'], ['f-paradas', 'Paradas y avituallamientos'], ['f-bidones', 'Bidones y agua'], ['f-hora', 'Mi hora tipo'], ['f-totales', 'Totales y sodio'], ['f-tomas', 'Tus tomas, una por una'], ['f-lista', 'Lista para llevar']];
+const MENU_BLOCKS = [['f-reparto', 'Reparto de las tomas'], ['f-hidratos', 'Hidratos por hora'], ['f-despensa', 'Tu despensa'], ['f-paradas', 'Paradas y avituallamientos'], ['f-bidones', 'Bidones y agua'], ['f-hora', 'Mi hora tipo'], ['f-totales', 'Totales y sodio'], ['f-tomas', 'Tus tomas, una por una'], ['f-lista', 'Inventario de salida']];
 const MENU_SUBS = { mapcard: 'submapa', profbox: 'subperfil', climbs: 'subclimbs', fountains: 'f-fuentes' };
 /** Sección que se está viendo: la última cuyo borde superior ya ha pasado del 45 % de la pantalla. */
 function currentSec() {
@@ -2988,12 +3006,6 @@ function qvPick(dlg, body, mode) {
   if (QV.jump && body) { QV.jump = false; body.scrollTop = Math.max(0, best.offsetTop - body.clientHeight / 3); }
 }
 const QVS = { wx: false, pack: false, cloth: false, all: false }; // plegables abiertos: se conservan al repintar
-/** Lo que llevas, en una línea por alimento (suma de las tomas). */
-function qvPack(tomas) {
-  const by = new Map();
-  for (const tk of tomas) for (const it of tk.items) { const n = it.food?.name || '?'; by.set(n, (by.get(n) || 0) + it.n); }
-  return [...by].sort((x, y) => y[1] - x[1]).map(([n, c]) => `${c}× ${esc(n)}`);
-}
 function renderQuick() {
   const dlg = ensureQuick();
   if (!S.track || !S.tl) return;
@@ -3058,11 +3070,11 @@ function renderQuick() {
     ? `<p class="qv-line num">${int(ws.tmin)}–${int(ws.tmax)} °C · viento hasta ${int(ws.wind)} km/h${ws.head ? `, ${ws.head} % de cara` : ''} · lluvia ${int(ws.rain)} %</p>
       <details class="qv-d" data-qk="wx" ${QVS.wx ? 'open' : ''}><summary>Hora a hora</summary><div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${w.temp == null ? '–' : int(w.temp) + '°'}</td><td>${int(w.wind)} km/h <small>${w.kind ? KIND_SHORT(w.kind) : ''}</small></td><td class="num">${int(w.rainProb ?? 0)} %</td></tr>`).join('')}</tbody></table></div></details>`
     : `<p class="qv-line">${S.wxErr ? esc(S.wxErr) : 'Sin previsión todavía.'}</p>`;
-  const pack = tomas.length ? qvPack(tomas) : [], cl = clothTips();
+  const invQ = S.feeding ? invData() : null, cl = clothTips();
   const gk = gearItems(), gearKey = gk.meteo.filter((x) => x.crit && !gk.st.done[x.id]);
   const gearHtmlQ = gearKey.length ? `<p class="qv-line qv-gear"><b>Equipo clave</b> · ${gearKey.map((x) => esc(x.label)).join(' · ')} <button type="button" class="linkbtn" data-act="gear-go">Ver la lista</button></p>` : '';
   const clothHtml = cl.length ? `<details class="qv-d" data-qk="cloth" ${QVS.cloth ? 'open' : ''}><summary>Qué ponerse</summary>${cl.map((x) => `<p class="qv-line"><b>${esc(x.title)}</b>${x.d > 0 ? ` · km ${km(x.d)}` : ''} · ${hm(x.ms)}<br>${esc(x.text)}</p>`).join('')}</details>` : '';
-  const packHtml = pack.length ? `<details class="qv-d" data-qk="pack" ${QVS.pack ? 'open' : ''}><summary>Qué llevas</summary><p class="qv-line">${pack.join(' · ')}</p>${tot ? water : ''}</details>` : '';
+  const packHtml = invQ && (invQ.pockets.length || invQ.bike.bottles.length) ? `<details class="qv-d" data-qk="pack" ${QVS.pack ? 'open' : ''}><summary>Qué llevas</summary>${invHtml(invQ, true)}${tot ? water : ''}</details>` : '';
 
   const keep = dlg.querySelector('.qv-body')?.scrollTop || 0;
   const fe = document.activeElement, focused = dlg.contains(fe) ? (fe.dataset?.k || fe.dataset?.act) : null; // para no perder el sitio al repintar
@@ -3201,7 +3213,7 @@ document.addEventListener('click', async (e) => {
     if (dialog.open) dialog.close();
     if (r) openRoute(r.name, r.pts, act === 'resume' ? { ...last, dem: r.dem } : { id: r.id, dem: r.dem });
   } else if (act === 'forget') { store.del(K_LAST); renderHome(); }
-  else if (act === 'del-rec') { store.set(K_REC, store.get(K_REC, []).filter((x) => x.id !== b.dataset.id)); store.del(K_GEAR(b.dataset.id)); showRecent(); }
+  else if (act === 'del-rec') { store.set(K_REC, store.get(K_REC, []).filter((x) => x.id !== b.dataset.id)); store.del(K_GEAR(b.dataset.id)); store.del(K_INV(b.dataset.id)); showRecent(); }
   else if (act === 'best') openBest();
   else if (act === 'best-close') dialog.close();
   else if (act === 'best-pick') { BEST.sel = +b.dataset.st; renderBest(); }
@@ -3452,9 +3464,14 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'refill-del') { drinkToManual(); fuel().refills.splice(+b.dataset.i, 1); update(); }
   else if (act === 'pack-copy') {
-    const F = fuel(), byId = foodsById(), need = {};
-    for (const tk of feeding()) for (const it of tk.items) { const f = it.food || byId[it.id]; if (f) { need[f.name] = (need[f.name] || 0) + it.n; } }
-    const txt = [`Avituallamiento · ${S.name}`, ...Object.entries(need).map(([n, k]) => `- ${k} × ${n}`), ...bottleGroups().map((g) => `- ${g.n} × ${bottleText(g)}`), ...picksNow().map((x) => `- 1 bidón de ${x.ml} ml que coges ${x.name ? `en ${x.name} ` : ''}(km ${km(x.d)})`), ...(() => { const ps = powderSachets(); return ps ? [`- ${ps.n} × sobre de polvo para los rellenos (${ps.hc} g de hidratos y ${ps.na} mg de sodio cada uno)`] : []; })()].join('\n');
+    const inv = invData(), strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    const rows = invRows(inv), zn = { bici: 'En la bici', coger: 'Que coges', central: 'Bolsillo central' };
+    const out = [`Inventario de salida · ${S.name}`, `Total cargado: ${inv.totals.hc} g CHO · ${inv.totals.na} mg Na | Objetivo ruta: ${inv.totals.objective} g CHO`];
+    for (const z of ['bici', 'coger', ...inv.pockets.map((pk) => pk.key), 'central']) {
+      const l = rows.filter((r) => r.zone === z); if (!l.length) continue;
+      const pk = inv.pockets.find((q) => q.key === z); out.push(`${pk ? pk.label : zn[z]}:`, ...l.map((r) => `- ${strip(r.text)}`));
+    }
+    const txt = out.join('\n');
     try { await navigator.clipboard.writeText(txt); toast('Lista copiada'); } catch { toast('No se ha podido copiar', true); }
   }
   else if (act === 'feed-off') { S.feeding = false; S.exp.tomas = false; update(); }
@@ -3592,6 +3609,7 @@ document.addEventListener('change', (e) => {
     update();
   }
   else if (t.id === 'feedmap') { S.feedOnMap = t.checked; saveLast(); renderProfile(); }
+  else if (t.dataset.inv) { const rows = invRows(invData()), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay()); if (t.checked) st.done[t.dataset.inv] = true; else delete st.done[t.dataset.inv]; store.set(K_INV(S.id), st); }
   else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
   else if (t.dataset.exp) S.exp[t.dataset.exp] = t.checked;
   else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }

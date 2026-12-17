@@ -1477,3 +1477,32 @@ test('mergeGear: las marcas se vacían al cambiar de día y los manuales se qued
   assert.deepEqual(R.mergeGear(null, items, 'x'), { day: 'x', done: {}, manual: [] });
   assert.equal(R.gearBase().length, 5);
 });
+
+// ---------- Inventario ----------
+const gel = { id: 'gel', name: 'Gel', hc: 30, na: 40, kind: 'gel' }, bar = { id: 'barrita', name: 'Barrita', hc: 45, na: 100, kind: 'solido' }, bebida = { id: 'isot', name: 'Isotónico', hc: 20, kind: 'bebida' };
+const mt = (min, ...its) => ({ ms: min * 60000, items: its.map(([food, n]) => ({ id: food.id, n, food })) });
+test('inventory: reparte las tomas en dos bolsillos con horas reales, sin avituallamiento ni bebida', () => {
+  const tomas = [mt(25, [gel, 1]), mt(55, [bar, 1]), mt(85, [gel, 2]), mt(115, [bar, 1]), mt(150, [gel, 1]), mt(180, [gel, 1], [bebida, 1]), { ms: 200 * 60000, items: [{ id: R.AVIT_FOOD.id, n: 1, hc: 60 }] }, mt(210, [bebida, 2])];
+  const r = R.inventory({ tomas, bottles: [{ n: 2, ml: 750, hc: 60, na: 400 }], totalMs: 4 * 3600000, gph: 70 });
+  assert.equal(r.pockets.length, 2);
+  assert.match(r.pockets[0].label, /^Bolsillo izquierdo · horas 1–2$/);
+  assert.match(r.pockets[1].label, /^Bolsillo derecho · horas 3–4$/);
+  const all = r.pockets.flatMap((p) => p.items);
+  assert.ok(!all.some((x) => x.id === 'avit' || x.id === 'isot'));
+  const gels = all.filter((x) => x.id === 'gel').reduce((a, x) => a + x.n, 0), bars = all.filter((x) => x.id === 'barrita').reduce((a, x) => a + x.n, 0);
+  assert.equal(gels, 5); assert.equal(bars, 2); // nada se pierde
+  assert.equal(r.totals.hc, 120 + 5 * 30 + 2 * 45); // bidones + bolsillos
+  assert.equal(r.totals.objective, 280);
+  assert.equal(r.bike.bottles[0].n, 2);
+});
+test('inventory: aviso cuando lo cargado no llega al objetivo hasta el primer avituallamiento', () => {
+  const tomas = [mt(30, [gel, 1])];
+  const corto = R.inventory({ tomas, bottles: [{ n: 1, ml: 600, hc: 0, na: 0 }], totalMs: 3 * 3600000, gph: 60, firstStopMs: 90 * 60000 });
+  assert.equal(corto.totals.objectiveUp, 90); assert.match(corto.warn, /primer avituallamiento/);
+  const ok = R.inventory({ tomas: [mt(30, [gel, 3])], bottles: [], totalMs: 3 * 3600000, gph: 60, firstStopMs: 90 * 60000 });
+  assert.equal(ok.warn, '');
+  assert.equal(R.inventory({}).pockets.length, 0);
+  const una = R.inventory({ tomas: [mt(30, [gel, 1])], bottles: [], totalMs: 3600000, gph: 0 });
+  assert.equal(una.pockets.length, 1); assert.match(una.pockets[0].label, /^Bolsillo izquierdo · horas 1$/);
+  assert.equal(R.inventory({ tomas: [], sachets: { n: 3, hc: 60, na: 400 } }).central[0], 'sobres');
+});

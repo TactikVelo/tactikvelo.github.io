@@ -2025,3 +2025,45 @@ export function mergeGear(prev, items, day) {
   if (same) for (const [k, v] of Object.entries(p.done || {})) if (v && ids.has(k)) done[k] = true;
   return { day, done, manual: Array.isArray(p.manual) ? p.manual.filter((x) => x && x.id && x.label) : [] };
 }
+
+// ---------- Inventario de salida (bidones y bolsillos) ----------
+/**
+ * Traduce el plan a lo que se mete en la bici y en el maillot.
+ * { tomas: [{ms, items:[{n, food}]}], bottles: [{n, ml, hc, na}] (los que salen contigo), picks: [{ml, d, ms, name}],
+ *   sachets: {n, hc, na}|null, totalMs, gph, firstStopMs }.
+ * Los alimentos que te dan en un avituallamiento y las tomas solo de bebida no cuentan: no se llevan en el bolsillo.
+ */
+export function inventory({ tomas = [], bottles = [], picks = [], sachets = null, totalMs = 0, gph = 0, firstStopMs = null } = {}) {
+  const H = 3600000, hr = (ms) => Math.floor(ms / H) + 1;
+  const solid = (tomas || []).map((tk) => ({ ms: tk.ms, items: (tk.items || []).filter((it) => it.id !== AVIT_FOOD.id && it.food && it.food.kind !== 'bebida' && it.n > 0) })).filter((tk) => tk.items.length).sort((a, b) => a.ms - b.ms);
+  // corte por la mitad de los gramos, en el hueco más grande que quede cerca de ese punto
+  let cut = solid.length;
+  if (solid.length >= 2) {
+    const g = solid.map((tk) => tk.items.reduce((a, it) => a + it.food.hc * it.n, 0)), tot = g.reduce((a, b) => a + b, 0);
+    let acc = 0, best = -1, bestScore = -Infinity;
+    for (let i = 0; i < solid.length - 1; i++) {
+      acc += g[i];
+      const score = (solid[i + 1].ms - solid[i].ms) - Math.abs(acc - tot / 2) * 20000 / Math.max(1, tot / 2);
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    cut = best + 1;
+  }
+  const pack = (list) => {
+    const by = new Map();
+    for (const tk of list) for (const it of tk.items) { const k = it.food.id || it.id; const e = by.get(k) || { id: k, name: it.food.name, hc: it.food.hc || 0, na: it.food.na || 0, n: 0 }; e.n += it.n; by.set(k, e); }
+    return [...by.values()].sort((a, b) => b.n - a.n);
+  };
+  const mk = (key, name, list) => (list.length ? { key, label: `${name} · horas ${hr(list[0].ms)}${hr(list[list.length - 1].ms) > hr(list[0].ms) ? `–${hr(list[list.length - 1].ms)}` : ''}`, items: pack(list) } : null);
+  const pockets = [mk('izq', 'Bolsillo izquierdo', solid.slice(0, cut)), mk('der', 'Bolsillo derecho', solid.slice(cut))].filter(Boolean);
+  const bikeBottles = (bottles || []).filter((b) => b.n > 0).map((b) => ({ ...b, id: `b-${b.ml}-${Math.round(b.hc)}-${Math.round(b.na)}` }));
+  const bikeHc = bikeBottles.reduce((a, b) => a + b.n * b.hc, 0), bikeNa = bikeBottles.reduce((a, b) => a + b.n * b.na, 0);
+  const pocketHc = pockets.reduce((a, p) => a + p.items.reduce((s, it) => s + it.n * it.hc, 0), 0), pocketNa = pockets.reduce((a, p) => a + p.items.reduce((s, it) => s + it.n * it.na, 0), 0);
+  const sach = sachets && sachets.n > 0 ? { n: sachets.n, hc: sachets.hc || 0, na: sachets.na || 0 } : null;
+  const hasPart = (firstStopMs ?? 0) > 0 && firstStopMs < totalMs;
+  const upTo = hasPart ? firstStopMs : totalMs;
+  const objective = Math.round(gph * totalMs / H), objectiveUp = Math.round(gph * upTo / H);
+  const loaded = Math.round(bikeHc + pocketHc), loadedNa = Math.round(bikeNa + pocketNa);
+  const warn = gph > 0 && loaded < objectiveUp * 0.9
+    ? `Con lo que llevas cubres ${loaded} g de hidratos y hasta ${hasPart ? 'el primer avituallamiento' : 'la meta'} necesitas ${objectiveUp} g.` : '';
+  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], totals: { hc: loaded, na: loadedNa, objective, objectiveUp, partial: hasPart }, warn };
+}

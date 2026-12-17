@@ -99,3 +99,8 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - «Ruedas de perfil alto» no es un ítem: es un aviso y ya lo da `riskRules`.
 - Estado en `tv-equipo-<idRuta>` (`{day, done, manual}`): las marcas valen solo para ese día (`R.mergeGear`); los ítems de la base ocultos van en `tv-equipo-base` (por usuario). Al borrar una ruta reciente se borra su clave. No va en el enlace del plan.
 - Se pinta solo en la sección 05 (bloque `f-equipo`). La vista rápida muestra «Equipo clave» con los ítems críticos sin marcar y un botón a ese bloque.
+
+## Inventario de salida
+- `R.inventory` (logic.js) convierte el plan en «En la bici» (bidones que salen contigo y los que coges) y dos bolsillos del maillot por horas reales (corte por la mitad de los gramos, en el hueco más grande cercano). No cuenta lo que te dan en un avituallamiento ni las tomas solo de bebida. Resumen «Total cargado … | Objetivo ruta …» y aviso ámbar si hasta el primer avituallamiento no llegan los hidratos.
+- Una sola fuente para el bloque `f-lista` de la sección 4 y para «Qué llevas» de la vista rápida (`invData`, `invHtml`). Las marcas van en `tv-inv-<idRuta>` (`{day, done}`) con la misma regla del día que el equipo; se borran con la ruta.
+- El tamaño del bidón y la bebida se cambian en «Bidones y agua» (no hay selector duplicado). El sodio va en mg.

@@ -706,3 +706,16 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .gearadd input { flex: 1; min-width: 0; }
 .qv-gear small.num { font-family: var(--mono, ui-monospace, monospace); color: var(--muted); }
 @media (max-width: 380px) { .gear .grow { flex-wrap: wrap; padding: .3rem .6rem; } .gear .gbadge { margin-left: 28px; } }
+
+/* Inventario de salida: resumen en mono y tarjetas planas de 1 px */
+.invsum { margin: .2rem 0 .6rem; font: 600 .78rem/1.5 var(--mono, ui-monospace, monospace); letter-spacing: .03em; text-transform: uppercase; color: var(--text); overflow-wrap: anywhere; }
+.invsum span { color: var(--muted); margin: 0 .25rem; }
+.invgrid { display: grid; grid-template-columns: 1fr; gap: .6rem; }
+@media (min-width: 640px) { .invgrid { grid-template-columns: 1fr 1fr; } }
+.invcard { border: 1px solid var(--line); border-radius: 2px; padding: .5rem .6rem .1rem; }
+.invcard h4 { margin: 0 0 .3rem; display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font: 700 .78rem/1.2 var(--font-cond, inherit); letter-spacing: .08em; text-transform: uppercase; }
+.invcard h4 small { font: 600 .7rem/1.2 var(--mono, ui-monospace, monospace); color: var(--muted); text-transform: none; letter-spacing: 0; }
+.invcard .gear { border: 0; margin: 0 0 .4rem; }
+.invcard .gear .grow { padding: 0; border-bottom: 1px dashed var(--line); }
+.invcard .gear .grow:last-child { border-bottom: 0; }
+.invcard .gl .num { font-family: var(--mono, ui-monospace, monospace); }
