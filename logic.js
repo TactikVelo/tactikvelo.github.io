@@ -455,7 +455,7 @@ export const FOODS_DEFAULT = [
 ];
 
 /** Lo que se bebe por hora (ml) según la temperatura media: orientativo, cada uno puede poner el suyo. */
-export const drinkPerHour = (tempC) => (tempC === null || tempC === undefined ? 500 : tempC <= 15 ? 400 : tempC <= 25 ? 600 : 800);
+export const drinkPerHour = (tempC) => { const r = fluidRange(tempC, 'normal'); return r ? r.mid : 500; };
 
 /**
  * Bebida a lo largo de la salida: se bebe a `mlh` ml/h; los bidones (cada uno con su contenido, por ml)
@@ -463,12 +463,12 @@ export const drinkPerHour = (tempC) => (tempC === null || tempC === undefined ? 
  * Devuelve { hcAt(ms) (g de HC bebidos hasta ms), naAt(ms), runOut (ms en que se acaba el líquido o null),
  *   carried (ml que caben), need (ml para toda la salida) }.
  */
-export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null } = {}) {
+export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null, holders: hold = null } = {}) {
   const rate = mlh / 3600000; // ml por ms
   // bidón fresco: lleno, con lo suyo por ml (así se puede dejar a medias y seguir luego)
   const fresh = (b) => { const kh = b.ml0 ? b.hc / b.ml0 : 0, kn = b.ml0 ? b.na / b.ml0 : 0; return { ml: b.ml0, ml0: b.ml0, kh, kn, bkh: kh, bkn: kn }; };   // bkh/bkn: lo que lleva el hueco «al salir»
   const start = bottles.filter((b) => !(b.pickMs > 0)), picks = bottles.filter((b) => b.pickMs > 0 && b.pickMs < total);
-  const holders = start.length || picks.length;          // sitios en la bici: un bidón que coges con todos llenos sustituye al más vacío
+  const holders = Number.isFinite(hold) && hold > 0 ? hold : (start.length || picks.length);          // sitios en la bici: un bidón que coges con todos llenos sustituye al más vacío
   const legs = [];
   let ms = 0, runOut = null, stock = start.map((b) => fresh(b));
   // refrescar los bidones que llevas y coger los de ruta; en el mismo punto, primero se rellena y luego se coge
@@ -491,7 +491,7 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
   }
   const sum = (key, t) => legs.reduce((a, l) => a + l[key] * Math.max(0, Math.min(t, l.ms1) - l.ms0), 0);
   const carried = start.reduce((a, b) => a + b.ml0, 0), picked = picks.reduce((a, b) => a + b.ml0, 0);
-  return { hcAt: (t) => sum('hc', t), naAt: (t) => sum('na', t), runOut, carried, picked, capacity: carried + picked, need: mlh * total / 3600000, legs };
+  return { hcAt: (t) => sum('hc', t), naAt: (t) => sum('na', t), runOut, carried, picked, capacity: carried + picked, need: mlh * total / 3600000, legs, holders, over: Math.max(0, start.length - holders) };
 }
 /** Bidones sueltos [{ ml, hc, na, pick? }] (hc en g y na en mg de todo el bidón) listos para drinkPlan. `msAt(d)` da la hora a la que pasas por el km d: un bidón con `pick: { d }` se coge allí en vez de salir contigo. */
 export const bottlesFrom = (list, msAt = null) => (list || []).map((b) => ({ ml: +b.ml || 0, ml0: +b.ml || 0, hc: Math.max(0, +b.hc || 0), na: Math.max(0, +b.na || 0), pickMs: msAt && b.pick && b.pick.d > 0 ? msAt(b.pick.d) : null }));
@@ -1336,4 +1336,30 @@ export function sodiumRange(tempC, sweat = 'normal', durMin = null) {
   if (dur !== null && dur < 90) return { lo, hi, mid, skip: true, part: '' };
   if (dur !== null && dur < 180) return { lo, hi: mid, mid: r50((lo + mid) / 2), skip: false, part: 'baja' };
   return { lo, hi, mid, skip: false, part: '' };
+}
+
+// ---------- Agua orientativa ----------
+/** Referencia general de líquido (ml/h) según la temperatura prevista: puntos [°C, mínimo, máximo] que se interpolan. */
+const FL_PTS = [[5, 300, 450], [15, 400, 600], [24, 550, 800], [31.5, 700, 950], [38, 800, 1000]];
+const FL_SWEAT = { low: 0.8, normal: 1, high: 1.25 };
+/**
+ * Rango orientativo de líquido por hora según la temperatura (interpolada, sin saltos) y cuánto sudas
+ * ('low' | 'normal' | 'high'; cualquier otro valor cuenta como normal). Topes de seguridad: 1000 ml/h con sudor normal,
+ * 1200 con mucho (más que eso solo con pesaje y con sodio), mínimo 250 y el punto medio nunca pasa de 900.
+ * Sin temperatura válida devuelve null.
+ */
+export function fluidRange(tempC, sweat = 'normal') {
+  if (typeof tempC !== 'number' || !Number.isFinite(tempC)) return null;
+  const m = FL_SWEAT[sweat] ?? 1, pts = FL_PTS;
+  let lo, hi;
+  if (tempC <= pts[0][0]) [, lo, hi] = pts[0];
+  else if (tempC >= pts[pts.length - 1][0]) [, lo, hi] = pts[pts.length - 1];
+  else {
+    const i = pts.findIndex((p, k) => tempC >= p[0] && tempC <= pts[k + 1][0]);
+    const [t0, l0, h0] = pts[i], [t1, l1, h1] = pts[i + 1], f = (tempC - t0) / (t1 - t0);
+    lo = l0 + (l1 - l0) * f; hi = h0 + (h1 - h0) * f;
+  }
+  const cap = m > 1 ? 1200 : 1000;
+  lo = Math.max(250, Math.min(cap, r50(lo * m))); hi = Math.max(lo, Math.min(cap, r50(hi * m)));
+  return { lo, hi, mid: Math.min(900, r50((lo + hi) / 2)) };
 }

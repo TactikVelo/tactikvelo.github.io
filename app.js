@@ -1205,7 +1205,7 @@ function setRange(r) {
   S.wps = S.wps.map((w) => ({ ...w, d: w.d + oldOff - newOff })).filter((w) => w.d >= 0 && w.d <= newLen);
   const lost = [];
   for (const [k, b] of (S.fuel?.bottles || []).entries()) if (b.pick) { const d = b.pick.d + oldOff - newOff; if (d > 0 && d <= newLen) b.pick = { d }; else { delete b.pick; lost.push(k + 1); } }
-  S.range = r; if (S.fuel) { S.fuel.tomas = null; S.fuel.refills = []; } S.cursorD = null; S.tCursor = null; fitted = false;
+  S.range = r; if (S.fuel) { S.fuel.tomas = null; S.fuel.refills = (S.fuel.refills || []).filter((x) => x.d != null).map(({ ms, ...x }) => ({ ...x, d: x.d + oldOff - newOff })).filter((x) => x.d > 0 && x.d <= newLen); } S.cursorD = null; S.tCursor = null; fitted = false;
   build(); update(); fetchWeather();
   toast((r ? `Planificando del km ${km(r[0])} al ${km(r[1])}` : 'Planificando toda la ruta') + (lost.length ? `. El bidón ${lost.join(', ')} ya no se coge en este tramo: ahora sale contigo` : ''));
 }
@@ -1455,12 +1455,14 @@ function climbCard() {
 // ---------- Avituallamiento: despensa, bidones y plan por toma ----------
 const K_PANTRY = 'tv-despensa';
 const K_SWEAT = 'tv-sudor';
+const K_SWEAT_ML = 'tv-sudor-ml';
+const fluidSweat = () => { const v = store.get(K_SWEAT_ML, 'normal'); return v === 'low' || v === 'high' ? v : 'normal'; };
 const sweatKind = () => { const v = store.get(K_SWEAT, 'normal'); return v === 'low' || v === 'high' ? v : 'normal'; };
 const K_HOUR = 'tv-horatipo';
 /** Mi hora tipo (global, en este dispositivo, como la despensa): lo que tomas cada hora. Que se use o no, se guarda en cada ruta (`F.hourOn`). */
 const hourPat = () => { const h = store.get(K_HOUR, null) || {}; return { every: 60, terrain: !!h.terrain, slots: Array.isArray(h.slots) ? h.slots.filter((x) => x && Array.isArray(x.items)).map((x) => ({ min: Math.max(0, Math.min(59, Math.round(+x.min) || 0)), items: x.items.filter((i) => i && typeof i.id === 'string').map((i) => ({ id: i.id, n: Math.max(1, Math.min(6, Math.round(+i.n) || 1)) })) })) : [] }; };
 const saveHour = (fn) => { const h = hourPat(); fn(h); store.set(K_HOUR, { slots: h.slots, terrain: h.terrain }); };
-const FUEL_DEF = () => ({ v: 3, bottles: [{ ml: 600, hc: 36, na: 360, auto: true }, { ml: 600, hc: 36, na: 360, auto: true }], refillWith: 'igual', mlh: null, naTarget: null, refills: [], onlyStock: false, stock: {}, tomas: null });
+const FUEL_DEF = () => ({ v: 3, bottles: [{ ml: 600, hc: 36, na: 360, auto: true }, { ml: 600, hc: 36, na: 360, auto: true }], refillWith: 'igual', mlh: null, holders: 2, naTarget: null, refills: [], onlyStock: false, stock: {}, tomas: null });
 /** Despensa (global, en este dispositivo): alimentos por defecto con tus cambios y los que añadas, y cuáles usas. */
 function pantry() {
   const saved = store.get(K_PANTRY, null) || {};
@@ -1471,7 +1473,7 @@ function pantry() {
 }
 function savePantry(fn) { const saved = store.get(K_PANTRY, null) || {}; fn(saved); store.set(K_PANTRY, saved); }
 const foodsById = () => Object.fromEntries(pantry().map((f) => [f.id, f]));
-const fuel = () => { const F = (S.fuel ||= FUEL_DEF()); if (!Array.isArray(F.bottles)) R.migrateBottles(F, foodsById()); return F; };
+const fuel = () => { const F = (S.fuel ||= FUEL_DEF()); if (!Array.isArray(F.bottles)) R.migrateBottles(F, foodsById()); if (F.holders == null) F.holders = Math.max(2, F.bottles.filter((b) => !b.pick).length); return F; };
 /** Bidones iguales juntos: [{ n, ml, hc, na }] en el orden en que se beben. */
 function bottleGroups() {
   const out = [];
@@ -1501,7 +1503,7 @@ function migrateFuel() {
   S.custom = null;
 }
 const meanTemp = () => { const a = (S.along || []).filter((w) => w.temp !== undefined && w.temp !== null); return a.length ? a.reduce((x, w) => x + w.temp, 0) / a.length : null; };
-const mlPerHour = () => fuel().mlh || R.drinkPerHour(meanTemp());
+const mlPerHour = () => fuel().mlh || (R.fluidRange(meanTemp(), fluidSweat())?.mid ?? 500);
 /** Paradas y avituallamientos (waypoints «Avituallamiento oficial»): un bar, una fuente, un avituallamiento de carrera. Dónde, a qué hora y qué haces en cada uno. */
 const FOOD_AT = [['no', 'Paso sin comer'], ['mio', 'Como lo mío'], ['suyo', 'Como de lo que dan'], ['trae', 'Como otra cosa que indico (bar, me la traen…)']];
 const STOP_MIN = [0, 5, 10, 15, 20, 30, 45, 60];
@@ -1528,6 +1530,22 @@ function refillsNow() {
   const P = S.track.points;
   return fuel().refills.map((r) => { const d = r.d != null ? Math.min(r.d, S.track.distance) : R.distAtTime(P, S.tl.t, r.ms); return { ...r, d, ms: r.d != null ? R.timeAt(P, S.tl.t, d) : r.ms }; });
 }
+/** Añade un relleno en el km d (m). Devuelve false si ya hay uno, una parada con agua o un bidón a menos de 300 m. */
+function addRefillAt(dIn) {
+  const F = fuel(), d = Math.max(0, Math.min(S.track.distance, dIn));
+  if ([...refillsNow(), ...stationRefills(), ...picksNow()].some((r) => Math.abs(r.d - d) < 300)) return false;
+  const font = waterNameAt(d);
+  F.refills.push({ ms: R.timeAt(S.track.points, S.tl.t, d), d, ...(font ? { font } : {}) }); F.refills.sort((x, y) => (x.d ?? 0) - (y.d ?? 0));
+  return true;
+}
+/** Km razonable para rellenar o coger bidones: poco antes de que se acabe el agua que cabe en la bici, mejor en una parada o fuente. */
+function suggestWaterKm() {
+  const F = fuel(), mlh = mlPerHour() || 500, ml = F.bottles.find((b) => !b.pick)?.ml || 600;
+  const hOn = (Math.max(1, F.holders || 2) * ml) / mlh;
+  const dEnd = R.distAtTime(S.track.points, S.tl.t, Math.min(hOn * 0.85 * 3600000, S.tl.total * 0.9));
+  const cands = [...stations(), ...fountains()].filter((x) => x.d >= dEnd * 0.4 && x.d <= dEnd + 300).sort((a, b) => b.d - a.d);
+  return Math.max(500, Math.round(cands.length ? cands[0].d : dEnd));
+}
 const waterNameAt = (d) => { const f = fountains().filter((x) => Math.abs(x.d - d) <= 300).sort((a, b) => Math.abs(a.d - d) - Math.abs(b.d - d))[0]; return f ? (f.name || 'Fuente') : ''; };
 /** Los puntos de agua que vas a usar: tus rellenos (si el plan está activo) y las paradas con agua. Es lo que va a las chuletas. */
 function usedWaterNow() {
@@ -1537,7 +1555,7 @@ function usedWaterNow() {
 }
 function drinkObj() {
   const F = fuel(), byId = foodsById();
-  return R.drinkPlan(S.tl.total, { mlh: mlPerHour(), bottles: R.bottlesFrom(F.bottles, (d) => R.timeAt(S.track.points, S.tl.t, d)), refills: [...refillsNow().map((r) => r.ms), ...stationRefills().map((x) => x.ms)], refill: F.refillWith === 'igual' ? null : byId[F.refillWith] });
+  return R.drinkPlan(S.tl.total, { mlh: mlPerHour(), bottles: R.bottlesFrom(F.bottles, (d) => R.timeAt(S.track.points, S.tl.t, d)), refills: [...refillsNow().map((r) => r.ms), ...stationRefills().map((x) => x.ms)], refill: F.refillWith === 'igual' ? null : byId[F.refillWith], holders: F.holders });
 }
 const cafMax = () => (S.pace.mode === 'power' ? 3 * S.pace.rider : 200);
 /** Tomas: las tuyas (si has tocado alguna) o el plan automático con tu despensa. */
@@ -1710,6 +1728,8 @@ function fuelHtml(tomas) {
   const bottleHc = F.bottles.filter((b) => !(b.pick && b.pick.d >= S.track.distance)).reduce((a, b) => a + b.hc, 0), hDrink = mlh > 0 ? drink.capacity / mlh : 0, hcPerH = hDrink > 0 ? bottleHc / hDrink : 0;
   const naH = tot.na / hrs;
   const naRef = tC !== null ? R.sodiumRange(tC, sweatKind(), T / 60000) : null;
+  const fl = tC !== null ? R.fluidRange(tC, fluidSweat()) : null, holders = F.holders || 2, ml0 = F.bottles.find((b) => !b.pick)?.ml || 600;
+  const fills = Math.ceil(drink.need / ml0), refNeed = Math.max(0, Math.ceil(drink.need / (ml0 * holders)) - 1), xSug = drink.over > 0 ? suggestWaterKm() : 0;
   const naOn = !!F.naAuto, naAuto = naOn && !!naRef && !naRef.skip, naT = naOn ? (naAuto ? naRef.mid : null) : F.naTarget;
   // tomas propias que aún llevan alimentos que ya no marcas en la despensa
   const stale = F.tomas ? [...new Set(F.tomas.flatMap((x) => x.items).filter((it) => it.id !== R.AVIT_FOOD.id && it.id !== 'gen' && !byId[it.id]?.on).map((it) => it.food?.name || byId[it.id]?.name || 'un alimento'))] : [];
@@ -1774,10 +1794,20 @@ function fuelHtml(tomas) {
       <small class="muted bnote">${b.auto === false ? 'Sodio puesto por ti (0 si lo tomas aparte, en cápsulas)' : 'Sodio automático: unos 10 mg por g de hidratos'}</small>
       <button class="chipbtn" data-act="bottle-del" data-i="${k}" aria-label="Quitar el bidón ${k + 1}">Quitar</button></div>`).join('')}</div>
     <div class="row"><button class="chipbtn" data-act="bottle-add" ${F.bottles.length >= 6 ? 'disabled' : ''}>+ Añadir bidón</button></div>
+    <label class="inline">Sitios para bidón en la bici <select data-fuel="holders" aria-label="Cuántos bidones caben en la bici">${[1, 2, 3, 4].map((n) => `<option value="${n}" ${holders === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    ${drink.over > 0 ? `<p class="warn-inline">Solo caben ${holders} en la bici y has puesto ${holders + drink.over} al salir. ¿Son rellenos o los coges más adelante?</p>
+      <div class="row"><button class="btn small" data-act="over-refill">Son rellenos: rellenar en el km ${km(xSug)}</button><button class="btn small ghost" data-act="over-pick">Los cojo en el km ${km(xSug)}</button></div>` : ''}
     ${F.bottles.length ? `<div class="lbl">Los mismos hidratos en todos</div><div class="chipsrow">${[0, 30, 60, 90, 120].map((g) => `<button class="chipbtn" data-act="bottle-all" data-g="${g}">${g} g</button>`).join('')}</div>` : ''}
     <label>Al rellenar, los bidones llevan<select data-fuel="refillWith"><option value="igual" ${F.refillWith === 'igual' ? 'selected' : ''}>Lo mismo que al salir</option>${drinks.map((f) => `<option value="${esc(f.id)}" ${F.refillWith === f.id ? 'selected' : ''}>${f.icon} ${esc(f.name)}</option>`).join('')}</select></label>
     <label class="inline">Bebes <input type="number" data-fuel="mlh" value="${Math.round(mlh)}" min="200" max="1500" step="50" inputmode="numeric" style="width:6rem"> ml/h
       <small class="muted">${F.mlh ? '(tu cantidad)' : `(orientativo${tC !== null ? ` con ${int(tC)} °C de media` : ''})`}</small></label>
+    <div class="sodio">
+      <div class="tg"><span class="lbl">Sudas</span><div class="seg mini">${[['low', 'Poco'], ['normal', 'Normal'], ['high', 'Mucho']].map(([k, l]) => `<button type="button" data-act="sweatml" data-v="${k}" class="${fluidSweat() === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <p class="hint">${fl ? `Referencia general con ${int(tC)} °C de media prevista: <b>${fl.lo}–${fl.hi} ml/h</b>. Bebe según la sed, dentro del rango, y no acabes pesando más que al salir.` : 'Sin previsión de temperatura: pon tú cuánto bebes.'}</p>
+      ${F.mlh ? `<button class="chipbtn" data-act="fluid-auto">Usar el orientativo (${fl ? fl.mid : 500} ml/h)</button>` : ''}
+      ${F.mlh > 1000 ? '<p class="warn-inline">Más de 1.000 ml/h solo si te has pesado antes y después y sudas tanto, y con sodio: beber de más con agua sola puede causar hiponatremia.</p>' : ''}
+      <p class="hint">Para ${nf1.format(hrs)} h necesitas unos ${nf1.format(drink.need / 1000)} l: con bidones de ${ml0} ml son ${fills} llenado${fills > 1 ? 's' : ''}. En la bici caben ${holders}${refNeed > 0 ? `, así que rellena (o coge más) ${refNeed > 1 ? `unas ${refNeed} veces` : 'una vez'}` : ''}.</p>
+    </div>
     <p class="${drink.runOut !== null ? 'bad' : ''}">${drink.runOut !== null
       ? `Te quedas sin agua hacia el <b>km ${km(runKm)}</b> (${hm(S.start + drink.runOut)}). Para toda la salida necesitas unos ${nf1.format(drink.need / 1000)} l y llevas ${nf1.format(drink.carried / 1000)} l al salir${drink.picked ? ` más ${nf1.format(drink.picked / 1000)} l que coges por el camino` : ''}.`
       : `Te llega el agua para toda la salida (unos ${nf1.format(drink.need / 1000)} l${nRef ? `, con ${nRef} relleno${nRef > 1 ? 's' : ''}${stRef.length ? ` (${stRef.length} en avituallamientos)` : ''}` : ''}).`}</p>
@@ -1785,7 +1815,12 @@ function fuelHtml(tomas) {
     ${stNext ? `<button class="btn small" data-act="st-water" data-i="${stNext.i}">${ic('flag')} Rellenar en el avituallamiento del km ${km(stNext.d)}</button>` : ''}
     ${drink.runOut !== null && F.bottles.length && runKm > 500 ? `<div class="row">${fNext && fNext.d > 300 ? `<button class="btn small" data-act="refill-add" data-d="${fNext.d}">💧 Rellenar en la fuente del km ${km(fNext.d)}</button>` : ''}
       <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Rellenar en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}${fNext ? '' : ' (en un pueblo o bar)'}</button></div>` : ''}
-    ${F.refills.length ? `<ul class="mini-list">${refillsNow().map((r, i) => `<li><div><b>${ic('drop')} Relleno en el km ${km(r.d)}${r.font ? ` · ${esc(r.font)}` : ''}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(refillName())}</small></div><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
+    <div class="lbl">Dónde rellenas</div>
+    <ul class="mini-list">${refillsNow().map((r, i) => `<li><div><b>${ic('drop')} ${r.font ? esc(r.font) : 'Relleno'}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(refillName())}</small></div><span class="unit"><input type="number" data-refkm="${i}" value="${(r.d / 1000).toFixed(1)}" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" aria-label="Km del relleno ${i + 1}" style="width:5rem"> km</span><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar el relleno ${i + 1}">✕</button></li>`).join('')}${stRef.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">${hm(S.start + x.ms)} · parada en el km ${km(x.d)}: se cuenta como relleno</small></div></li>`).join('')}</ul>
+    ${!F.refills.length && !stRef.length ? '<p class="hint">Todavía no has marcado dónde rellenas. Añade una fuente o un km y la app calcula dónde se acaba el agua.</p>' : ''}
+    <div class="refadd"><label>Añadir relleno en<select id="refill-src">${fountains().slice(0, 40).map((f) => `<option value="${Math.round(f.d)}">${esc(f.name || 'Fuente')} · km ${km(f.d)}</option>`).join('')}<option value="km">Otro km…</option></select></label>
+      <label>Km<span class="unit"><input id="refill-km" type="number" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" placeholder="p. ej. 40" style="width:5rem"> km</span></label>
+      <button class="btn small" data-act="refill-pick">+ Añadir relleno</button></div>
 
     ${hourHtml}
     ${hpUse ? '<p class="hint">Con tu hora tipo no se usa el reparto automático.</p>' : `    <div class="seg narrow"><button data-feedmode="smart" class="${S.feedMode === 'smart' ? 'on' : ''}">Inteligente</button><button data-feedmode="manual" class="${S.feedMode === 'manual' ? 'on' : ''}">Cada X min</button></div>
@@ -2433,7 +2468,30 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'pantry-reset') { if (confirm('¿Volver a los gramos de fábrica? Se borran tus alimentos propios.')) { const own = pantry().filter((f) => f.id.startsWith('mio-')).map((f) => f.id); store.del(K_PANTRY); own.forEach(dropFood); pantrySheet(); update(); } }
   else if (act === 'stock') { if (!keepOwn()) return; const F = fuel(), id = b.dataset.id; F.stock[id] = Math.max(0, (F.stock[id] || 0) + +b.dataset.n); F.tomas = null; update(); }
-  else if (act === 'bottle-add') { const F = fuel(); if (F.bottles.length < 6) { const l = F.bottles[F.bottles.length - 1] || { ml: 600, hc: 30 }; F.bottles.push({ ml: l.ml, hc: l.hc, na: l.na ?? R.autoNa(l.hc), auto: l.auto }); } update(); }
+  else if (act === 'bottle-add') {
+    const F = fuel();
+    if (F.bottles.length < 6) {
+      const l = F.bottles[F.bottles.length - 1] || { ml: 600, hc: 30 }, nb = { ml: l.ml, hc: l.hc, na: l.na ?? R.autoNa(l.hc), auto: l.auto };
+      // con los sitios de la bici llenos, el bidón nuevo se coge más adelante (no sale contigo)
+      if (F.bottles.filter((x) => !x.pick).length >= (F.holders || 2)) { nb.pick = { d: suggestWaterKm() }; toast(`Ese bidón lo coges en el km ${km(nb.pick.d)}: en la bici caben ${F.holders || 2}`); }
+      F.bottles.push(nb);
+    }
+    update();
+  }
+  else if (act === 'over-refill' || act === 'over-pick') {
+    const F = fuel(), over = Math.max(0, F.bottles.filter((x) => !x.pick).length - (F.holders || 2)), d = suggestWaterKm();
+    if (act === 'over-pick') { let n = over; for (let i = F.bottles.length - 1; i >= 0 && n > 0; i--) if (!F.bottles[i].pick) { F.bottles[i].pick = { d }; n--; } }
+    else { let n = over; for (let i = F.bottles.length - 1; i >= 0 && n > 0; i--) if (!F.bottles[i].pick) { F.bottles.splice(i, 1); n--; } if (!addRefillAt(d)) toast('Ahí ya tienes un relleno', true); }
+    update();
+  }
+  else if (act === 'fluid-auto') { fuel().mlh = null; update(); }
+  else if (act === 'sweatml') { store.set(K_SWEAT_ML, b.dataset.v); update(); }
+  else if (act === 'refill-pick') {
+    const v = document.getElementById('refill-src')?.value, d = v === 'km' ? Math.round(parseFloat(document.getElementById('refill-km')?.value) * 1000) : +v;
+    if (!Number.isFinite(d) || d <= 0 || d > S.track.distance) return toast('Pon un km dentro de la ruta', true);
+    if (!addRefillAt(d)) return toast('Ahí ya tienes un relleno, una parada o un bidón', true);
+    update(); toast('Relleno añadido: también irá como aviso al ciclocomputador');
+  }
   else if (act === 'bottle-del') { fuel().bottles.splice(+b.dataset.i, 1); update(); }
   else if (act === 'bottle-all') { const g = +b.dataset.g; for (const x of fuel().bottles) { x.hc = g; if (x.auto !== false) x.na = R.autoNa(g); } update(); }
   else if (act === 'hour-add-slot') hourEdit((h) => { const used = new Set(h.slots.map((x) => x.min)); h.slots.push({ min: [15, 45, 0, 30, 5, 10, 20, 25, 35, 40, 50, 55].find((m) => !used.has(m)) ?? 0, items: [] }); h.slots.sort((x, y) => x.min - y.min); });
@@ -2441,10 +2499,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'hour-step') hourEdit((h) => { const sl = h.slots[+b.dataset.s], it = sl?.items[+b.dataset.i]; if (!it) return; it.n += +b.dataset.d; if (it.n < 1) sl.items.splice(+b.dataset.i, 1); else it.n = Math.min(6, it.n); });
   else if (act === 'fuel-refresh') { const F = fuel(); if (!F.tomas) return toast('El plan ya está al día con tu despensa'); if (!confirm('Se rehace el plan con los alimentos que llevas y se pierden los cambios que hayas hecho en las tomas. ¿Seguir?')) return; F.tomas = null; update(); toast('Plan rehecho con tu despensa'); }
   else if (act === 'refill-add') {
-    const F = fuel(), d = Math.max(0, Math.min(S.track.distance, +b.dataset.d));
-    if ([...refillsNow(), ...stationRefills(), ...picksNow()].some((r) => Math.abs(r.d - d) < 300)) return toast('Ahí ya tienes un relleno o un bidón', true);
-    const font = waterNameAt(d);
-    F.refills.push({ ms: R.timeAt(S.track.points, S.tl.t, d), d, ...(font ? { font } : {}) }); F.refills.sort((x, y) => (x.d ?? 0) - (y.d ?? 0));
+    if (!addRefillAt(+b.dataset.d)) return toast('Ahí ya tienes un relleno o un bidón', true);
     update(); toast('Relleno añadido: también irá como aviso al ciclocomputador');
   }
   else if (act === 'bring-add' || act === 'bring-del') {
@@ -2523,10 +2578,19 @@ document.addEventListener('change', (e) => {
   }
   else if (t.dataset.fuel) {
     const F = fuel(), k = t.dataset.fuel;
-    if (k === 'mlh') { const v = parseInt(t.value, 10); F.mlh = Number.isFinite(v) ? Math.max(200, Math.min(1500, v)) : null; }
+    if (k === 'holders') F.holders = Math.max(1, Math.min(4, parseInt(t.value, 10) || 2));
+    else if (k === 'mlh') { const v = parseInt(t.value, 10); F.mlh = Number.isFinite(v) ? Math.max(200, Math.min(1500, v)) : null; }
     else if (k === 'naTarget') { F.naAuto = false; const v = parseInt(t.value, 10); F.naTarget = Number.isFinite(v) && v > 0 ? Math.max(100, Math.min(2500, v)) : null; }
     else F[k] = t.value;
     update();
+  }
+  else if (t.dataset.refkm !== undefined) {
+    const F = fuel(), i = +t.dataset.refkm, r = F.refills[i], d = Math.round(parseFloat(t.value) * 1000);
+    if (!r) return;
+    if (!Number.isFinite(d) || d <= 0 || d > S.track.distance) { toast('Pon un km dentro de la ruta', true); return update(); }
+    if ([...refillsNow().filter((_, j) => j !== i), ...stationRefills(), ...picksNow()].some((x) => Math.abs(x.d - d) < 300)) { toast('Ahí ya tienes un relleno, una parada o un bidón', true); return update(); }
+    r.d = d; delete r.ms; const font = waterNameAt(d); if (font) r.font = font; else delete r.font;
+    F.refills.sort((x, y) => (x.d ?? 0) - (y.d ?? 0)); update();
   }
   else if (t.dataset.ststop !== undefined) {
     const w = S.wps[+t.dataset.ststop]; if (!w) return;
