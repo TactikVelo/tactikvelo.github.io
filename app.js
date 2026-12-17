@@ -991,8 +991,9 @@ function renderTop() {
   }
   document.getElementById('top').innerHTML = `
     <div class="brief">
-      <p class="eyebrow">${dayShort(S.start)} · ${R.TERRAIN[S.pace.terrain].label}</p>
+      <p class="eyebrow">${dayShort(S.start)}</p>
       <h2 class="bt"><span class="bt-n">${esc(S.name)}</span><span class="bt-s">// ${km(t.distance)} km</span></h2>
+      <p class="tline num">${dur(S.tl.total)} // ${km(t.distance)} km // +${int(t.gain)} m // ${esc(R.TERRAIN[S.pace.terrain].label)}${S.range ? ` // tramo de ${km(S.full.distance)} km` : ''}</p>
       ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
       <div class="kgrid" role="group" aria-label="Resumen de la salida">
         <label class="k k-big k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
@@ -2770,7 +2771,7 @@ function renderRest() {
       <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Horas de paso previstas (para el «compañero virtual»; van con fecha de 2020 para que Garmin las acepte, el ritmo es el mismo)</label>
       ${simpHtml()}
       <button class="btn primary" data-act="fit">Descargar .FIT (Garmin / Wahoo)</button>
-      <p class="hint">Incluye iconos nativos y avisos sonoros para Próximos puntos (Up Ahead).</p>
+      <p class="hint" id="fitnote">${fitNote()}</p>
       <button class="btn" data-act="gpx">Descargar .gpx</button>
       ${FA('equipo', 'Equipo para la salida', true, true, (() => { const g = gearItems(); const n = g.items.length, d = g.items.filter((x) => g.st.done[x.id]).length; return n ? `${d}/${n}` : ''; })())}
       ${gearHtml()}
@@ -2820,9 +2821,15 @@ const SIMP_OPTS = [3000, 2000, 1000];
 function exportIdx() {
   const max = +S.exp.simp || 0, n = S.track.points.length;
   if (!max || n <= max) return null;
-  const key = `${S.id}|${n}|${max}`;
+  const key = `${S.id}|${S.reversed ? 'r' : 'n'}|${S.range ? S.range.join('-') : ''}|${n}|${max}`;
   if (!S.simpCache || S.simpCache.key !== key) S.simpCache = { key, idx: R.simplifyRoute(S.track.points, max) };
   return S.simpCache.idx;
+}
+/** Muros que van al archivo: los mismos de la vista rápida (juntos si están a menos de 1 km, como mucho 8) y el más duro de cada puerto. */
+function exportWalls() {
+  if (S.wallsWhy) return [];
+  const wr = R.wallRows(S.walls, S.climbs.map((c) => ({ start: c.start, end: c.end, cat: catOf(c) })));
+  return [...wr.rows, ...wr.inner.values()].sort((x, y) => x.d - y.d);
 }
 /** Los avisos del .gpx y del .fit: cada uno con su coordenada, su km (`d`) y su icono de Garmin (`ty`). */
 function exportData() {
@@ -2830,9 +2837,9 @@ function exportData() {
   const P = S.track.points, wps = [], usedF = usedFountains();
   const pt = (d) => R.pointAt(P, d);
   if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, d: w.d, ty: 'generic', name: w.name, desc: `${wpType(w.type)[2]} · km ${km(w.d)}`, sym: wpType(w.type)[3] }); });
-  if (S.exp.walls && !S.wallsWhy) S.walls.forEach((w) => {
-    const d = Math.max(0, w.start - 150), p = pt(d); // el aviso salta 150 m antes de que empiece
-    wps.push({ lat: p.lat, lon: p.lon, name: R.wallLabel(w), desc: `Muro del ${Math.round(w.avg * 100)} por ciento, ${Math.round(w.length)} m, empieza en el km ${km(w.start)}`, sym: 'Danger Area', d, ty: 'danger' });
+  if (S.exp.walls && !S.wallsWhy) exportWalls().forEach((w) => {
+    const d = Math.max(0, w.d - 150), p = pt(d); // el aviso salta 150 m antes de que empiece
+    wps.push({ lat: p.lat, lon: p.lon, name: R.wallLabel(w), desc: `Muro del ${Math.round(w.avg * 100)} por ciento, ${Math.round(w.length)} m, empieza en el km ${km(w.d)}`, sym: 'Danger Area', d, ty: 'danger' });
   });
   if (S.exp.climbs) S.climbs.forEach((c, i) => { const p = pt(c.start), nm = climbName(c); wps.push({ lat: p.lat, lon: p.lon, d: c.start, ty: CAT_ICON[catOf(c)] || 'summit', name: nm ? R.garminName(nm) : `Subida ${i + 1}`, desc: `${nm ? `${nm} - ` : ''}${km(c.length)} km al ${pct(c.avg)}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ''), sym: 'Summit' }); });
   if (S.exp.tomas && S.feeding) {
@@ -2864,6 +2871,17 @@ function exportFIT() {
   const bytes = buildCourseFit({ name: name.slice(0, 15), points: P, tSec: real ? tt.map((x) => x / 1000) : null, withTime: real, baseUnixMs: R.pastStart(S.start),
     cps: wps.map((w) => ({ d: w.d, lat: w.lat, lon: w.lon, name: w.name, type: w.ty })), ascent: S.track.gain });
   return { blob: new Blob([bytes], { type: 'application/octet-stream' }), file: `${base}.fit`, n: Math.min(250, wps.length), cut: Math.max(0, wps.length - 250) };
+}
+/** Texto bajo «Descargar .FIT»: cuántos avisos lleva el archivo, por tipo, con lo mismo que `exportFIT`. */
+function fitNote() {
+  let wps;
+  try { wps = exportData().wps; } catch { return 'Incluye iconos nativos y avisos sonoros para Próximos puntos (Up Ahead).'; }
+  if (!wps.length) return 'Sin avisos: marca arriba qué quieres que te avise el ciclocomputador.';
+  const by = { comida: 0, agua: 0, subidas: 0, muros: 0, 'tuyos': 0 };
+  for (const w of wps) by[w.ty === 'food' ? 'comida' : w.ty === 'water' ? 'agua' : w.ty === 'danger' ? 'muros' : w.ty === 'generic' ? 'tuyos' : 'subidas']++;
+  const n = Math.min(250, wps.length), cut = wps.length - n;
+  const det = Object.entries(by).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(', ');
+  return `Lleva ${n} aviso${n === 1 ? '' : 's'} con icono nativo y aviso sonoro en Próximos puntos: ${det}.${cut ? ` El Garmin admite 250: quedan fuera ${cut}, los últimos.` : ''}`;
 }
 /** Fuentes en las que rellenas según el plan: las que caen a ≤300 m de un relleno o de la recogida de un bidón. [{ f, ms }] */
 function usedFountains() {
@@ -3910,7 +3928,7 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.invPockets !== undefined) { store.set(K_POCKETS, t.checked); update(); }
   else if (t.dataset.inv) { const rows = invRows(invData()), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay()); if (t.checked) st.done[t.dataset.inv] = true; else delete st.done[t.dataset.inv]; store.set(K_INV(S.id), st); }
   else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
-  else if (t.dataset.exp) S.exp[t.dataset.exp] = t.checked;
+  else if (t.dataset.exp) { S.exp[t.dataset.exp] = t.checked; const fn = document.getElementById('fitnote'); if (fn) fn.textContent = fitNote(); }
   else if (t.dataset.expn) { S.exp[t.dataset.expn] = +t.value; update(); }
   else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }
   else if (t.id === 'windanim') { S.windAnim = t.checked; t.closest('.lchip')?.classList.toggle('on', t.checked); saveLast(); windAnimToggle(); }

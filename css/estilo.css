@@ -880,3 +880,5 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 .types button svg.ic { flex: none; width: 1.2em; height: 1.2em; margin: 0; }
 .cnum.wp { display: inline-flex; align-items: center; justify-content: center; }
 .cnum.wp svg.ic { width: 14px; height: 14px; margin: 0; color: var(--text); }
+
+.brief .tline { margin: .1rem 0 .6rem; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }

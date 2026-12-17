@@ -8,8 +8,8 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - **Un solo aspecto: blanco técnico** (no hay variante oscura ni «Modo sol»; la clave antigua `tv-theme` se borra al arrancar). Fondo `#F4F6F8`, celdas blancas, tinta y botones primarios marino `#0B111E`, líneas rectas de 1 px (`#CBD5E1`; marino para jerarquía), radios de 2–4 px, cero degradados, cero sombras con desenfoque y cero cristal (`backdrop-filter`); lo vigilan los tests de `tests/marca.test.mjs`. El volt, el cian y el ámbar `#FF9900` solo van como **relleno con tinta y filete marino** (en blanco no llegan a 3:1): el texto y las líneas finas de dato usan `--tick` (oliva), `--meteo` y `--warn`. El track del mapa es volt con carcasa marino. La cabecera es blanca con una línea marino de 1 px.
 - **Dónde estás:** la sección abierta lleva la cabecera en marino, se queda pegada bajo la cabecera mientras la recorres y oculta su descripción; el bloque abierto de dentro lleva una regla marino a la izquierda. Cerrado es blanco con «+».
 - Tipografía local, sin servicios externos: Inter (texto) y Saira (logotipo y cifras grandes), en `fonts/` con sus licencias.
-- Mapa: teselas normales de OpenStreetMap, sin filtro (solo la ficha para compartir, que sigue oscura, las oscurece con `ctx.filter`; si el navegador no lo admite, sale clara).
-- La ficha para compartir sigue oscura (`card.js`): pasará a clara en la fase 2 del rediseño, junto con los emojis de la despensa. La chuleta ya es clara (se imprime).
+- Mapa: teselas normales de OpenStreetMap, sin filtro (también en la ficha para compartir).
+- La ficha para compartir (`card.js`) y la chuleta son claras. Ninguna pantalla pinta emojis (ver «Ficha y despensa sin emojis»).
 - Las claves de `localStorage` son `tv-*`. La primera vez se copian las antiguas `ruta-*` sin borrarlas.
 
 ## Lo que falta (ideas ya pensadas)
@@ -173,3 +173,9 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - **Tomas:** `tomaIcons(f)` devuelve claves de icono (`['bolt','fork']`), no texto; cada sitio las pinta a su manera (HTML con `ic`, trazo SVG en el perfil con `pIcon`). El marcador del mapa lleva `title` con la hora y el km.
 - **Chuleta de comida:** sin icono por línea. La prueba de `tests/marca.test.mjs` impide emojis (rangos 1F300-1FAFF y 2600-27BF) en `card.js`, `chuleta.js` y `tubo.js`.
 - **Sin emojis en la interfaz:** los tipos de waypoint (`WP_TYPES`, la segunda posición es la clave del icono de línea y `wpIc(id)` lo pinta), la tabla del tiempo (`R.weatherLabel` devuelve `[clave, texto]`), el texto de compartir (solo texto) y los avisos (⚠ ✂ ✔). La prueba de `tests/marca.test.mjs` cubre también `app.js` y `logic.js`; solo permite los campos de datos `icon: '…'` de los alimentos, que se conservan por compatibilidad con lo guardado y no se leen.
+
+## Exportación al ciclocomputador
+- Los muros del .gpx/.fit son los mismos que la vista rápida: `exportWalls()` = filas de `R.wallRows` (juntos si están a menos de 1 km, como mucho 8) más el más duro de cada puerto. Antes se exportaba cada tramo suelto y el recuento no cuadraba.
+- La nota bajo «Descargar .FIT» (`fitNote()`) cuenta lo que lleva el archivo por tipo (comida, agua, subidas, muros, tuyos) con la misma lista que `exportFIT`, y avisa si pasa de 250.
+- La caché de la simplificación (`exportIdx`) depende también de `S.reversed` y `S.range`: invertir la ruta ya no reutiliza índices del otro sentido.
+- Línea técnica del briefing (`.tline`): `duración // km // +desnivel // disciplina`, y «tramo de N km» si hay un tramo elegido.
