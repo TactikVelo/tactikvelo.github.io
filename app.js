@@ -449,14 +449,38 @@ function weekHtml() {
   }
   return `<div class="weekbox"><b>Próximos días</b>${inner}</div>`;
 }
+// ---------- Viento por hora de salida ----------
+/** Salidas candidatas de un día (cada hora, con luz y con previsión para toda la ruta): km de cara, a favor y racha máxima. */
+function windCands(day) {
+  const first = Array.isArray(S.wx) ? S.wx[0] : S.wx, last = first?.hourly?.time?.length ? first.hourly.time[first.hourly.time.length - 1] * 1000 : 0;
+  const ds = S.samples.map((q) => q.d), total = S.track.distance, out = [];
+  for (let st = Math.max(day, Math.ceil(Date.now() / 3600000) * 3600000); st < day + 86400000; st += 3600000) {
+    if (st + S.tl.total > last) break;
+    if (darkMinutes(st, st + S.tl.total) > 15) continue;
+    out.push({ st, ...R.windKm(ds, R.weatherAlong(S.samples, etasFor(st), S.wx), total) });
+  }
+  return out;
+}
+const windOf = (st) => ({ st, ...R.windKm(S.samples.map((q) => q.d), st === S.start && S.along ? S.along : R.weatherAlong(S.samples, etasFor(st), S.wx), S.track.distance) });
+function windBlock(day) {
+  const cands = windCands(day);
+  if (!cands.length) return { top: '', table: '' };
+  const baseSt = startOfDay(S.start) === day ? S.start : BEST.sel ?? null;
+  const base = baseSt !== null ? windOf(baseSt) : null, ins = base ? R.windInsight([base, ...cands], base) : null;
+  const minHead = Math.min(...cands.map((c) => c.head)), k1 = (m) => int(m / 1000);
+  const top = ins ? `<div class="windins" role="note"><b>OPTIMIZACIÓN DE VIENTO</b><p>Si sales a las <span class="num">${hm(ins.st)}</span> en vez de a las <span class="num">${hm(base.st)}</span>, ${ins.saveKm >= 1 ? `te ahorras <span class="num">${k1(ins.saveKm * 1000)} km</span> de viento en contra` : `bajas <span class="num">${int(ins.savePenalty)} km/h</span> la media de viento de cara`}.</p><button class="btn small" data-act="best-apply" data-st="${ins.st}">Aplicar hora recomendada (${hm(ins.st)})</button></div>` : '';
+  const row = (c) => `<button type="button" class="wrow${c.head === minHead ? ' lo' : ''}${Math.abs(c.st - (baseSt ?? -1)) < 1800000 ? ' cur' : ''}" data-act="best-pick" data-st="${c.st}"><b class="num">${hm(c.st)}</b><span class="num">${k1(c.head)} km CARA</span><span class="num">${k1(c.favor)} km FAVOR</span><span class="num">RACHAS MÁX ${int(c.gust)} km/h</span>${c.gust >= 65 ? `<em class="rbadge ${c.gust >= 80 ? 'bad' : 'warn'}">RIESGO RACHAS</em>` : ''}</button>`;
+  return { top, table: `<div class="wtable" role="group" aria-label="Viento por hora de salida"><div class="lbl">Viento según la hora de salida</div>${cands.map(row).join('')}</div>` };
+}
 function openBest() { BEST.open = true; BEST.sel = null; renderBest(); if (!dialog.open) dialog.showModal(); fetchWeek(); }
 function renderBest() {
   const day = startOfDay(S.start), today = startOfDay(Date.now());
   const label = day === today ? 'Hoy' : day === today + 86400000 ? 'Mañana' : dayShort(day);
-  let body;
+  let body, wb = { top: '', table: '' };
   if (S.wxErr) body = `<p class="warn">${esc(S.wxErr)}</p>`;
   else if (!S.wx || S.wxLoading) body = '<p class="hint">Cargando la previsión…</p>';
   else {
+    wb = windBlock(day);
     const best = bestOfDay(day);
     const first = Array.isArray(S.wx) ? S.wx[0] : S.wx, h = first.hourly;
     const hourAt = (k, ms) => R.interpHourly(h.time, h[k], ms);
@@ -464,6 +488,7 @@ function renderBest() {
     body = `${best ? `<div class="tip"><small class="eyebrow">Recomendado</small>Para toda la salida, con luz, menos viento y menos lluvia: <b>a las ${hm(best.st)}</b>, ${int(best.w.temp)} °C y viento de ${int(best.w.wind)} km/h al salir.
         <br><button class="btn small" data-act="best-apply" data-st="${best.st}">Salir a las ${hm(best.st)}</button></div>`
       : '<p class="warn">Ese día ya no da tiempo a hacer la ruta con la previsión disponible.</p>'}
+      ${wb.table}
       ${sel !== null ? `<p class="readout"><b>${hm(sel)}</b>: ${int(hourAt('temperature_2m', sel))} °C, viento ${int(hourAt('wind_speed_10m', sel))} km/h (rachas ${int(hourAt('wind_gusts_10m', sel))} km/h), lluvia ${int(hourAt('precipitation_probability', sel) ?? 0)} %</p>` : ''}
       ${dayChart(day, h, sel)}
       ${sel !== null ? `<button class="btn primary block" data-act="best-apply" data-st="${sel}">Salir a las ${hm(sel)}</button>` : ''}
@@ -471,7 +496,7 @@ function renderBest() {
       <p class="hint">Toca la gráfica para elegir otra hora.</p>`;
   }
   dialog.innerHTML = `<div class="dlg best"><h3>Mejor hora de salida <button class="linkbtn" data-act="best-close" aria-label="Cerrar">✕</button></h3>
-    ${weekHtml()}<div class="daynav"><button class="btn small" data-act="best-day" data-n="-1" ${day <= today ? 'disabled' : ''} aria-label="Día anterior">‹</button><b>${label}</b>
+    ${wb.top}${weekHtml()}<div class="daynav"><button class="btn small" data-act="best-day" data-n="-1" ${day <= today ? 'disabled' : ''} aria-label="Día anterior">‹</button><b>${label}</b>
       <button class="btn small" data-act="best-day" data-n="1" ${day >= today + 14 * 86400000 ? 'disabled' : ''} aria-label="Día siguiente">›</button></div>${body}</div>`;
 }
 const DW = 340, DH = 180, DP = { l: 30, r: 30, t: 16, b: 22 };
@@ -3150,6 +3175,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'del-rec') { store.set(K_REC, store.get(K_REC, []).filter((x) => x.id !== b.dataset.id)); showRecent(); }
   else if (act === 'best') openBest();
   else if (act === 'best-close') dialog.close();
+  else if (act === 'best-pick') { BEST.sel = +b.dataset.st; renderBest(); }
   else if (act === 'week-retry') { WEEK.json = null; fetchWeek(); }
   else if (act === 'best-day') { S.start += +b.dataset.n * 86400000; BEST.sel = null; retime(); update(); fetchWeather(); }
   else if (act === 'best-apply') { S.start = +b.dataset.st; dialog.close(); retime(); update(); fetchWeather(); toast(`Salida a las ${hm(S.start)}`); }

@@ -672,3 +672,20 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 #s1sum[data-lvl="bad"] { color: var(--bad); font-weight: 600; }
 .qv-alerts .risk { margin: .3rem 0; }
 .check.sec2 { font-size: .85rem; color: var(--muted); }
+
+/* Mejor hora: viento por hora de salida (el cian es solo para los datos de viento) */
+.windins { border: 1px solid var(--meteo); border-radius: var(--r-s); padding: .6rem .7rem; margin: .5rem 0; display: grid; gap: .4rem; }
+.windins b { font: 700 .7rem/1 var(--mono); letter-spacing: var(--track); text-transform: uppercase; color: var(--meteo); }
+.windins p { margin: 0; font-size: .92rem; }
+.wtable { display: grid; margin: .6rem 0; border: 1px solid var(--line-strong); border-radius: var(--r-s); }
+.wtable .lbl { padding: .45rem .6rem; border-bottom: 1px solid var(--line); }
+.wrow { display: grid; grid-template-columns: 3.2rem 1fr 1fr; gap: .15rem .6rem; align-items: center; text-align: left; min-height: 44px; padding: .4rem .6rem; background: none; color: var(--text); border: 0; border-top: 1px solid var(--line); font: 500 .8rem/1.25 var(--mono); cursor: pointer; }
+.wrow:first-of-type { border-top: 0; }
+.wrow b { font-weight: 700; }
+.wrow span { color: var(--meteo); }
+.wrow span:nth-of-type(3) { grid-column: 2 / 3; color: var(--muted); }
+.wrow.lo { box-shadow: inset 3px 0 0 var(--meteo); }
+.wrow.cur b::after { content: ' ·'; color: var(--muted); }
+.wrow:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.rbadge { grid-column: 3 / 4; font: 700 .62rem/1 var(--mono); letter-spacing: var(--track); padding: .2rem .35rem; border-radius: 2px; justify-self: start; background: var(--warn); color: #0B111E; }
+.rbadge.bad { background: var(--bad); }

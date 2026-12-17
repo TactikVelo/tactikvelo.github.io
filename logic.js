@@ -1665,6 +1665,38 @@ export function groupBrief({ name = '', day = '', start = '', end = '', km = nul
   if (risk) l.push(`Ojo: ${risk}`);
   return l.filter(Boolean).slice(0, 8).join('\n');
 }
+/**
+ * Viento relativo a lo largo de la ruta para una hora de salida: cada muestra manda sobre el tramo que la rodea
+ * (de la mitad con la anterior a la mitad con la siguiente). `ds`: distancia de cada muestra (m); `wx`: weatherAlong de esa salida.
+ * Devuelve { head, favor, cross, calm } en metros, `penalty` (km/h: media sobre toda la ruta de la componente de cara, 0 si no hay),
+ * `gust` (racha máxima, km/h) y `gustAt` (m donde ocurre). Sin viento en las muestras, todo a 0.
+ */
+export function windKm(ds, wx, total) {
+  const n = Math.min(ds.length, wx.length), out = { head: 0, favor: 0, cross: 0, calm: 0, penalty: 0, gust: 0, gustAt: null };
+  if (!n || !(total > 0)) return out;
+  let pen = 0;
+  for (let k = 0; k < n; k++) {
+    const w = wx[k];
+    if (!w || w.wind === undefined || !w.rel) continue;
+    const a = k === 0 ? 0 : (ds[k - 1] + ds[k]) / 2, b = k === n - 1 ? total : (ds[k] + ds[k + 1]) / 2, len = Math.max(0, b - a);
+    const key = w.rel.kind === 'cara' ? 'head' : w.rel.kind === 'favor' ? 'favor' : w.rel.kind === 'poco' ? 'calm' : 'cross';
+    out[key] += len; pen += Math.max(0, w.rel.head) * len;
+    if (Number.isFinite(w.gust) && w.gust > out.gust) { out.gust = w.gust; out.gustAt = ds[k]; }
+  }
+  out.penalty = pen / total;
+  return out;
+}
+/**
+ * Compara salidas candidatas por el viento. `cands`: [{ st, head, favor, penalty, gust, ... }]; `base`: la de referencia (la que tienes puesta).
+ * Si hay una candidata con >10 km menos de viento de cara (o >5 km/h menos de media) que `base`, devuelve { st, saveKm, savePenalty }; si no, null.
+ */
+export function windInsight(cands, base) {
+  if (!base || !cands?.length) return null;
+  const best = cands.filter((c) => c.st !== base.st).reduce((b, c) => (!b || c.head < b.head ? c : b), null);
+  if (!best) return null;
+  const saveKm = (base.head - best.head) / 1000, savePenalty = base.penalty - best.penalty;
+  return saveKm > 10 || savePenalty > 5 ? { st: best.st, saveKm, savePenalty } : null;
+}
 /** Tiempo por horas: la salida y una fila por hora (cada 2 h si dura más de 8), como mucho `max` filas. */
 export function hourlyRows(along, { max = 8 } = {}) {
   const a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.eta));

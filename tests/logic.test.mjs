@@ -1392,3 +1392,24 @@ test('resumen para la grupeta: líneas limpias, sin inventar lo que falta', asyn
   assert.ok(!/lluvia/.test(R.groupBrief({ name: 'R', rain: 10 })), 'lluvia pequeña no sale');
   assert.match(R.groupBrief({ name: 'R', ports: { n: 1, best: null } }), /1 puerto$/m);
 });
+
+test('viento por hora de salida: km de cara/favor, penalización y comparación', async () => {
+  const R = await import('../logic.js');
+  const ds = [0, 20000, 40000, 60000], total = 80000;
+  const mk = (kind, head, gust = 20) => ({ wind: 20, gust, rel: { kind, head } });
+  const a = R.windKm(ds, [mk('cara', 20), mk('cara', 20), mk('favor', -20), mk('lateral', 0)], total);
+  assert.equal(a.head, 30000 + 0, 'los dos primeros tramos de cara: de 0 a 30 km');
+  assert.ok(Math.abs(a.head - 30000) < 1 && Math.abs(a.favor - 20000) < 1 && Math.abs(a.cross - 30000) < 1, 'cara 30, favor 20, lateral 30');
+  assert.equal(a.head + a.favor + a.cross + a.calm, total, 'todo el recorrido queda repartido');
+  assert.ok(Math.abs(a.penalty - 20 * 30000 / total) < 1e-9, 'media de la componente de cara sobre la ruta');
+  assert.equal(R.windKm(ds, [mk('cara', 20, 70), mk('poco', 2, 30), mk('favor', -5), mk('favor', -5)], total).gustAt, 0);
+  assert.equal(R.windKm(ds, [mk('cara', 20, 70), mk('poco', 2, 30), mk('favor', -5), mk('favor', -5)], total).gust, 70);
+  assert.deepEqual(R.windKm([], [], 10), { head: 0, favor: 0, cross: 0, calm: 0, penalty: 0, gust: 0, gustAt: null });
+  assert.deepEqual(R.windKm(ds, [{ wind: undefined }, {}, {}, {}], total).head, 0, 'sin previsión no suma nada');
+  const base = { st: 1, head: 50000, penalty: 12 }, c1 = { st: 2, head: 15000, penalty: 4 }, c2 = { st: 3, head: 44000, penalty: 10 };
+  const ins = R.windInsight([base, c1, c2], base);
+  assert.equal(ins.st, 2); assert.equal(Math.round(ins.saveKm), 35);
+  assert.equal(R.windInsight([base, c2], base), null, 'ahorro de 6 km y 2 km/h: no llega al umbral');
+  assert.equal(R.windInsight([{ st: 1, head: 20000, penalty: 12 }, { st: 2, head: 19000, penalty: 5 }], { st: 1, head: 20000, penalty: 12 })?.st, 2, 'basta con 5 km/h menos de media');
+  assert.equal(R.windInsight([base], base), null);
+});
