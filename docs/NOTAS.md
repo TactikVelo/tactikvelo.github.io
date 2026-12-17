@@ -83,3 +83,11 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ## Divulgación progresiva (tiempo y vista rápida)
 - Sección 03: la leyenda del fondo de viento sale una sola vez arriba de las gráficas (dentro de `chartsHtml()`, solo con «Perfil de fondo»); cada gráfica solo nombra sus series. Por defecto viento, temperatura y lluvia/nubes; «Más datos (humedad, UV)» añade las otras dos.
 - Vista rápida: se esconden los puntos sin acción (`R.qvActionable`: toma sin alimentos, parada sin parada/agua/comida). Se agrupa por horas con todas las filas y se filtra después, así una hora floja sigue viéndose; la marca «siguiente» pasa a la primera fila visible. Botón «Mostrar puntos sin acción (N)» (`QVS.all`, en memoria). `nextUp` ya no cuenta tomas vacías.
+
+
+## Avisos de seguridad, km compartido y plantillas (diciembre)
+- **Reglas de riesgo** (`R.riskRules`, pura): rachas (≥55 km/h aviso, ≥70 peligro), sensación bajo cero (peligro en una subida o en los 6 km tras la cima), rachas laterales en la cima de un puerto con categoría (≥65), tramo sin agua con ≥28 °C (usa `bottleSpans`, no recalcula), muro con viento de cara ≥35 y sodio del plan por debajo del rango con ≥30 °C. Solo datos y una acción; no repiten «Qué ponerse» (`ref: 'ropa'` enlaza ahí). Se ven bajo el título de la sección 1 (3 y «N más»), en el resumen cerrado (la más grave) y en la vista rápida; «Ocultar» se guarda por ruta (`S.riskOff`) y vuelve si sube la gravedad.
+- **Km compartido:** tocar una gráfica del tiempo, el perfil, el mapa o una fila de la vista rápida fija `S.cursorD` (`focusAt`); la vista rápida marca la fila más cercana y baja a ella al abrir (solo antes de salir). `reverse` limpia el cursor.
+- **Etiquetas de km del mapa:** el paso sale de los metros por píxel (no de las curvas): alejado, cada 40 u 80 km; se apartan de puertos, tomas, fuentes y waypoints (al otro lado del track antes de quitarlas).
+- **Hidratos:** tres plantillas (Rodaje suave 40, Ritmo de marcha 80, Competición/Ultra 100 g/h) más «Manual»; un toque rehace el plan. El sodio sale de la temperatura, no de la intensidad.
+- **.gpx:** por defecto solo las fuentes en las que rellenas según el plan (`usedFountains`, ≤300 m de un relleno o de recoger un bidón; un solo aviso por sitio), con la opción secundaria de todas las demás.

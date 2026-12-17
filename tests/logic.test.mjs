@@ -1331,3 +1331,49 @@ test('vista rápida: qué filas piden hacer algo', () => {
   for (const k of ['start', 'finish', 'climb-start', 'climb-top', 'climb', 'refill', 'pick', 'wp']) assert.equal(R.qvActionable({ kind: k }), true, k);
   assert.equal(R.qvActionable(null), false);
 });
+
+test('alertas de seguridad: rachas y frío bajo cero, con gravedad y sin datos no inventan', async () => {
+  const R = await import('../logic.js');
+  const w = (d, o = {}) => ({ d, wind: 10, gust: 20, feels: 12, temp: 12, ...o });
+  assert.deepEqual(R.safetyAlerts({ along: [] }), []);
+  assert.deepEqual(R.safetyAlerts({ along: [{ d: 0 }, { d: 5000 }] }), [], 'sin viento ni sensación: nada');
+  assert.deepEqual(R.safetyAlerts({ along: [w(0), w(5000)] }), []);
+  const a1 = R.safetyAlerts({ along: [w(0), w(40000, { gust: 58 })] });
+  assert.equal(a1.length, 1); assert.equal(a1[0].level, 'warn'); assert.match(a1[0].text, /Rachas 58 km\/h hacia el km 40/);
+  assert.equal(R.safetyAlerts({ along: [w(0), w(40000, { gust: 74 })] })[0].level, 'bad');
+  const climbs = [{ start: 30000, end: 38000, name: 'Port X' }];
+  const c1 = R.safetyAlerts({ along: [w(0), w(34000, { feels: -3 })], climbs });
+  assert.equal(c1[0].level, 'bad'); assert.match(c1[0].text, /Sensación -3 °C hacia el km 34 \(Port X\)/);
+  assert.equal(R.safetyAlerts({ along: [w(0), w(90000, { feels: -1 })], climbs })[0].level, 'warn', 'frío fuera de subida y bajada: ámbar');
+  assert.equal(R.safetyAlerts({ along: [w(0), w(42000, { feels: -2 })], climbs })[0].level, 'bad', 'en la bajada tras la cima también');
+  const both = R.safetyAlerts({ along: [w(0, { feels: -1 }), w(10000, { gust: 80 })], climbs });
+  assert.deepEqual(both.map((x) => x.level), ['bad', 'warn'], 'rojo antes que ámbar');
+  assert.match(R.safetyAlerts({ along: [w(0), w(40000, { gust: 74 })], off: 20000 })[0].text, /km 60/, 'con tramo, km de la ruta entera');
+});
+
+test('reglas de riesgo: combinaciones, sin duplicar y sin previsión no evalúa', async () => {
+  const R = await import('../logic.js');
+  const w = (d, o = {}) => ({ d, wind: 10, gust: 20, feels: 15, temp: 15, rel: { kind: 'favor' }, ...o });
+  assert.deepEqual(R.riskRules({ along: [] }), []);
+  assert.deepEqual(R.riskRules({ along: [{ d: 0 }, { d: 9000 }] }), [], 'sin viento/temperatura: nada');
+  const big = { start: 100000, end: 112000, gain: 800, length: 12000, avg: 0.067, name: 'Port' };
+  assert.ok(R.climbCategory(big), 'el puerto del test tiene categoría');
+  const lat = R.riskRules({ along: [w(0), w(110000, { gust: 70, rel: { kind: 'lateral' } })], climbs: [big] });
+  assert.equal(lat.length, 1, 'la regla de la cima sustituye a la de rachas del mismo sitio');
+  assert.equal(lat[0].level, 'bad'); assert.match(lat[0].text, /Rachas laterales de 70 km\/h en la cima del km 112/); assert.match(lat[0].hint, /perfil alto/);
+  assert.equal(R.riskRules({ along: [w(0), w(110000, { gust: 70, rel: { kind: 'cara' } })], climbs: [big] })[0].id, 'rachas', 'sin viento lateral queda la de rachas');
+  const along = [w(0, { temp: 30 }), w(40000, { temp: 31 }), w(80000, { temp: 33 }), w(120000, { temp: 30 })];
+  const seco = R.riskRules({ along, dry: [{ d0: 62000, d1: 125000, ms: 2.5 * 3600000 }], mlh: 700, fountains: [{ d: 70000, off: 120, name: 'F' }] });
+  assert.equal(seco[0].level, 'bad'); assert.match(seco[0].text, /Del km 62 al 125 no hay agua prevista y harán 33 °C/); assert.match(seco[0].hint, /1750 ml.*fuente cerca del km 70 \(a 120 m\)/);
+  assert.deepEqual(R.riskRules({ along: [w(0), w(80000)], dry: [{ d0: 62000, d1: 125000, ms: 9e6 }] }), [], 'sin calor no hay aviso');
+  assert.deepEqual(R.riskRules({ along, dry: [{ d0: 62000, d1: 70000, ms: 9e6 }] }), [], 'tramo corto: nada');
+  assert.match(R.riskRules({ along, dry: [{ d0: 62000, d1: 125000, ms: 9e6 }], mlh: null })[0].hint, /sin fuentes marcadas/);
+  const muro = R.riskRules({ along: [w(0), w(50000, { wind: 38, rel: { kind: 'cara' } })], walls: [{ start: 50000, end: 50300, avg: 0.14 }] });
+  assert.equal(muro[0].level, 'warn'); assert.match(muro[0].text, /Muro del km 50 \(14 %\) con 38 km\/h de viento de cara/);
+  assert.deepEqual(R.riskRules({ along: [w(0), w(50000, { wind: 20, rel: { kind: 'cara' } })], walls: [{ start: 50000, end: 50300, avg: 0.14 }] }), [], 'viento flojo no cuenta');
+  const na = R.riskRules({ along, na: { perH: 100, sweat: 'normal', durMin: 360 } });
+  assert.equal(na[0].id, 'sodio'); assert.match(na[0].hint, /se suele llevar de/);
+  assert.deepEqual(R.riskRules({ along, na: { perH: 900, sweat: 'normal', durMin: 360 } }), [], 'con sodio suficiente no avisa');
+  const all = R.riskRules({ along: [w(0, { feels: -2 }), w(60000, { gust: 60 })], max: 1 });
+  assert.equal(all.length, 1, 'respeta el tope');
+});

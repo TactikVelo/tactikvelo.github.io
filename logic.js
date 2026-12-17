@@ -1569,6 +1569,75 @@ export function rideAlerts({ start, end, sun = null, along = [] } = {}) {
   }
   return out.slice(0, 3);
 }
+/**
+ * Alertas de seguridad con gravedad: rachas fuertes y sensación térmica bajo cero.
+ * `warn` = ámbar, `bad` = rojo. Solo datos, sin consejos. Las muestras de `along` van separadas
+ * varios km, así que el texto dice «hacia el km».
+ * Rachas: ≥55 km/h aviso, ≥70 km/h peligro. Frío (sensación <0 °C): peligro en una subida o en los 6 km
+ * siguientes a su cima (la bajada, donde más enfría); aviso en el resto.
+ */
+export function safetyAlerts({ along = [], climbs = [], off = 0 } = {}) {
+  const a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.d)), out = [];
+  if (!a.length) return out;
+  const g = a.filter((w) => Number.isFinite(w.gust));
+  if (g.length) {
+    const top = g.reduce((b, w) => (w.gust > b.gust ? w : b), g[0]);
+    if (top.gust >= 55) out.push({ id: 'rachas', level: top.gust >= 70 ? 'bad' : 'warn', d: top.d, text: `Rachas ${Math.round(top.gust)} km/h hacia el km ${Math.round((top.d + off) / 1000)}` });
+  }
+  const f = a.filter((w) => Number.isFinite(w.feels ?? w.temp));
+  const cold = f.filter((w) => (w.feels ?? w.temp) < 0);
+  if (cold.length) {
+    const low = cold.reduce((b, w) => ((w.feels ?? w.temp) < (b.feels ?? b.temp) ? w : b), cold[0]);
+    const onClimb = (w) => climbs.some((c) => w.d >= c.start - 500 && w.d <= c.end + 6000);
+    const hit = cold.find(onClimb) || low, hard = onClimb(hit), v = Math.round(hit.feels ?? hit.temp);
+    const nm = hard ? climbs.find((c) => hit.d >= c.start - 500 && hit.d <= c.end + 6000)?.name : null;
+    out.push({ id: 'frio', ref: 'ropa', level: hard ? 'bad' : 'warn', d: hit.d, text: `Sensación ${v} °C hacia el km ${Math.round((hit.d + off) / 1000)}${nm ? ` (${nm})` : ''}` });
+  }
+  return out.sort((x, y) => (x.level === y.level ? 0 : x.level === 'bad' ? -1 : 1));
+}
+/**
+ * Reglas de riesgo: combinaciones que se pueden ver antes de salir. Solo datos y una acción concreta, sin consejos de salud.
+ * Reutiliza lo que ya calculan el plan de agua, los muros y el sodio orientativo (no los recalcula) y no repite
+ * lo que ya dice «Qué ponerse» (`ref: 'ropa'` lleva ahí). Devuelve [{ id, level: 'bad'|'warn', d, text, hint?, ref? }],
+ * rojos antes que ámbar y por km, como mucho `max`. Sin previsión (`along` vacío) no evalúa nada.
+ *  dry: [{ d0, d1, ms }] tramos sin agua (m, ms); fountains: [{ d, off, name }]; walls: [{ start, end, avg }];
+ *  mlh: ml/h previstos; na: { perH, sweat, durMin } solo si el plan de comida está activo.
+ */
+export function riskRules({ along = [], climbs = [], walls = [], dry = [], fountains = [], mlh = null, na = null, off = 0, max = 8 } = {}) {
+  const a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.d));
+  if (!a.length) return [];
+  const K = (d) => Math.round((d + off) / 1000), near = (d, lim) => { const w = a.reduce((b, x) => (Math.abs(x.d - d) < Math.abs(b.d - d) ? x : b), a[0]); return Math.abs(w.d - d) <= lim ? w : null; };
+  const out = safetyAlerts({ along, climbs, off });
+  // rachas laterales en la cima de un puerto con categoría (el viento cruzado pesa más con ruedas de perfil alto)
+  for (const c of climbs || []) {
+    if (!climbCategory(c)) continue;
+    const w = near(c.end, 3000);
+    if (w && w.rel?.kind === 'lateral' && Number.isFinite(w.gust) && w.gust >= 65) {
+      out.push({ id: `cima-${Math.round(c.end / 10000)}`, level: 'bad', d: c.end, text: `Rachas laterales de ${Math.round(w.gust)} km/h en la cima del km ${K(c.end)}`, hint: 'Con ruedas de perfil alto, ojo en la cima' });
+      const i = out.findIndex((x) => x.id === 'rachas' && Math.abs(x.d - c.end) < 5000); if (i >= 0) out.splice(i, 1);
+    }
+  }
+  // tramo sin agua con calor
+  for (const g of dry || []) {
+    const inside = a.filter((w) => w.d >= g.d0 && w.d <= g.d1), t = Math.max(...(inside.length ? inside : [near(g.d0, 1e9)]).map((w) => w.temp ?? -99));
+    if (!(t >= 28) || !(g.d1 - g.d0 >= 15000)) continue;
+    const need = Number.isFinite(mlh) && g.ms > 0 ? Math.round(((mlh * g.ms) / 3600000) / 50) * 50 : null;
+    const f = (fountains || []).filter((x) => x.d >= g.d0 - 2000 && x.d <= g.d1 && (x.off ?? 0) <= 500).sort((x, y) => x.d - y.d)[0];
+    const parts = [need ? `Te harían falta unos ${need} ml` : null, f ? `fuente cerca del km ${K(f.d)}${f.off >= 30 ? ` (a ${Math.round(f.off)} m)` : ''}` : 'sin fuentes marcadas en el tramo'].filter(Boolean);
+    out.push({ id: `seco-${Math.round(g.d0 / 10000)}`, ref: 'agua', level: t >= 33 || g.ms >= 3 * 3600000 ? 'bad' : 'warn', d: g.d0, text: `Del km ${K(g.d0)} al ${K(g.d1)} no hay agua prevista y harán ${Math.round(t)} °C`, hint: parts.join(' · ') });
+  }
+  // muro con viento de cara fuerte
+  for (const m of walls || []) {
+    const w = near(m.start, 3000);
+    if (w && w.rel?.kind === 'cara' && w.wind >= 35) out.push({ id: `muro-${Math.round(m.start / 10000)}`, level: 'warn', d: m.start, text: `Muro del km ${K(m.start)} (${Math.round((m.avg ?? 0) * 100)} %) con ${Math.round(w.wind)} km/h de viento de cara` });
+  }
+  // sodio del plan por debajo del rango orientativo con calor
+  if (na && Number.isFinite(na.perH)) {
+    const tmax = Math.max(...a.map((w) => w.temp ?? -99)), r = tmax >= 30 ? sodiumRange(tmax, na.sweat, na.durMin) : null;
+    if (r && !r.skip && na.perH < r.lo * 0.7) out.push({ id: 'sodio', ref: 'sodio', level: 'warn', d: 0, text: `Sodio del plan: ${Math.round(na.perH)} mg/h con hasta ${Math.round(tmax)} °C`, hint: `Para ese calor se suele llevar de ${r.lo} a ${r.hi} mg/h` });
+  }
+  return out.sort((x, y) => (x.level === y.level ? x.d - y.d : x.level === 'bad' ? -1 : 1)).slice(0, max);
+}
 /** Tiempo por horas: la salida y una fila por hora (cada 2 h si dura más de 8), como mucho `max` filas. */
 export function hourlyRows(along, { max = 8 } = {}) {
   const a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.eta));

@@ -650,3 +650,25 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 
 .wleg { margin: .2rem 0 .5rem; } .wleg .muted { color: var(--muted); }
 .qv-quiet { color: var(--muted); font-size: .8rem; padding: .3rem .1rem; list-style: none; }
+
+/* Vista rápida: la fila del punto elegido en el mapa/perfil/gráficas */
+.qv-row.pick { box-shadow: inset 3px 0 0 var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.qv-row.pick::before { content: attr(data-pick); grid-column: 1 / -1; display: block; font: 600 .62rem/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 .15rem; }
+
+/* Avisos de seguridad (reglas de riesgo): ámbar = aviso, rojo = peligro; además del color, la palabra */
+.risks { list-style: none; margin: .5rem 0 .2rem; padding: 0; display: grid; gap: .4rem; }
+.risk { color: var(--text); border: 1px solid var(--line-strong); border-left-width: 3px; border-radius: var(--r-s); padding: .5rem .65rem; display: grid; gap: .15rem; background: var(--card); overflow-wrap: anywhere; }
+.risk.warn { border-color: var(--warn); background: var(--warn-bg); }
+.risk.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--card)); }
+.risk .rl { font: 500 .9rem/1.3 var(--mono); }
+.risk .rl b { font: 700 .66rem/1 var(--mono); letter-spacing: var(--track); text-transform: uppercase; margin-right: .4rem; padding: .15rem .35rem; border-radius: 2px; background: var(--warn); color: #0B111E; }
+.risk.bad .rl b { background: var(--bad); }
+.risk small { color: var(--muted); font-size: .8rem; }
+.risk .ra { display: flex; flex-wrap: wrap; gap: .2rem .9rem; }
+.risk .ra .linkbtn { min-height: 44px; padding: 0 .1rem; }
+.risk-more { margin: .3rem 0; }
+.risk-more > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font: 600 .75rem/1 var(--mono); letter-spacing: var(--track); text-transform: uppercase; color: var(--muted); }
+#s1sum[data-lvl="warn"] { color: var(--warn); }
+#s1sum[data-lvl="bad"] { color: var(--bad); font-weight: 600; }
+.qv-alerts .risk { margin: .3rem 0; }
+.check.sec2 { font-size: .85rem; color: var(--muted); }
