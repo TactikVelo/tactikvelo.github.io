@@ -354,3 +354,10 @@ details.more > summary, details.sec details > summary:not(.subhead):not(.sechead
 .seg button, .seg.mini button { min-height: 44px; }
 .leaflet-touch .leaflet-bar a, .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
 .leaflet-bar .maplayers a.layersbtn, .maplayers a.layersbtn { width: auto; min-width: 44px; padding: 0 12px; height: 44px; line-height: 44px; display: block; text-align: center; }
+
+/* Zoom de las gráficas del tiempo */
+.czbar { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .3rem; }
+.czbar button { min-height: 44px; min-width: 44px; padding: 0 .8rem; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--card); color: var(--text); font: 700 1.1rem var(--font); }
+.czbar button:last-child { font-size: .9rem; }
+.czbar button:disabled { opacity: .45; }
+.czhint { margin: 0 0 .4rem; }

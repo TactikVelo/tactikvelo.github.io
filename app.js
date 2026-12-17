@@ -1812,8 +1812,8 @@ function niceTicks(lo, hi, n = 4) {
   return out;
 }
 function chartSvg(id) {
-  const c = CHARTS[id], A = S.along.filter((w) => w.wind !== undefined), total = S.tl.total;
-  const tx = (ms) => CP.l + (ms / total) * (CW - CP.l - CP.r);
+  const c = CHARTS[id], A = S.along.filter((w) => w.wind !== undefined), total = S.tl.total, [w0, w1] = cwin();
+  const tx = (ms) => CP.l + ((ms - w0) / (w1 - w0)) * (CW - CP.l - CP.r);
   const vals = c.series.flatMap(([k]) => A.map((w) => w[k]).filter((v) => v !== null && v !== undefined));
   if (!vals.length) return '<p class="hint">Sin datos para esta gráfica.</p>';
   let lo = c.range ? c.range[0] : Math.min(...vals), hi = c.range ? c.range[1] : Math.max(...vals);
@@ -1838,11 +1838,11 @@ function chartSvg(id) {
   }
   if (c.daylight) A.forEach((w, i) => { if (i < A.length - 1 && w.isDay) g += `<rect x="${tx(w.eta - S.start)}" y="${CP.t - 9}" width="${tx(A[i + 1].eta - S.start) - tx(w.eta - S.start) + .5}" height="5" fill="var(--k-luz)"/>`; });
   const grid = ticks.map((v) => `<line x1="${CP.l}" x2="${CW - CP.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${CP.l - 4}" y="${y(v) + 3.5}" text-anchor="end">${nf1.format(v).replace(/,0$/, '')}</text>`).join('');
-  // horas arriba: salida, cada hora en punto y llegada
-  const hours = [[0, hm(S.start)]];
-  for (let h = Math.ceil(S.start / 3600000) * 3600000; h < S.start + total; h += 3600000) if (tx(h - S.start) - tx(0) > 30 && tx(total) - tx(h - S.start) > 30) hours.push([h - S.start, hm(h)]);
-  hours.push([total, hm(S.start + total)]);
-  const hl = hours.map(([ms, l], i) => `<line x1="${tx(ms)}" x2="${tx(ms)}" y1="${CP.t}" y2="${base}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${tx(ms)}" y="${CP.t - 12}" text-anchor="${i === hours.length - 1 ? 'end' : i ? 'middle' : 'start'}">${l}</text>`).join('');
+  // horas arriba: los extremos de lo que se ve y las horas en punto (o cada 30/15 min si se amplía mucho)
+  const stepMs = (w1 - w0) > 3 * 3600000 ? 3600000 : (w1 - w0) > 90 * 60000 ? 1800000 : 900000, hours = [[w0, hm(S.start + w0)]];
+  for (let h = Math.ceil((S.start + w0) / stepMs) * stepMs; h < S.start + w1; h += stepMs) if (tx(h - S.start) - tx(w0) > 34 && tx(w1) - tx(h - S.start) > 34) hours.push([h - S.start, hm(h)]);
+  hours.push([w1, hm(S.start + w1)]);
+  const hl = hours.map(([ms, l], i) => `<line x1="${tx(ms)}" x2="${tx(ms)}" y1="${CP.t}" y2="${base}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${tx(ms)}" y="${CP.t - 12}" text-anchor="${i === hours.length - 1 ? 'end' : i === 0 ? 'start' : 'middle'}">${l}</text>`).join('');
   const lines = c.series.map(([k], si) => {
     const pts = A.filter((w) => w[k] !== null && w[k] !== undefined).map((w) => `${tx(w.eta - S.start).toFixed(1)},${y(w[k]).toFixed(1)}`).join(' ');
     return `<polyline points="${pts}" fill="none" stroke="${serCol(c, si)}" stroke-width="2.2" ${si ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round"/>`;
@@ -1855,7 +1855,8 @@ function chartSvg(id) {
       return v === null ? '' : `<circle cx="${x}" cy="${y(v)}" r="4.5" fill="${serCol(c, si)}" stroke="#fff" stroke-width="1.5"/>`;
     }).join('');
   }
-  return `<svg class="wchart" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="${esc(c.title)}">${g}${grid}${hl}${lines}${cur}</svg>`;
+  const clip = `<clipPath id="cz-${id}"><rect x="${CP.l}" y="0" width="${CW - CP.l - CP.r}" height="${CH}"/></clipPath>`;
+  return `<svg class="wchart" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="${esc(c.title)}"><defs>${clip}</defs>${grid}<g clip-path="url(#cz-${id})">${g}${lines}${cur}</g>${hl}</svg>`;
 }
 /** Valor de una serie en el instante ms (desde la salida), interpolando entre puntos de previsión. */
 function valueAt(k, ms) {
@@ -1881,15 +1882,63 @@ function chartsHtml() {
       ${read}${chartSvg(id)}</div>`;
   }).join('');
   const left = Object.keys(CHARTS).filter((k) => !S.charts.includes(k));
-  return `${blocks}<div class="row" style="margin-top:.6rem">${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
+  const [z0, z1] = cwin(), zoomed = !!S.cwin;
+  const zbar = `<div class="czbar" role="group" aria-label="Zoom de las gráficas"><button type="button" data-act="cz-out" aria-label="Alejar">−</button><button type="button" data-act="cz-in" aria-label="Acercar">+</button><button type="button" data-act="cz-prev" aria-label="Ir hacia atrás" ${zoomed ? '' : 'disabled'}>‹</button><button type="button" data-act="cz-next" aria-label="Ir hacia delante" ${zoomed ? '' : 'disabled'}>›</button><button type="button" data-act="cz-all" ${zoomed ? '' : 'disabled'}>Toda la ruta</button></div>
+    <p class="hint czhint">${zoomed ? `Ves de ${hm(S.start + z0)} a ${hm(S.start + z1)} (km ${km(dAt(z0))} a ${km(dAt(z1))}). ` : ''}Pellizca con dos dedos para acercar, o usa los botones.</p>`;
+  return `${zbar}${blocks}<div class="row" style="margin-top:.6rem">${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
     <button class="linkbtn" data-act="chart-all">Ver todos</button>` : ''}</div>`;
 }
 function renderCharts() { const el = document.getElementById('wcharts'); if (el && S.along) el.innerHTML = chartsHtml(); }
+/** Ventana de tiempo común a las gráficas del tiempo: [desde, hasta] en ms desde la salida (toda la ruta si no se amplía). */
+const cwin = () => S.cwin || [0, S.tl.total];
+const CZ = { ptrs: new Map(), g: null, raf: 0 };
+function czMsAt(svg, clientX, win = cwin()) {
+  const r = svg.getBoundingClientRect(), fx = ((clientX - r.left) / r.width) * CW;
+  return Math.max(win[0], Math.min(win[1], win[0] + ((fx - CP.l) / (CW - CP.l - CP.r)) * (win[1] - win[0])));
+}
+function setCwin(a, b) {
+  const T = S.tl.total, minSpan = Math.min(T, 10 * 60000), span = Math.max(minSpan, Math.min(T, b - a)), lo = Math.max(0, Math.min(T - span, a));
+  S.cwin = span >= T - 1 ? null : [lo, lo + span];
+  renderCharts();
+}
+function czZoom(factor, center) {
+  const [a, b] = cwin(), c = center ?? (a + b) / 2, span = (b - a) / factor, f = (c - a) / (b - a || 1);
+  setCwin(c - f * span, c - f * span + span);
+}
+function czPan(dir) { const [a, b] = cwin(), step = (b - a) * 0.6 * dir; setCwin(a + step, b + step); }
+function czSchedule(fn) { cancelAnimationFrame(CZ.raf); CZ.raf = requestAnimationFrame(fn); }
+function czGesture() {
+  const pts = [...CZ.ptrs.values()];
+  if (pts.length < 2) { CZ.g = null; return; }
+  const svg = document.querySelector('.wchart'); if (!svg) return;
+  const [p, q] = pts, mid = (p.x + q.x) / 2, win = cwin();
+  CZ.g = { dist0: Math.max(12, Math.abs(p.x - q.x)), win, anchor: czMsAt(svg, mid, win), f0: (((mid - svg.getBoundingClientRect().left) / svg.getBoundingClientRect().width) * CW - CP.l) / (CW - CP.l - CP.r) };
+}
+function czMove() {
+  if (!CZ.g || CZ.ptrs.size < 2) return;
+  const svg = document.querySelector('.wchart'); if (!svg) return;
+  const [p, q] = [...CZ.ptrs.values()], g = CZ.g, mid = (p.x + q.x) / 2, r = svg.getBoundingClientRect();
+  const span = (g.win[1] - g.win[0]) * (g.dist0 / Math.max(12, Math.abs(p.x - q.x))), f = ((((mid - r.left) / r.width) * CW) - CP.l) / (CW - CP.l - CP.r);
+  czSchedule(() => setCwin(g.anchor - f * span, g.anchor - f * span + span));
+}
+const czOnChart = (e) => e.target.closest?.('.wchart') || e.target.closest?.('#wcharts');
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest?.('.wchart')) return;
+  CZ.ptrs.set(e.pointerId, { x: e.clientX });
+  if (CZ.ptrs.size === 2) { const box = document.getElementById('wcharts'); for (const id of CZ.ptrs.keys()) { try { box.setPointerCapture(id); } catch {} } czGesture(); }
+}, true);
+document.addEventListener('pointermove', (e) => { if (!CZ.ptrs.has(e.pointerId)) return; CZ.ptrs.set(e.pointerId, { x: e.clientX }); czMove(); });
+const czUp = (e) => { if (CZ.ptrs.delete(e.pointerId)) { CZ.g = null; if (CZ.ptrs.size === 1) czGesture(); } };
+document.addEventListener('pointerup', czUp); document.addEventListener('pointercancel', czUp);
+document.addEventListener('wheel', (e) => {
+  const svg = e.target.closest?.('.wchart');
+  if (!svg || !(e.ctrlKey || e.shiftKey)) return;
+  e.preventDefault(); const f = Math.exp(-e.deltaY * 0.004); czZoom(f, czMsAt(svg, e.clientX));
+}, { passive: false });
 function chartPick(ev) {
+  if (CZ.ptrs.size > 1) return;
   const svg = ev.target.closest('.wchart');
-  const r = svg.getBoundingClientRect();
-  const fx = ((ev.clientX - r.left) / r.width) * CW;
-  S.tCursor = Math.max(0, Math.min(S.tl.total, ((fx - CP.l) / (CW - CP.l - CP.r)) * S.tl.total));
+  S.tCursor = czMsAt(svg, ev.clientX);
   renderCharts();
 }
 
@@ -2585,6 +2634,11 @@ document.addEventListener('click', async (e) => {
   else if (act === 'wp-here') { map?.closePopup(); wpDialog(+b.dataset.d); }
   else if (act === 'map-me') { e.preventDefault(); map.locate({ enableHighAccuracy: true, timeout: 10000 }); }
   else if (act === 'layers') { e.preventDefault(); const lp = document.getElementById('layerpanel'); if (lp) { lp.hidden = !lp.hidden; layersUi(); } }
+  else if (act === 'cz-in') czZoom(1.6);
+  else if (act === 'cz-out') czZoom(1 / 1.6);
+  else if (act === 'cz-prev') czPan(-1);
+  else if (act === 'cz-next') czPan(1);
+  else if (act === 'cz-all') setCwin(0, S.tl.total);
   else if (act === 'layers-none') { for (const [k] of LAYERS) S[k] = false; layersApplied(); }
   else if (act === 'layers-all') { for (const [k] of LAYERS) S[k] = true; layersApplied(); }
   else if (act === 'zoom-w') { S.zoomW = +b.dataset.w; saveLast(); renderProfile(); }
