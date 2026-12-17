@@ -732,3 +732,13 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .riskbar .rtop { flex: 1; min-width: 0; font: 500 .82rem/1.2 var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .riskbar[open] .rtop { display: none; }
 .riskbar > .risks { margin: 0; padding: 0 .5rem .5rem; }
+
+/* Veredicto de la salida: una tarjeta, con la palabra además del color */
+.verdict { margin: .6rem 0; padding: .5rem .65rem; border: 1px solid var(--line-strong); border-left-width: 3px; border-radius: 2px; background: var(--card); display: grid; gap: .25rem; }
+.verdict.go { border-left-color: var(--ok); } .verdict.warn { border-left-color: var(--warn); } .verdict.bad { border-left-color: var(--bad); }
+.verdict .vlabel { font: 700 .78rem var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.verdict.go .vlabel { color: var(--ok); } .verdict.warn .vlabel { color: var(--warn); } .verdict.bad .vlabel { color: var(--bad); }
+.verdict .vline { font-size: .86rem; line-height: 1.35; }
+.verdict .vchip { font: .72rem var(--mono); color: var(--muted); letter-spacing: .02em; }
+.verdict .vchip b { letter-spacing: .06em; color: var(--text); }
+.verdict .vchip.mud-medio b { color: var(--warn); } .verdict .vchip.mud-alto b { color: var(--bad); } .verdict .vchip.mud-bajo b { color: var(--ok); }

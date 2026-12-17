@@ -780,6 +780,7 @@ function renderPlan() {
 
 function update() {
   if (!S.track) return;
+  ensureMud();
   syncBottles();
   saveLast();
   if (BEST.open && dialog.open) renderBest();
@@ -807,10 +808,55 @@ function riskList() {
     try { dry = R.bottleSpans(drinkObj(), T).filter((x) => x.dry).map((x) => ({ d0: R.distAtTime(P, S.tl.t, x.ms0), d1: R.distAtTime(P, S.tl.t, x.ms1), ms: x.ms1 - x.ms0 })); } catch { dry = []; }
   }
   const nt = S.feeding ? naTargetNow() : null;
-  const all = R.riskRules({ along: S.along, climbs: S.climbs || [], walls: S.wallsWhy ? [] : S.walls || [], dry, fountains: S.showFont || S.feeding ? fountains() : [], mlh: S.feeding ? mlPerHour() : null, na: Number.isFinite(nt) ? { perH: nt, sweat: sweatKind(), durMin: T / 60000 } : null, off: S.range ? S.range[0] : 0 });
+  const all = R.riskRules({ along: S.along, climbs: S.climbs || [], walls: S.wallsWhy ? [] : S.walls || [], dry, fountains: S.showFont || S.feeding ? fountains() : [], mlh: S.feeding ? mlPerHour() : null, na: Number.isFinite(nt) ? { perH: nt, sweat: sweatKind(), durMin: T / 60000 } : null, off: S.range ? S.range[0] : 0, bike: S.pace.terrain });
   const off = S.riskOff || {};
   return all.filter((r) => !(off[r.id] && (off[r.id] === 'bad' || r.level === 'warn')));
 }
+// ---------- Veredicto de la salida y riesgo de barro ----------
+function verdictData() {
+  if (!S.along || !S.track || !S.tl) return null;
+  const v = R.rideVerdict({ start: S.start, end: S.start + S.tl.total, sun: sunTimes(), along: S.along, climbs: S.climbs || [], off: S.range ? S.range[0] : 0, fmt: (ms) => hm(ms) });
+  if (v && S.wxStale) v.line = `${v.line ? `${v.line} · ` : ''}previsión guardada del ${new Date(S.wxStale).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  return v;
+}
+const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const mudAhead = () => Math.round((startOfDay(S.start) - startOfDay(Date.now())) / 86400000);   // días hasta la salida
+const mudKey = () => `${S.id}|${ymd(S.start)}`;
+/** Riesgo de barro (solo gravel y MTB): lluvia de los 3 días anteriores al de la salida, en el centro de la ruta (solo hasta 7 días vista). */
+function mudChip() {
+  const ahead = mudAhead();
+  if (S.pace.terrain === 'road' || ahead < 0 || ahead > 6) return '';
+  const m = S.mud && S.mud.key === mudKey() ? R.mudRisk(S.mud.mm) : null;
+  if (m) return `<span class="vchip mud-${m.level}" title="Lluvia de los 3 días anteriores a la salida, no el estado del suelo"><b>BARRO ${m.level.toUpperCase()}</b> ${nf1.format(m.mm)} mm en 3 días${S.mud.forecast ? ' (incluye previsión)' : ''}</span>`;
+  return S.mudErr === mudKey() ? '<span class="vchip">Barro: sin datos</span>' : '<span class="vchip">Barro: calculando…</span>';
+}
+function verdictHtml() {
+  const v = verdictData();
+  if (!v) return '';
+  return `<div class="verdict ${v.level}" role="status" aria-label="Veredicto de la salida: ${v.label}"><b class="vlabel">${v.label}</b>${v.line ? `<span class="vline">${esc(v.line)}</span>` : ''}${mudChip()}</div>`;
+}
+async function loadMud(key, ahead) {
+  const P = S.track.points, c = R.pointAt(P, P[P.length - 1].d / 2), day = ymd(S.start), today = ymd(Date.now());
+  S.mudLoading = true;
+  try {
+    const res = await fetch(R.mudUrl(c.lat, c.lon, ahead + 1), { signal: AbortSignal.timeout(10000) }), json = await res.json();
+    const r = res.ok ? R.parseMud(json, { day, today }) : null;
+    if (!r) throw new Error('sin datos');
+    S.mud = { key, ...r }; store.set('tv-barro', { key, at: Date.now(), mm: r.mm, forecast: r.forecast });
+  } catch { S.mudErr = key; }
+  S.mudLoading = false; update();
+}
+/** Pide el barro si hace falta (gravel o MTB, salida en los próximos 7 días); mira antes la copia guardada, sin red. */
+function ensureMud() {
+  if (S.pace.terrain === 'road' || !S.track) return;
+  const key = mudKey(), ahead = mudAhead();
+  if (ahead < 0 || ahead > 6 || (S.mud && S.mud.key === key)) return;
+  const sv = store.get('tv-barro', null);
+  if (sv && sv.key === key && Date.now() - sv.at < 3 * 3600000) { S.mud = { key, mm: sv.mm, forecast: !!sv.forecast }; return; }
+  if (S.mudLoading || S.mudErr === key) return;
+  loadMud(key, ahead);
+}
+window.addEventListener('online', () => { if (S.mudErr) { S.mudErr = null; if (S.track) update(); } });
 const RISK_GO = { ropa: ['sec-tiempo', 'Qué ponerse'], agua: ['f-bidones', 'Bidones y agua'], sodio: ['f-bidones', 'Sodio'] };
 function riskHtml() {
   const L = riskList();
@@ -841,6 +887,7 @@ function renderTop() {
         <div class="k${wcls}"><span class="eyebrow">Viento máx.</span><b class="num">${wind}</b><small>${windSub}</small></div>
         <div class="k"><span class="eyebrow">Media</span><b class="num">${nf1.format(t.distance / 1000 / (moving / 3600000))} km/h</b><small>sin viento</small></div>
       </div>
+      ${verdictHtml()}
       ${riskHtml()}
       <button type="button" class="btn block qv-go" data-act="qv-open">Vista rápida · todo de un vistazo</button>
       <div class="rail" role="group" aria-label="Ajustar la salida">
@@ -3044,6 +3091,7 @@ function renderQuick() {
   dlg.innerHTML = `<div class="qv-bar"><h2 id="qv-title" tabindex="-1">Vista rápida</h2><button type="button" class="iconbtn" data-act="qv-close" aria-label="Cerrar la vista rápida">${ic('close')}</button></div>
     <div class="qv-body">
       ${head}
+      ${verdictHtml()}
       ${banner}${gpsMsg}
       ${nowCard}
       ${totals}

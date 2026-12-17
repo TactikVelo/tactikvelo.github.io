@@ -1340,7 +1340,9 @@ test('alertas de seguridad: rachas y frío bajo cero, con gravedad y sin datos n
   assert.deepEqual(R.safetyAlerts({ along: [w(0), w(5000)] }), []);
   const a1 = R.safetyAlerts({ along: [w(0), w(40000, { gust: 58 })] });
   assert.equal(a1.length, 1); assert.equal(a1[0].level, 'warn'); assert.match(a1[0].text, /Rachas 58 km\/h hacia el km 40/);
-  assert.equal(R.safetyAlerts({ along: [w(0), w(40000, { gust: 74 })] })[0].level, 'bad');
+  assert.equal(R.safetyAlerts({ along: [w(0), w(40000, { gust: 74 })] })[0].level, 'warn', 'hasta 75 km/h es aviso, como en el veredicto');
+  assert.equal(R.safetyAlerts({ along: [w(0), w(40000, { gust: 78 })] })[0].level, 'bad');
+  assert.equal(R.safetyAlerts({ along: [w(0), w(40000, { gust: 50 })] }).length, 0, 'justo 50 km/h no avisa');
   const climbs = [{ start: 30000, end: 38000, name: 'Port X' }];
   const c1 = R.safetyAlerts({ along: [w(0), w(34000, { feels: -3 })], climbs });
   assert.equal(c1[0].level, 'bad'); assert.match(c1[0].text, /Sensación -3 °C hacia el km 34 \(Port X\)/);
@@ -1360,7 +1362,9 @@ test('reglas de riesgo: combinaciones, sin duplicar y sin previsión no evalúa'
   assert.ok(R.climbCategory(big), 'el puerto del test tiene categoría');
   const lat = R.riskRules({ along: [w(0), w(110000, { gust: 70, rel: { kind: 'lateral' } })], climbs: [big] });
   assert.equal(lat.length, 1, 'la regla de la cima sustituye a la de rachas del mismo sitio');
-  assert.equal(lat[0].level, 'bad'); assert.match(lat[0].text, /Rachas laterales de 70 km\/h en la cima del km 112/); assert.match(lat[0].hint, /perfil alto/);
+  assert.equal(lat[0].level, 'warn', 'rachas de 70 km/h en la cima: aviso, no peligro (el veredicto no dice NO-GO hasta 75)'); assert.match(lat[0].text, /Rachas laterales de 70 km\/h en la cima del km 112/); assert.match(lat[0].hint, /perfil alto/);
+  assert.equal(R.riskRules({ along: [w(0), w(110000, { gust: 78, rel: { kind: 'lateral' } })], climbs: [big] })[0].level, 'bad');
+  assert.doesNotMatch(R.riskRules({ along: [w(0), w(110000, { gust: 70, rel: { kind: 'lateral' } })], climbs: [big], bike: 'gravel' })[0].hint, /perfil alto/, 'en gravel no habla de ruedas de perfil alto');
   assert.equal(R.riskRules({ along: [w(0), w(110000, { gust: 70, rel: { kind: 'cara' } })], climbs: [big] })[0].id, 'rachas', 'sin viento lateral queda la de rachas');
   const along = [w(0, { temp: 30 }), w(40000, { temp: 31 }), w(80000, { temp: 33 }), w(120000, { temp: 30 })];
   const seco = R.riskRules({ along, dry: [{ d0: 62000, d1: 125000, ms: 2.5 * 3600000 }], mlh: 700, fountains: [{ d: 70000, off: 120, name: 'F' }] });
@@ -1632,4 +1636,61 @@ test('fuelTotals: una hora corta no es «floja» si las dos seguidas llegan', ()
   const t2 = R.fuelTotals(mk(2, 1, 1, 2), {}, 4 * H, { gph: 80 });
   assert.deepEqual(t2.low, [2], 'dos horas seguidas con 48 g sí');
   assert.equal(t2.hours[2].low, true);
+});
+
+test('veredicto de la salida: GO, PRECAUCIÓN y NO-GO con sus razones', () => {
+  const H = 3600000, start = 9 * H, end = 15 * H, sun = { rise: 7 * H, set: 19 * H };
+  const w = (d, o = {}) => ({ d, wind: 12, gust: 25, temp: 15, feels: 15, rainProb: 5, code: 1, ...o });
+  const calm = [w(0), w(40000), w(80000), w(120000)];
+  const fmt = (ms) => `${String(Math.floor(ms / H)).padStart(2, '0')}:00`;
+  const ok = R.rideVerdict({ start, end, sun, along: calm, fmt });
+  assert.equal(ok.level, 'go'); assert.equal(ok.label, 'GO // ÓPTIMO');
+  assert.match(ok.line, /Rachas máx\. 25 km\/h/); assert.match(ok.line, /Sin lluvia prevista/);
+  // precaución: rachas > 50, frío, lluvia > 40, margen del ocaso < 45 min
+  const rachas = R.rideVerdict({ start, end, sun, along: [w(0), w(40000, { gust: 58 }), w(80000, { gust: 61 }), w(120000)], fmt });
+  assert.equal(rachas.level, 'warn'); assert.match(rachas.reasons[0].text, /Rachas máx\. 61 km\/h en km 40–80/);
+  assert.equal(R.rideVerdict({ start, end, sun, along: [w(0, { feels: 3 }), w(40000)], fmt }).level, 'warn');
+  assert.equal(R.rideVerdict({ start, end, sun, along: [w(0, { rainProb: 55 }), w(40000)], fmt }).level, 'warn');
+  const tarde = R.rideVerdict({ start, end: 18.4 * H, sun, along: calm, fmt });
+  assert.equal(tarde.level, 'warn'); assert.match(tarde.line, /Ocaso con 36 min de margen/);
+  assert.doesNotMatch(rachas.line, /Ocaso/, 'con 4 h de margen el ocaso no se menciona');
+  assert.match(R.rideVerdict({ start, end: 16.5 * H, sun, along: [w(0, { gust: 58 })], fmt }).line, /Ocaso con 2 h 30 min de margen/, 'con menos de 3 h sí');
+  // los límites son «mayor que»: justo 50 km/h no avisa
+  assert.equal(R.rideVerdict({ start, end, sun, along: [w(0, { gust: 50 })], fmt }).level, 'go');
+  // NO-GO: rachas > 75 en la cima de un puerto con categoría, tormenta, o llegar de noche
+  const cima = { start: 60000, end: 70000, gain: 700, length: 10000, avg: 0.07, top: 1000 };
+  assert.ok(R.climbCategory(cima), 'el puerto de la prueba tiene categoría');
+  const exp = R.rideVerdict({ start, end, sun, along: [w(0), w(68000, { gust: 78 }), w(120000)], climbs: [cima], fmt });
+  assert.equal(exp.level, 'bad'); assert.equal(exp.label, 'NO-GO // RIESGO'); assert.match(exp.reasons[0].text, /cima expuesta/);
+  const llano = R.rideVerdict({ start, end, sun, along: [w(0), w(20000, { gust: 78 }), w(120000)], climbs: [cima], fmt });
+  assert.equal(llano.level, 'warn', 'las mismas rachas lejos de una cima no son NO-GO');
+  assert.equal(R.rideVerdict({ start, end, sun, along: [w(0), w(40000, { code: 96 })], fmt }).level, 'bad');
+  const noche = R.rideVerdict({ start, end: 19.5 * H, sun, along: calm, fmt });
+  assert.equal(noche.level, 'bad'); assert.match(noche.reasons[0].text, /Llegas de noche: ocaso a las 19:00/);
+  // sin previsión no hay veredicto (no dice «GO» sin saber)
+  assert.equal(R.rideVerdict({ start, end, along: [], fmt }), null);
+  assert.equal(R.rideVerdict({ start, end, sun, along: [{ d: 0 }], fmt }), null);
+  // tormenta: un 95 aislado es «posible» (ámbar); granizo, un 95 con lluvia ≥ 50 % o un 95 repetido, NO-GO
+  const t95 = R.rideVerdict({ start, end, sun, along: [w(0), w(40000, { code: 95 }), w(80000)], fmt });
+  assert.equal(t95.level, 'warn'); assert.match(t95.reasons[0].text, /Posible tormenta hacia el km 40/);
+  assert.equal(R.rideVerdict({ start, end, sun, along: [w(0), w(40000, { code: 96 })], fmt }).level, 'bad');
+  assert.equal(R.rideVerdict({ start, end, sun, along: [w(0), w(40000, { code: 95, rainProb: 60 })], fmt }).level, 'bad');
+  assert.equal(R.rideVerdict({ start, end, sun, along: [w(0), w(40000, { code: 95 }), w(80000, { code: 95 })], fmt }).level, 'bad');
+  // lo más grave va primero y la línea no pasa de tres razones
+  const mix = R.rideVerdict({ start: 6 * H, end: 19.5 * H, sun, along: [w(0, { feels: 2, rainProb: 70, gust: 60 })], fmt });
+  assert.equal(mix.reasons[0].level, 'bad'); assert.ok(mix.line.split(' · ').length <= 4);
+});
+
+test('barro: lluvia de los 3 días anteriores al de la salida y su riesgo', () => {
+  assert.match(R.mudUrl(41.9, 0.2), /past_days=3.*forecast_days=1/);
+  assert.match(R.mudUrl(41.9, 0.2, 4), /forecast_days=4/); assert.match(R.mudUrl(41.9, 0.2, 40), /forecast_days=7/, 'tope de 7 días');
+  const j = { daily: { time: ['2026-05-01', '2026-05-02', '2026-05-03', '2026-05-04', '2026-05-05', '2026-05-06'], precipitation_sum: [2, 8.5, 6, 0.4, 12, 3] } };
+  assert.deepEqual(R.parseMud(j, { day: '2026-05-04', today: '2026-05-04' }), { mm: 16.5, forecast: false }, 'salida hoy: los 3 días pasados');
+  assert.deepEqual(R.parseMud(j, { day: '2026-05-06', today: '2026-05-04' }), { mm: 18.4, forecast: true }, 'salida en 2 días: mezcla lo caído y lo previsto, y lo dice');
+  assert.equal(R.parseMud(j, { day: '2026-05-30', today: '2026-05-04' }), null, 'un día que no está en la respuesta no se inventa');
+  assert.equal(R.parseMud({ daily: { time: ['2026-05-01'], precipitation_sum: [2] } }, { day: '2026-05-01' }), null);
+  assert.equal(R.parseMud(null), null);
+  assert.deepEqual(R.mudRisk(4.9), { level: 'bajo', mm: 4.9 });
+  assert.equal(R.mudRisk(5).level, 'medio'); assert.equal(R.mudRisk(20).level, 'medio'); assert.equal(R.mudRisk(20.1).level, 'alto');
+  assert.equal(R.mudRisk(NaN), null);
 });

@@ -120,3 +120,11 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ## Avisos de la salida en una línea
 - En el resumen de arriba mandan los datos de la ruta (salida, llegada, duración, desnivel, viento, media). Los avisos de seguridad van debajo, en una sola línea plegable (`details.riskbar`, clave `risk`): contador de peligros y avisos + el más grave; al abrir salen todos con «Ocultar» y el enlace a su bloque. Después, «Vista rápida».
+
+## Veredicto de la salida y riesgo de barro
+- `rideVerdict` (logic.js) junta los umbrales en `VERDICT_LIMITS`: **PRECAUCIÓN** (ámbar) con rachas > 50 km/h, sensación < 5 °C, lluvia > 40 %, ocaso a < 45 min de la llegada, salir antes del amanecer o «posible tormenta» (un solo tramo con código 95). **NO-GO** (rojo) con rachas > 75 km/h a menos de 3 km de una cima con categoría, tormenta prevista (código 96/99, o 95 con lluvia ≥ 50 % o en 2 tramos o más) o llegar de noche.
+- **Sin previsión no hay veredicto**: `rideVerdict` devuelve `null` y la tarjeta no sale (no se puede decir «GO» sin datos). Con previsión guardada, la línea lo dice («previsión guardada del …»).
+- Los avisos `safetyAlerts` y `riskRules` usan los mismos umbrales (50 aviso, 75 peligro), para que la tarjeta y los avisos no se contradigan.
+- La tarjeta (`verdictHtml`) sale bajo los datos de la ruta de la sección 1 y arriba de la vista rápida.
+- **Barro** (solo gravel y MTB, `S.pace.terrain`): lluvia de los 3 días anteriores al **día de la salida**, en el centro de la ruta (`mudUrl`/`parseMud`/`mudRisk`: < 5 mm bajo, 5–20 medio, > 20 alto). Solo se calcula si la salida está entre hoy y 6 días vista; con días futuros incluye la previsión y lo pone («incluye previsión»). Es una petición aparte de la previsión horaria (`past_days` desplazaría los índices horarios) y se guarda en `tv-barro` con clave `id|día`, con 10 s de espera máxima y reintento al volver la conexión.
+- «Disciplina»: el selector Carretera/Gravel/MTB ya existía (`S.pace.terrain`, `TERRAIN` en lib/track.js: velocidad, rodadura y aerodinámica). El aviso de rachas laterales en la cima habla de ruedas de perfil alto (> 45 mm) solo en carretera; en gravel y MTB el barro sustituye a ese aviso.

@@ -1627,7 +1627,7 @@ export function rideAlerts({ start, end, sun = null, along = [] } = {}) {
  * Alertas de seguridad con gravedad: rachas fuertes y sensación térmica bajo cero.
  * `warn` = ámbar, `bad` = rojo. Solo datos, sin consejos. Las muestras de `along` van separadas
  * varios km, así que el texto dice «hacia el km».
- * Rachas: ≥55 km/h aviso, ≥70 km/h peligro. Frío (sensación <0 °C): peligro en una subida o en los 6 km
+ * Rachas: > 50 km/h aviso, > 75 km/h peligro (los mismos umbrales que el veredicto, `VERDICT_LIMITS`). Frío (sensación <0 °C): peligro en una subida o en los 6 km
  * siguientes a su cima (la bajada, donde más enfría); aviso en el resto.
  */
 export function safetyAlerts({ along = [], climbs = [], off = 0 } = {}) {
@@ -1636,7 +1636,7 @@ export function safetyAlerts({ along = [], climbs = [], off = 0 } = {}) {
   const g = a.filter((w) => Number.isFinite(w.gust));
   if (g.length) {
     const top = g.reduce((b, w) => (w.gust > b.gust ? w : b), g[0]);
-    if (top.gust >= 55) out.push({ id: 'rachas', level: top.gust >= 70 ? 'bad' : 'warn', d: top.d, text: `Rachas ${Math.round(top.gust)} km/h hacia el km ${Math.round((top.d + off) / 1000)}` });
+    if (top.gust > VERDICT_LIMITS.gustWarn) out.push({ id: 'rachas', level: top.gust > VERDICT_LIMITS.gustBad ? 'bad' : 'warn', d: top.d, text: `Rachas ${Math.round(top.gust)} km/h hacia el km ${Math.round((top.d + off) / 1000)}` });
   }
   const f = a.filter((w) => Number.isFinite(w.feels ?? w.temp));
   const cold = f.filter((w) => (w.feels ?? w.temp) < 0);
@@ -1657,7 +1657,7 @@ export function safetyAlerts({ along = [], climbs = [], off = 0 } = {}) {
  *  dry: [{ d0, d1, ms }] tramos sin agua (m, ms); fountains: [{ d, off, name }]; walls: [{ start, end, avg }];
  *  mlh: ml/h previstos; na: { perH, sweat, durMin } solo si el plan de comida está activo.
  */
-export function riskRules({ along = [], climbs = [], walls = [], dry = [], fountains = [], mlh = null, na = null, off = 0, max = 8 } = {}) {
+export function riskRules({ along = [], climbs = [], walls = [], dry = [], fountains = [], mlh = null, na = null, off = 0, max = 8, bike = 'road' } = {}) {
   const a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.d));
   if (!a.length) return [];
   const K = (d) => Math.round((d + off) / 1000), near = (d, lim) => { const w = a.reduce((b, x) => (Math.abs(x.d - d) < Math.abs(b.d - d) ? x : b), a[0]); return Math.abs(w.d - d) <= lim ? w : null; };
@@ -1667,7 +1667,7 @@ export function riskRules({ along = [], climbs = [], walls = [], dry = [], fount
     if (!climbCategory(c)) continue;
     const w = near(c.end, 3000);
     if (w && w.rel?.kind === 'lateral' && Number.isFinite(w.gust) && w.gust >= 65) {
-      out.push({ id: `cima-${Math.round(c.end / 10000)}`, level: 'bad', d: c.end, text: `Rachas laterales de ${Math.round(w.gust)} km/h en la cima del km ${K(c.end)}`, hint: 'Con ruedas de perfil alto, ojo en la cima' });
+      out.push({ id: `cima-${Math.round(c.end / 10000)}`, level: w.gust > VERDICT_LIMITS.gustBad ? 'bad' : 'warn', d: c.end, text: `Rachas laterales de ${Math.round(w.gust)} km/h en la cima del km ${K(c.end)}`, hint: bike === 'road' ? 'Con ruedas de perfil alto (más de 45 mm), ojo en la cima' : 'Viento lateral en la cima: agarra bien el manillar' });
       const i = out.findIndex((x) => x.id === 'rachas' && Math.abs(x.d - c.end) < 5000); if (i >= 0) out.splice(i, 1);
     }
   }
@@ -2137,4 +2137,95 @@ export function tubeStrips(rows, { per = 6 } = {}) {
     out.push({ n: k, of: n, kmFrom: part[0].d, kmTo: part[part.length - 1].d, rows: part });
   }
   return out;
+}
+
+// ---------- Veredicto de la salida y riesgo de barro ----------
+/** Umbrales del veredicto, en un solo sitio. Rachas en km/h, sensación en °C, lluvia en %, margen del ocaso en min. */
+export const VERDICT_LIMITS = { gustWarn: 50, gustBad: 75, feelsWarn: 5, rainWarn: 40, sunMarginMin: 45, stormCode: 95 };
+const VERDICT_LABEL = { go: 'GO // ÓPTIMO', warn: 'PRECAUCIÓN', bad: 'NO-GO // RIESGO' };
+const hmMargin = (min) => (min >= 90 ? `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')} min` : `${Math.round(min)} min`);
+/**
+ * Veredicto automático de la salida con los datos que ya hay: 'go' | 'warn' | 'bad'.
+ *  warn (ámbar): rachas > 50 km/h, sensación < 5 °C, lluvia > 40 %, ocaso a menos de 45 min de la llegada, o salir antes del amanecer.
+ *  bad (rojo): rachas > 75 km/h en la cima de un puerto con categoría (zona expuesta), tormenta (96 o 99, o un 95 con lluvia ≥ 50 % o repetido) o llegar de noche.
+ * `sun`: { rise, set } en ms; `fmt(ms)` da la hora legible (así esta función no depende de la zona horaria).
+ * Sin previsión (`along` sin viento) devuelve null: no hay veredicto que dar.
+ * Devuelve { level, label, reasons: [{ level, text, d }], line }. `line` son las razones y, si se sabe, el margen del ocaso;
+ * con todo en orden, los máximos de rachas y lluvia.
+ */
+export function rideVerdict({ start = 0, end = 0, sun = null, along = [], climbs = [], off = 0, limits = {}, fmt = (ms) => new Date(ms).toISOString().slice(11, 16) } = {}) {
+  const L = { ...VERDICT_LIMITS, ...limits }, a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.d));
+  if (!a.length) return null;
+  const km = (d) => Math.round((d + off) / 1000), reasons = [];
+  const cats = (climbs || []).filter((c) => climbCategory(c));
+  const g = a.filter((w) => Number.isFinite(w.gust));
+  let gustTop = null;
+  if (g.length) {
+    gustTop = g.reduce((b, w) => (w.gust > b.gust ? w : b), g[0]);
+    if (gustTop.gust > L.gustWarn) {
+      const over = g.filter((w) => w.gust > L.gustWarn), d0 = Math.min(...over.map((w) => w.d)), d1 = Math.max(...over.map((w) => w.d));
+      const exposed = g.some((w) => w.gust > L.gustBad && cats.some((c) => Math.abs(w.d - c.end) <= 3000));
+      const where = km(d0) === km(d1) ? `hacia el km ${km(gustTop.d)}` : `en km ${km(d0)}–${km(d1)}`;
+      reasons.push({ level: exposed ? 'bad' : 'warn', d: gustTop.d, text: `Rachas máx. ${Math.round(gustTop.gust)} km/h ${where}${exposed ? ' (cima expuesta)' : ''}` });
+    }
+  }
+  // tormenta: granizo (96, 99), o un 95 con lluvia probable (≥ 50 %) o en 2 muestras o más; un 95 aislado es solo «posible»
+  const storms = a.filter((w) => Number.isFinite(w.code) && w.code >= L.stormCode);
+  if (storms.length) {
+    const sure = storms.find((w) => w.code >= 96 || (w.rainProb ?? 0) >= 50) || (storms.length >= 2 ? storms[0] : null), st = sure || storms[0];
+    reasons.push({ level: sure ? 'bad' : 'warn', d: st.d, text: `${sure ? 'Tormenta prevista' : 'Posible tormenta'} hacia el km ${km(st.d)}` });
+  }
+  let margin = null;
+  if (sun && Number.isFinite(sun.set) && Number.isFinite(end)) {
+    margin = (sun.set - end) / 60000;
+    if (margin < 0) reasons.push({ level: 'bad', d: Infinity, text: `Llegas de noche: ocaso a las ${fmt(sun.set)}` });
+    else if (margin < L.sunMarginMin) reasons.push({ level: 'warn', d: Infinity, text: `Ocaso con ${hmMargin(margin)} de margen` });
+  }
+  if (sun && Number.isFinite(sun.rise) && start < sun.rise) reasons.push({ level: 'warn', d: -1, text: `Sales antes del amanecer (${fmt(sun.rise)})` });
+  const f = a.filter((w) => Number.isFinite(w.feels ?? w.temp));
+  if (f.length) {
+    const low = f.reduce((b, w) => ((w.feels ?? w.temp) < (b.feels ?? b.temp) ? w : b), f[0]), v = low.feels ?? low.temp;
+    if (v < L.feelsWarn) reasons.push({ level: 'warn', d: low.d, text: `Sensación mín. ${Math.round(v)} °C hacia el km ${km(low.d)}` });
+  }
+  const r = a.filter((w) => Number.isFinite(w.rainProb));
+  let rainTop = null;
+  if (r.length) {
+    rainTop = r.reduce((b, w) => (w.rainProb > b.rainProb ? w : b), r[0]);
+    if (rainTop.rainProb > L.rainWarn) reasons.push({ level: 'warn', d: rainTop.d, text: `Lluvia ${Math.round(rainTop.rainProb)} % hacia el km ${km(rainTop.d)}` });
+  }
+  reasons.sort((x, y) => (x.level === y.level ? x.d - y.d : x.level === 'bad' ? -1 : 1));
+  const level = reasons.some((x) => x.level === 'bad') ? 'bad' : reasons.length ? 'warn' : 'go';
+  const parts = reasons.slice(0, 3).map((x) => x.text);
+  if (level === 'go') {
+    if (gustTop) parts.push(`Rachas máx. ${Math.round(gustTop.gust)} km/h`);
+    if (rainTop) parts.push(rainTop.rainProb >= 10 ? `Lluvia máx. ${Math.round(rainTop.rainProb)} %` : 'Sin lluvia prevista');
+  }
+  if (margin !== null && margin >= 0 && !reasons.some((x) => /^Ocaso/.test(x.text)) && margin < 180) parts.push(`Ocaso con ${hmMargin(margin)} de margen`);
+  return { level, label: VERDICT_LABEL[level], reasons, line: parts.join(' · ') };
+}
+
+/**
+ * Petición a Open-Meteo de la lluvia en un punto: 3 días pasados y `days` de previsión (hasta 7), aparte de la previsión del tiempo
+ * para no mover sus índices horarios. `days` = días hasta la salida + 1.
+ */
+export function mudUrl(lat, lon, days = 1) {
+  return `https://api.open-meteo.com/v1/forecast?latitude=${(+lat).toFixed(3)}&longitude=${(+lon).toFixed(3)}&daily=precipitation_sum&past_days=3&forecast_days=${Math.max(1, Math.min(7, Math.round(days)))}&timezone=auto`;
+}
+/**
+ * Lluvia (mm) de los 3 días anteriores al de la salida (`day`, «AAAA-MM-DD»), de la respuesta de `mudUrl`. Si alguno de esos días
+ * aún no ha pasado (`today`), es previsión y sale `forecast: true`. null si el día no está en la respuesta o faltan datos.
+ */
+export function parseMud(json, { day = null, today = null } = {}) {
+  const t = json?.daily?.time, v = json?.daily?.precipitation_sum;
+  if (!Array.isArray(v) || !Array.isArray(t) || v.length !== t.length) return null;
+  const i = day ? t.indexOf(day) : t.length - 1;
+  if (i < 2) return null;
+  const idx = [i - 3, i - 2, i - 1].filter((k) => k >= 0 && Number.isFinite(v[k]));
+  if (idx.length < 2) return null;
+  return { mm: Math.round(idx.reduce((s, k) => s + v[k], 0) * 10) / 10, forecast: !!today && idx.some((k) => t[k] >= today) };
+}
+/** Riesgo de barro a partir de la lluvia de 3 días: < 5 mm bajo, 5 a 20 medio, > 20 alto. Es lluvia caída, no el estado del suelo. */
+export function mudRisk(mm) {
+  if (!Number.isFinite(mm)) return null;
+  return { level: mm < 5 ? 'bajo' : mm <= 20 ? 'medio' : 'alto', mm };
 }
