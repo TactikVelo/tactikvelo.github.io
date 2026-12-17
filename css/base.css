@@ -48,7 +48,6 @@ label.check input { width: 22px; height: 22px; min-height: 0; accent-color: var(
 .btn.ghost { background: transparent; box-shadow: none; }
 .btn.small { min-height: 44px; padding: .35rem .85rem; font-size: var(--fs-3); }
 .btn.block { display: flex; width: 100%; margin: 0 0 12px; }
-.btn.wa { border-color: #1fa855; color: #13843f; background: color-mix(in srgb, #25d366 12%, var(--card)); }
 .btn svg { width: 1.05em; height: 1.05em; vertical-align: -.15em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; margin-right: .25em; }
 .icon-btn { flex: none; width: 44px; height: 44px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: var(--fs-6); cursor: pointer; }
 .icon-btn:disabled { opacity: .35; }

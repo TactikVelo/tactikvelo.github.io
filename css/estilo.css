@@ -281,7 +281,7 @@ details.fsub > summary h3 { font-size: 1rem; }
 details.fsub .fuelsum { background: none; box-shadow: none; padding: 0; margin: .4rem 0; }
 
 /* WhatsApp: texto verde sobre tinte verde, legible en claro y en oscuro (antes, blanco sobre verde claro) */
-.btn.wa { background: color-mix(in srgb, #25d366 14%, var(--card)); border-color: #1fa855; color: var(--ok); }
+.btn.wa { background: none; border-color: var(--line-strong); color: var(--text); }
 /* las ventanas del mapa son blancas en los dos temas: colores propios para lo que llevan dentro */
 .leaflet-popup-content .linkbtn { color: #0077A8; }
 .leaflet-popup-content .muted { color: #4B5870; }

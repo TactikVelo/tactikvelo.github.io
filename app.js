@@ -2423,7 +2423,7 @@ async function openSheet(kind) {
     dialog.innerHTML = `<div class="dlg cardlg">${head}
       <p class="hint">${sh.hint}</p>
       <div class="cardprev"><img src="${c.url}" alt="${sh.alt}"></div>
-      <button class="btn wa block" data-act="chu-share" data-k="${kind}">Compartir</button>
+      <button class="btn primary block" data-act="chu-share" data-k="${kind}">Compartir</button>
       <button class="btn block" data-act="chu-save" data-k="${kind}">Descargar la imagen</button></div>`;
   } catch (e) { dialog.innerHTML = `<div class="dlg">${head}<p class="warn">No se ha podido crear la imagen (${esc(e.message)}).</p></div>`; }
 }
@@ -2510,7 +2510,7 @@ async function openCard() {
     dialog.innerHTML = `<div class="dlg cardlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
       ${tiles ? '' : '<p class="hint">No se ha podido cargar el fondo del mapa (sin conexión con OpenStreetMap): la ruta sale sobre fondo liso.</p>'}
       <div class="cardprev"><img src="${CARD.url}" alt="Ficha de la ruta: mapa con el viento, perfil y tiempo"></div>
-      <button class="btn wa block" data-act="card-share">Compartir${S.exp.cardgpx ? ' con el .gpx' : ''}</button>
+      <button class="btn primary block" data-act="card-share">Compartir${S.exp.cardgpx ? ' con el .gpx' : ''}</button>
       <button class="btn block" data-act="card-save">Descargar la imagen</button>
       <button class="btn block" data-act="chuleta">${ic('clip')} Chuleta: puertos y comida para llevar</button>
       <button class="btn block" data-act="tubo">${ic('clip')} Chuleta de tubo: qué tomar y dónde</button>
