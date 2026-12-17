@@ -815,8 +815,9 @@ function riskHtml() {
   const L = riskList();
   if (!L.length) return '';
   const li = (r) => `<li class="risk ${r.level}"><span class="rl"><b>${r.level === 'bad' ? 'Peligro' : 'Aviso'}</b> ${esc(r.text)}</span>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}<span class="ra">${RISK_GO[r.ref] ? `<button type="button" class="linkbtn small" data-act="goto" data-to="${RISK_GO[r.ref][0]}">${RISK_GO[r.ref][1]}</button>` : ''}<button type="button" class="linkbtn small" data-act="risk-off" data-id="${esc(r.id)}" data-l="${r.level}">Ocultar</button></span></li>`;
-  const rest = L.slice(3);
-  return `<ul class="risks" aria-label="Avisos de seguridad">${L.slice(0, 3).map(li).join('')}</ul>${rest.length ? `<details class="risk-more"><summary>${rest.length} aviso${rest.length === 1 ? '' : 's'} más</summary><ul class="risks">${rest.map(li).join('')}</ul></details>` : ''}`;
+  const bad = L.filter((r) => r.level === 'bad').length, warn = L.length - bad;
+  const chips = `${bad ? `<b class="rc bad">${bad} peligro${bad === 1 ? '' : 's'}</b>` : ''}${warn ? `<b class="rc warn">${warn} aviso${warn === 1 ? '' : 's'}</b>` : ''}`;
+  return `<details class="riskbar" data-sec="risk" data-lvl="${bad ? 'bad' : 'warn'}" ${isOpen('risk', false) ? 'open' : ''}><summary aria-label="Avisos de seguridad: ${bad ? `${bad} de peligro` : ''}${bad && warn ? ' y ' : ''}${warn ? `${warn} de aviso` : ''}"><span class="rchips">${chips}</span><span class="rtop">${esc(L[0].text)}</span></summary><ul class="risks">${L.map(li).join('')}</ul></details>`;
 }
 function renderTop() {
   const t = S.track, end = S.start + S.tl.total, moving = S.tl.moving;
@@ -830,8 +831,6 @@ function renderTop() {
     <div class="brief">
       <p class="eyebrow">${dayShort(S.start)} · ${R.TERRAIN[S.pace.terrain].label}</p>
       <h2 class="bt"><span class="bt-n">${esc(S.name)}</span><span class="bt-s">// ${km(t.distance)} km</span></h2>
-      ${riskHtml()}
-      <button type="button" class="btn block qv-go" data-act="qv-open">Vista rápida · todo de un vistazo</button>
       ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
       <div class="kgrid" role="group" aria-label="Resumen de la salida">
         <label class="k k-big k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
@@ -841,6 +840,8 @@ function renderTop() {
         <div class="k${wcls}"><span class="eyebrow">Viento máx.</span><b class="num">${wind}</b><small>${windSub}</small></div>
         <div class="k"><span class="eyebrow">Media</span><b class="num">${nf1.format(t.distance / 1000 / (moving / 3600000))} km/h</b><small>sin viento</small></div>
       </div>
+      ${riskHtml()}
+      <button type="button" class="btn block qv-go" data-act="qv-open">Vista rápida · todo de un vistazo</button>
       <div class="rail" role="group" aria-label="Ajustar la salida">
         <button type="button" class="rb" data-act="shift" data-min="-15">−15 min</button><button type="button" class="rb" data-act="shift" data-min="15">+15 min</button><button type="button" class="rb" data-act="best">Mejor hora</button><button type="button" class="rb" data-act="reverse">Invertir</button>${PACING_URL ? `<button type="button" class="rb pacing-go" data-act="to-pacing">Pacing</button>` : ''}
       </div>

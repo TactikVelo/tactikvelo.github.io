@@ -116,3 +116,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ## Agua orientativa sin tope
 - `R.fluidRange` ya no limita el máximo (antes 1000 ml/h con sudor normal y 1200 con mucho, y el punto medio a 900): solo queda el mínimo de 250 ml/h. A 38 °C con mucho sudor sale hasta 1250 ml/h. Lo que escribe el usuario en «Bebes … ml/h» sigue acotado entre 200 y 1500.
+
+## Avisos de la salida en una línea
+- En el resumen de arriba mandan los datos de la ruta (salida, llegada, duración, desnivel, viento, media). Los avisos de seguridad van debajo, en una sola línea plegable (`details.riskbar`, clave `risk`): contador de peligros y avisos + el más grave; al abrir salen todos con «Ocultar» y el enlace a su bloque. Después, «Vista rápida».

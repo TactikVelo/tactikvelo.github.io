@@ -716,3 +716,19 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 
 /* Grupos de la sección 4: una línea, sin tarjeta */
 .fgroup { margin: 1.2rem 0 .15rem; font: 700 .72rem/1.2 var(--font-cond, inherit); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+
+/* Avisos de la salida: una sola línea bajo los datos; se abren para ver todos */
+.riskbar { margin: .6rem 0; border: 1px solid var(--line-strong); border-left-width: 3px; border-radius: 2px; background: var(--card); }
+.riskbar[data-lvl=bad] { border-color: var(--bad); }
+.riskbar[data-lvl=warn] { border-color: var(--warn); }
+.riskbar > summary { min-height: 44px; display: flex; align-items: center; gap: .6rem; padding: 0 .65rem; cursor: pointer; list-style: none; }
+.riskbar > summary::-webkit-details-marker { display: none; }
+.riskbar > summary::after { content: '+'; margin-left: auto; font: 700 1.1rem/1 var(--mono); color: var(--muted); flex: none; }
+.riskbar[open] > summary::after { content: '−'; }
+.riskbar .rchips { display: flex; gap: .3rem; flex: none; }
+.riskbar .rc { font: 700 .66rem/1 var(--mono); letter-spacing: var(--track); text-transform: uppercase; padding: .2rem .35rem; border-radius: 2px; color: #fff; white-space: nowrap; }
+.riskbar .rc.bad { background: var(--bad); }
+.riskbar .rc.warn { background: var(--warn); color: #111; }
+.riskbar .rtop { flex: 1; min-width: 0; font: 500 .82rem/1.2 var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.riskbar[open] .rtop { display: none; }
+.riskbar > .risks { margin: 0; padding: 0 .5rem .5rem; }
