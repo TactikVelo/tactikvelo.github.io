@@ -294,3 +294,16 @@ details.fsub .fuelsum { background: none; box-shadow: none; padding: 0; margin: 
 .leaflet-popup-content .k-cara { color: #b42318; }
 .leaflet-popup-content .k-favor { color: #15803d; }
 .leaflet-popup-content .k-lateral { color: #8A6A00; }
+
+/* Sodio total y reparto */
+.nasum .nabar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); gap: 2px; }
+.nasum .nabar i, .nalegend i { display: inline-block; }
+.nasum .nabar i.d, .nalegend i.d { background: var(--cyan); } .nasum .nabar i.f, .nalegend i.f { background: var(--volt); } .nasum .nabar i.s, .nalegend i.s { background: var(--muted); }
+.nalegend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; } .nalegend i { width: 10px; height: 10px; border-radius: 50%; margin-right: .3rem; }
+:root[data-theme="light"] .nasum .nabar i.d, :root[data-theme="light"] .nalegend i.d { background: var(--link); } :root[data-theme="light"] .nasum .nabar i.f, :root[data-theme="light"] .nalegend i.f { background: var(--navy); }
+
+/* Tomas muy juntas en la barra: solo icono y hora, para que no se pisen */
+.fn.tight { width: 44px; }
+.fn.tight small { display: none; }
+.fn.tight b { font-size: .74rem; }
+.bsets { margin: .5rem 0; }

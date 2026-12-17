@@ -754,20 +754,23 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
  * `byId`: alimentos por id (o la copia guardada en cada toma). Devuelve { hc, na, caf, hours: [{ h, hc, target }], low: [horas] }.
  */
 export function fuelTotals(tomas, byId, total, { gph = 90, drink = null } = {}) {
-  let hc = 0, na = 0, caf = 0;
+  let hc = 0, na = 0, caf = 0, naFood = 0, naSalts = 0, naDrink = 0;
   const H = Math.max(1, Math.ceil(total / 3600000)), hours = Array.from({ length: H }, (_, h) => ({ h, hc: 0, target: gph * Math.min(1, (total - h * 3600000) / 3600000) }));
   for (const tk of tomas) for (const it of tk.items) {
     const f = it.food || byId[it.id];
     if (!f) continue;
-    hc += f.hc * it.n; na += (f.na || 0) * it.n; caf += (f.caf || 0) * it.n;
+    const m = (f.na || 0) * it.n;
+    hc += f.hc * it.n; caf += (f.caf || 0) * it.n;
+    if (f.kind === 'sales') naSalts += m; else naFood += m;
     hours[Math.min(H - 1, Math.floor(tk.ms / 3600000))].hc += f.hc * it.n;
   }
   if (drink) {
-    hc += drink.hcAt(total); na += drink.naAt(total);
+    hc += drink.hcAt(total); naDrink = drink.naAt(total);
     hours.forEach((x) => { x.hc += drink.hcAt(Math.min(total, (x.h + 1) * 3600000)) - drink.hcAt(x.h * 3600000); });
   }
+  na = naFood + naSalts + naDrink;
   const low = hours.filter((x) => x.target > 20 && x.hc < 0.8 * x.target && x.h > 0).map((x) => x.h);
-  return { hc, na, caf, hours, low };
+  return { hc, na, naFood, naSalts, naDrink, caf, hours, low };
 }
 
 /** Aviso de una toma para el Garmin: abreviaturas sin emojis y los gramos («Gel+Barr 65g»), como mucho 15 caracteres. */

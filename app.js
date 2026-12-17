@@ -1708,11 +1708,13 @@ function feedTimelineHtml(tomas, F) {
   // escala: 170 px por hora, o más si hay dos nodos muy juntos (cada uno mide 62 px)
   let gap = Infinity;
   for (let k = 1; k < nodos.length; k++) gap = Math.min(gap, Math.max(60000, nodos[k].ms - nodos[k - 1].ms));
-  const pxh = Math.round(Math.min(480, Math.max(170, (66 * 3600000) / gap)));
+  const pxh = Math.round(Math.min(600, Math.max(170, (66 * 3600000) / gap)));
   const horas = Array.from({ length: Math.floor(hrs) }, (_, h) => h + 1).filter((h) => h * 3600000 < T - 600000)
     .map((h) => `<i class="fh" style="left:${pos(h * 3600000)}%"><b>${h} h</b></i>`).join('');
+  const xpx = (ms) => (ms / T) * hrs * pxh;
+  nodos.forEach((n, q) => { const pr = nodos[q - 1], nx = nodos[q + 1]; n.tight = (pr && xpx(n.ms) - xpx(pr.ms) < 64) || (nx && xpx(nx.ms) - xpx(n.ms) < 64); });
   const html = nodos.map((n) => n.tipo === 'toma'
-    ? `<button type="button" class="fn toma${n.aviso ? ' aviso' : ''}" style="left:${pos(n.ms)}%" data-act="toma-open" data-i="${n.i}" aria-label="Toma a las ${hm(S.start + n.ms)}, km ${km(n.d)}"><span class="fb">${n.icono || ic('fork')}</span><span class="fd"></span><b>${hm(S.start + n.ms)}</b><small>km ${km(n.d)}</small>${n.g ? `<small class="g">${int(n.g)} g</small>` : ''}</button>`
+    ? `<button type="button" class="fn toma${n.aviso ? ' aviso' : ''}${n.tight ? ' tight' : ''}" style="left:${pos(n.ms)}%" data-act="toma-open" data-i="${n.i}" aria-label="Toma a las ${hm(S.start + n.ms)}, km ${km(n.d)}"><span class="fb">${n.icono || ic('fork')}</span><span class="fd"></span><b>${hm(S.start + n.ms)}</b><small>km ${km(n.d)}</small>${n.g ? `<small class="g">${int(n.g)} g</small>` : ''}</button>`
     : `<div class="fn relleno" style="left:${pos(n.ms)}%"><span class="fb">${ic('drop')}</span><span class="fd"></span><b>${hm(S.start + n.ms)}</b><small>km ${km(n.d)}</small><small class="g">relleno</small></div>`).join('');
   return `<div class="ftl" role="group" aria-label="Línea de tiempo del avituallamiento">
     <div class="ftl-ends"><span>${ic('flag')} Salida ${hm(S.start)}</span><span>Meta ${hm(S.start + T)} ${ic('flag')}</span></div>
@@ -1869,11 +1871,12 @@ function fuelHtml(tomas) {
   const hpGone = [...new Set(hp.slots.flatMap((x) => x.items).filter((it) => !byId[it.id]?.on).map((it) => byId[it.id]?.name || 'un alimento borrado'))];
   const hourHtml = `${FA('hora', 'Mi hora tipo', hpOn)}
     <label class="check"><input type="checkbox" data-hour="on" ${hpOn ? 'checked' : ''}> Usar lo que tomo cada hora (se repite toda la salida)</label>
-    ${hpOn ? `<div class="hslots">${hp.slots.map((sl, k) => `<div class="hslot"><div class="hs-h"><label class="inline">A los <select data-hmin="${k}" aria-label="Minuto de la toma ${k + 1}">${Array.from({ length: 12 }, (_, m) => m * 5).concat(sl.min % 5 ? [sl.min] : []).sort((x, y) => x - y).map((m) => `<option value="${m}" ${sl.min === m ? 'selected' : ''}>${m}</option>`).join('')}</select> min</label>
+    ${hpOn ? `<div class="hslots">${hp.slots.map((sl, k) => `<div class="hslot"><div class="hs-h"><label class="inline">A los <select data-hmin="${k}" aria-label="Minuto de la toma ${k + 1}">${Array.from({ length: 12 }, (_, m) => m * 5).concat(sl.min % 5 ? [sl.min] : []).sort((x, y) => x - y).map((m) => `<option value="${m}" ${sl.min === m ? 'selected' : ''} ${m !== sl.min && hp.slots.some((o) => o.min === m) ? 'disabled' : ''}>${m}${m !== sl.min && hp.slots.some((o) => o.min === m) ? ' (ya usado)' : ''}</option>`).join('')}</select> min</label>
         <button class="chipbtn" data-act="hour-del-slot" data-s="${k}">Quitar esta toma</button></div>
         <ul class="hitems">${sl.items.map((it, i) => `<li><span>${byId[it.id]?.icon || ''} ${esc(byId[it.id]?.name || it.id)}${byId[it.id]?.on ? '' : ' <small class="muted">(no lo marcas)</small>'}</span><span class="hstep"><button class="chipbtn" data-act="hour-step" data-s="${k}" data-i="${i}" data-d="-1" aria-label="Una unidad menos">−</button><b>${it.n}</b><button class="chipbtn" data-act="hour-step" data-s="${k}" data-i="${i}" data-d="1" aria-label="Una unidad más">+</button></span></li>`).join('') || '<li class="muted">Elige qué tomas a ese minuto.</li>'}</ul>
         <label>Añadir alimento<select data-hadd="${k}"><option value="">Elige…</option>${onFoods.map((f) => `<option value="${esc(f.id)}">${f.icon} ${esc(f.name)}</option>`).join('')}</select></label></div>`).join('')}</div>
       <button class="chipbtn" data-act="hour-add-slot">+ Añadir una toma a la hora</button>
+      ${(() => { const m = hp.slots.map((x) => x.min).sort((a, b) => a - b); let best = 60; for (let q = 0; q < m.length; q++) { const nx = m[(q + 1) % m.length], d = m.length > 1 ? (q + 1 < m.length ? nx - m[q] : nx + 60 - m[q]) : 60; if (d < best) best = d; } return m.length > 1 && best < 5 ? `<p class="warn-inline">Tienes dos tomas a menos de 5 minutos: en la barra de tomas quedan casi juntas. Sepáralas si quieres comer una detrás de otra con calma.</p>` : ''; })()}
       ${hp.slots.length ? `<p class="hint">Cada hora: <b>${int(hpHc)} g</b> de comida${hcPerH ? ` + unos ${int(hcPerH)} g/h de bebida` : ''} = <b>${int(hpHc + hcPerH)} g</b> de tu objetivo de ${S.gph} g/h.</p>` : '<p class="hint">Añade una toma y los alimentos que sueles tomar a ese minuto de cada hora (por ejemplo, a los 15 min, 2 dátiles).</p>'}
       ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
       ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Refrescar el plan».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
@@ -1910,7 +1913,7 @@ function fuelHtml(tomas) {
     ${sts.length ? `<p class="hint">«Como lo mío»: paras y la toma cae allí, con lo que llevas. «Como de lo que dan»: esa toma no sale de tus bolsillos (los gramos son lo que te toca hasta la siguiente toma). «Como otra cosa que indico»: lo que tomas en un bar o lo que te traen (arroz con pollo, un bocadillo…), con sus hidratos. El rato que pares se suma a las horas de paso de lo que viene después.${F.tomas ? ' Con tus propias tomas, los cambios de comida se ven al volver al plan automático.' : ''}</p>` : ''}
 
     ${FA('bidones', 'Bidones y agua', true)}
-    <p class="hint">Cada bidón lleva sus propios hidratos y su sodio, tal como lo prepares. Se vacían en este orden, uno tras otro. Si uno no sale contigo (te lo dan en una parada o lo recoges en un km), elígelo en «Lo llevo»: no cuenta hasta ahí, y la app te dice dónde te quedas sin agua antes de cogerlo.</p>
+    <p class="hint">Pon en cada bidón sus hidratos y su sodio (0 g si es agua). Se vacían por orden. Si no sale contigo, elige dónde lo coges en «Lo llevo».</p>
     <div class="bottles">${F.bottles.map((b, k) => `<div class="bottle"><b class="bn">${k + 1}</b>
       <label>Tamaño<select data-bottle="ml" data-i="${k}" aria-label="Tamaño del bidón ${k + 1}">${[...new Set([500, 600, 750, 950, b.ml])].sort((x, y) => x - y).map((v) => `<option value="${v}" ${b.ml === v ? 'selected' : ''}>${v} ml</option>`).join('')}</select></label>
       <label>Hidratos<span class="unit"><input type="number" data-bottle="hc" data-i="${k}" value="${b.hc}" min="0" max="250" step="1" inputmode="numeric" aria-label="Gramos de hidratos del bidón ${k + 1}"> g</span></label>
@@ -1921,11 +1924,13 @@ function fuelHtml(tomas) {
       <small class="muted bnote">${b.auto === false ? 'Sodio puesto por ti (0 si lo tomas aparte, en cápsulas)' : 'Sodio automático: unos 10 mg por g de hidratos'}</small>
       <button class="chipbtn" data-act="bottle-del" data-i="${k}" aria-label="Quitar el bidón ${k + 1}">Quitar</button></div>`).join('')}</div>
     <div class="row"><button class="chipbtn" data-act="bottle-add" ${F.bottles.length >= 6 ? 'disabled' : ''}>+ Añadir bidón</button></div>
-    <label class="inline">Sitios para bidón en la bici <select data-fuel="holders">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${holders === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     ${drink.over > 0 ? `<p class="warn-inline">Solo caben ${holders} en la bici y has puesto ${holders + drink.over} al salir. ¿Son rellenos o los coges más adelante?</p>
       <div class="row"><button class="btn small" data-act="over-refill">Son rellenos: rellenar en el km ${km(xSug)}</button><button class="btn small ghost" data-act="over-pick">Los cojo en el km ${km(xSug)}</button></div>` : ''}
+    <details class="more bsets" data-sec="bsets" ${S.open.bsets ? 'open' : ''}><summary>Más ajustes de los bidones</summary>
+    <label class="inline">Sitios para bidón en la bici <select data-fuel="holders">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${holders === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     ${F.bottles.length ? `<div class="lbl">Los mismos hidratos en todos</div><div class="chipsrow">${[0, 30, 60, 90, 120].map((g) => `<button class="chipbtn" data-act="bottle-all" data-g="${g}">${g} g</button>`).join('')}</div>` : ''}
     <label>Al rellenar, los bidones llevan<select data-fuel="refillWith"><option value="igual" ${F.refillWith === 'igual' ? 'selected' : ''}>Lo mismo que al salir</option>${drinks.map((f) => `<option value="${esc(f.id)}" ${F.refillWith === f.id ? 'selected' : ''}>${f.icon} ${esc(f.name)}</option>`).join('')}</select></label>
+    </details>
     <label class="inline">Bebes <input type="number" data-fuel="mlh" value="${Math.round(mlh)}" min="200" max="1500" step="50" inputmode="numeric" style="width:6rem"> ml/h
       <small class="muted">${F.mlh ? '(tu cantidad)' : `(orientativo${tC !== null ? ` con ${int(tC)} °C de media` : ''})`}</small></label>
     <div class="sodio">
@@ -1972,7 +1977,13 @@ function fuelHtml(tomas) {
         <p class="hint">Orientativo, no es consejo médico. Con hipertensión, problemas de riñón o de corazón, o si tomas diuréticos, consúltalo antes de subir el sodio.</p>
         <details class="more"><summary>Cómo se calcula y qué tener en cuenta</summary><p class="hint">Sale de la temperatura media prevista, de la duración y de lo salado que es tu sudor. Si te quedan marcas blancas en el maillot o el sudor te escuece en los ojos, elige «Muy salado». Es un punto de partida: lo que de verdad cuenta es probarlo en tiradas largas.</p><p class="hint">La causa principal de la hiponatremia es beber de más, y tomar sal no la evita. Bebe según la sed: el plan de bebida es una referencia, no una cantidad que haya que cumplir.</p></details>
       </div>
-      <div class="facts"><div><small>Tomas</small><b>${tomas.length}</b></div><div><small>Sodio</small><b>${int(tot.na / hrs)} mg/h</b></div><div><small>Cafeína</small><b>${int(tot.caf)} mg</b></div></div>
+      <div class="facts"><div><small>Tomas</small><b>${tomas.length}</b></div><div><small>Sodio</small><b>${int(tot.na)} mg</b></div><div><small>Cafeína</small><b>${int(tot.caf)} mg</b></div></div>
+      <div class="nasum"><p><b>Sodio de la salida: ${int(tot.na)} mg</b> · unos ${int(naH)} mg/h${naRef && !naRef.skip && naRef.part !== 'baja' ? ` (referencia ${naRef.lo}–${naRef.hi} mg/h)` : ''}</p>
+        <div class="nabar" role="img" aria-label="Reparto del sodio: bebida ${int(tot.naDrink)} mg, comida ${int(tot.naFood)} mg, pastillas ${int(tot.naSalts)} mg">${[['d', tot.naDrink], ['f', tot.naFood], ['s', tot.naSalts]].filter(([, v]) => v > 0).map(([k, v]) => `<i class="${k}" style="flex:${v}"></i>`).join('')}</div>
+        <p class="hint nalegend"><span><i class="d"></i>Bebida ${int(tot.naDrink)} mg</span><span><i class="f"></i>Comida ${int(tot.naFood)} mg</span><span><i class="s"></i>Pastillas ${int(tot.naSalts)} mg</span></p>
+        ${tot.naDrink > 0 && F.bottles.length ? `<p class="hint">La bebida cuenta lo que bebes en la salida; en los bidones llevas ${int(F.bottles.filter((b) => !(b.pick && b.pick.d >= S.track.distance)).reduce((a, b) => a + b.na, 0))} mg.</p>` : ''}
+        ${naOn && naT && !(naRef && naRef.skip) ? `<p class="hint">Tu objetivo, ${int(naT)} mg/h, son ${int(naT * hrs)} mg en toda la salida: llevas el ${Math.round(100 * tot.na / (naT * hrs))} %.</p>` : ''}
+        <p class="hint">No cuenta lo que comas en los avituallamientos. Si disuelves la pastilla en el bidón, pon su sodio en el bidón y quítala de la despensa para no contarla dos veces.</p></div>
       ${tot.low.length ? `<p class="warn-inline">Te quedas corto en la hora ${tot.low.map((h) => `${h + 1}ª`).join(', ')} (menos del 80 % de lo previsto).</p>` : ''}
       ${tot.caf > cafMax() ? `<p class="warn-inline">Más de ${int(cafMax())} mg de cafeína: mucho para una sola salida.</p>` : ''}
     </div>

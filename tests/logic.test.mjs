@@ -986,3 +986,13 @@ test('drinkPlan: holders explícito marca el exceso y no cambia el plan por defe
   const withPick = (hold) => R.drinkPlan(6 * H, { mlh: 600, bottles: [...b(2), { ml: 750, ml0: 750, hc: 0, na: 0, pickMs: 2 * H }], holders: hold });
   assert.ok(withPick(3).runOut === null || withPick(2).runOut === null || withPick(3).runOut >= withPick(2).runOut, 'con más sitios no se acaba antes');
 });
+
+test('fuelTotals reparte el sodio en bebida, comida y pastillas (por tipo, no por id)', () => {
+  const byId = { g: { id: 'g', kind: 'gel', hc: 25, na: 50, caf: 0 }, mias: { id: 'mias', kind: 'sales', hc: 0, na: 300, caf: 0 } };
+  const drink = { hcAt: () => 60, naAt: () => 400 };
+  const tomas = [{ ms: 1800000, items: [{ id: 'g', n: 2 }] }, { ms: 3600000, items: [{ id: 'mias', n: 1 }] }];
+  const t = R.fuelTotals(tomas, byId, 7200000, { gph: 60, drink });
+  assert.equal(t.naFood, 100); assert.equal(t.naSalts, 300); assert.equal(t.naDrink, 400);
+  assert.equal(t.na, t.naFood + t.naSalts + t.naDrink);
+  assert.equal(R.fuelTotals([], byId, 3600000).naDrink, 0);
+});
