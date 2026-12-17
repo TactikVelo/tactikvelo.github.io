@@ -1843,7 +1843,7 @@ export function clothingTips(along = [], { totalMs = 0, climbs = [], minMin = 12
   const first = a.filter((w) => w.eta - t0 <= 60 * 60000), f0 = Math.min(...first.map(feel));
   if (f0 <= 12) {
     const later = a.filter((w) => w.eta - t0 > 60 * 60000 && w.eta - t0 <= 150 * 60000), warm = later.length ? later.reduce((b, w) => (feel(w) > feel(b) ? w : b), later[0]) : null;
-    const gear = f0 <= 3 ? 'guantes largos, manguitos y piernitas (o culote largo), cubrebotas y un buff para el cuello' : f0 <= 8 ? 'guantes, manguitos, chaleco ligero y piernitas o culote largo' : 'manguitos y un chaleco o cortavientos plegable; guantes cortos si eres friolero';
+    const gear = f0 < 5 ? 'guantes largos, manguitos, chaleco cortavientos y piernitas (o culote largo), con un buff para el cuello' : f0 < 10 ? 'manguitos y chaleco cortavientos; guantes cortos si eres friolero' : 'sin manguitos: un chaleco o cortavientos plegable en el bolsillo';
     const unwind = warm && feel(warm) - f0 >= 6 ? ` Hacia el km ${kmTxt(warm.d)} subirás a ${deg(feel(warm))}: lo que te sobre, plegado en los bolsillos.` : '';
     tips.push({ id: 'frio-salida', level: f0 <= 5 ? 'importante' : 'util', title: 'Salida fría', text: `Al salir la sensación es de ${deg(f0)}: ${gear}.${unwind}`, d: 0, ms: a[0].eta });
   }

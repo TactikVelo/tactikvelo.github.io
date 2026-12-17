@@ -96,6 +96,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ## Equipo para la salida (checklist)
 - `R.gearList` (logic.js) saca los ítems de la ruta y la previsión: sensación mínima de **toda la ruta** (<10 °C manguitos y chaleco, <5 °C guantes largos y braga/gorro), «Cerrar el chaleco en la cima» (bajada de más de 12 min con menos de 12 °C, medida con `R.longDescents`), luces (margen al ocaso <45 min, llegada de noche o salida antes del amanecer), lluvia ≥40 %, UV ≥7. Sin previsión solo salen las luces y la base.
+- «Qué ponerse» (`clothingTips`) nombra las prendas con los mismos umbrales de frío al salir: <10 °C manguitos y chaleco, <5 °C guantes largos; de 10 a 12 °C avisa de que no hacen falta manguitos (hay un test que lo vigila).
 - «Ruedas de perfil alto» no es un ítem: es un aviso y ya lo da `riskRules`.
 - Estado en `tv-equipo-<idRuta>` (`{day, done, manual}`): las marcas valen solo para ese día (`R.mergeGear`); los ítems de la base ocultos van en `tv-equipo-base` (por usuario). Al borrar una ruta reciente se borra su clave. No va en el enlace del plan.
 - Se pinta solo en la sección 05 (bloque `f-equipo`). La vista rápida muestra «Equipo clave» con los ítems críticos sin marcar y un botón a ese bloque.

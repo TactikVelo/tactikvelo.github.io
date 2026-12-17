@@ -1517,3 +1517,13 @@ test('tubeStrips: reparte las filas sin perder ninguna y numera las tiras', () =
   assert.equal(s.flatMap((x) => x.rows).length, 14);
   assert.deepEqual(R.tubeStrips([], { per: 6 }), []);
 });
+
+test('ropa y equipo usan los mismos umbrales de frío al salir (<10 manguitos y chaleco, <5 guantes largos)', () => {
+  const H = 3600000, mk = (i, f) => ({ d: i * 10000, es: 500, eta: i * H / 2, temp: f, feels: f, wind: 8, gust: 14, rainProb: 0, rain: 0, uv: 2, isDay: 1 });
+  const con = (f) => Array.from({ length: 8 }, (_, i) => mk(i, f));
+  const tip = (f) => R.clothingTips(con(f), { totalMs: 5 * H }).find((x) => x.id === 'frio-salida')?.text || '';
+  const lista = (f) => R.gearList({ along: con(f) }).map((x) => x.id);
+  assert.ok(/^Al salir la sensación es de 4 °C: guantes largos/.test(tip(4)) && lista(4).includes('guantes'));
+  assert.ok(/manguitos y chaleco cortavientos/.test(tip(9)) && !/guantes largos/.test(tip(9)) && lista(9).includes('manguitos') && !lista(9).includes('guantes'));
+  assert.ok(/sin manguitos/.test(tip(11)) && !lista(11).includes('manguitos'));
+});
