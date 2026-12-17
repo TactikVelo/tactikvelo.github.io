@@ -2099,7 +2099,7 @@ export function mergeGear(prev, items, day) {
  *   sachets: {n, hc, na}|null, totalMs, gph, firstStopMs }.
  * Los alimentos que te dan en un avituallamiento y las tomas solo de bebida no cuentan: no se llevan en el bolsillo.
  */
-export function inventory({ tomas = [], bottles = [], picks = [], sachets = null, totalMs = 0, gph = 0, firstStopMs = null } = {}) {
+export function inventory({ tomas = [], bottles = [], picks = [], sachets = null, totalMs = 0, gph = 0, firstStopMs = null, byPocket = true } = {}) {
   const H = 3600000, hr = (ms) => Math.floor(ms / H) + 1;
   const all = (tomas || []).filter((tk) => (tk.items || []).length);
   const stopHc = Math.round(all.reduce((a, tk) => a + tk.items.filter((it) => it.id === AVIT_FOOD.id).reduce((b, it) => b + (it.hc || 0), 0), 0));
@@ -2125,7 +2125,9 @@ export function inventory({ tomas = [], bottles = [], picks = [], sachets = null
     return [...by.values()].sort((a, b) => b.n - a.n);
   };
   const mk = (key, name, list) => (list.length ? { key, label: `${name} · horas ${hr(list[0].ms)}${hr(list[list.length - 1].ms) > hr(list[0].ms) ? `–${hr(list[list.length - 1].ms)}` : ''}`, items: pack(list) } : null);
-  const pockets = [mk('izq', 'Bolsillo izquierdo', solid.slice(0, cut)), mk('der', 'Bolsillo derecho', solid.slice(cut))].filter(Boolean);
+  // sin reparto por bolsillos: una sola lista con las cantidades totales de cada alimento (lo que va en el maillot, sin decir dónde)
+  const pockets = byPocket ? [mk('izq', 'Bolsillo izquierdo', solid.slice(0, cut)), mk('der', 'Bolsillo derecho', solid.slice(cut))].filter(Boolean)
+    : (solid.length ? [{ key: 'maillot', label: 'En el maillot', items: pack(solid) }] : []);
   const bikeBottles = (bottles || []).filter((b) => b.n > 0).map((b) => ({ ...b, id: `b-${b.ml}-${Math.round(b.hc)}-${Math.round(b.na)}` }));
   const bikeHc = bikeBottles.reduce((a, b) => a + b.n * b.hc, 0), bikeNa = bikeBottles.reduce((a, b) => a + b.n * b.na, 0);
   const pocketHc = pockets.reduce((a, p) => a + p.items.reduce((s, it) => s + it.n * it.hc, 0), 0), pocketNa = pockets.reduce((a, p) => a + p.items.reduce((s, it) => s + it.n * it.na, 0), 0);
@@ -2136,7 +2138,7 @@ export function inventory({ tomas = [], bottles = [], picks = [], sachets = null
   const loaded = Math.round(bikeHc + pocketHc), loadedNa = Math.round(bikeNa + pocketNa);
   const warn = gph > 0 && loaded < objectiveUp * 0.9
     ? `Con lo que llevas cubres ${loaded} g de hidratos y hasta ${hasPart ? 'el primer avituallamiento' : 'la meta'} necesitas ${objectiveUp} g.` : '';
-  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], plan: { tomas: all.length, carried: solid.length, ...skipped }, totals: { hc: loaded, na: loadedNa, objective, objectiveUp, partial: hasPart, stopHc, rest: Math.max(0, objective - loaded - stopHc) }, warn };
+  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], plan: { tomas: all.length, carried: solid.length, ...skipped }, byPocket, totals: { hc: loaded, na: loadedNa, objective, objectiveUp, partial: hasPart, stopHc, bikeHc: Math.round(bikeHc), pocketHc: Math.round(pocketHc), rest: Math.max(0, objective - loaded - stopHc), extra: Math.max(0, loaded + stopHc - objective) }, warn };
 }
 
 // ---------- Chuleta de tubo: tiras a escala real ----------
@@ -2309,4 +2311,24 @@ export function parseServices(items, points, { radius = 450 } = {}) {
     const d = nearestD(points, s.la, s.lo), p = pointAt(points, d);
     return { id: s.i, lat: s.la, lon: s.lo, kind: s.k, name: s.n || SERVICE_KINDS[s.k] || '', named: !!s.n, hours: s.h || '', d, off: haversine(p.lat, p.lon, s.la, s.lo) };
   }).filter((v) => v.off <= radius).sort((a, b) => a.d - b.d);
+}
+
+/**
+ * Resumen del inventario para pintarlo: trozos de la barra (bici, maillot, paradas, sin cubrir) en gramos y en % del mayor entre objetivo y total,
+ * y la frase de dónde están los gramos que faltan o sobran. Sin consejos: solo datos.
+ */
+export function inventoryBreakdown(totals) {
+  const t = totals || {}, base = Math.max(1, t.objective || 0, (t.bikeHc || 0) + (t.pocketHc || 0) + (t.stopHc || 0));
+  const parts = [
+    { key: 'bici', label: 'En la bici', g: t.bikeHc || 0 },
+    { key: 'maillot', label: 'En el maillot', g: t.pocketHc || 0 },
+    { key: 'parada', label: 'En paradas', g: t.stopHc || 0 },
+    { key: 'falta', label: 'Sin cubrir', g: t.rest >= 15 ? t.rest : 0 },
+  ].filter((x) => x.g > 0).map((x) => ({ ...x, pct: Math.max(2, Math.round((x.g / base) * 100)) }));
+  const gap = t.rest >= 15 ? t.rest : 0;
+  const note = gap
+    ? `Faltan ${gap} g para llegar a los ${t.objective} g del objetivo: ni las tomas ni los bidones los llevan${t.stopHc ? `; ${t.stopHc} g más te los dan en paradas` : ''}.`
+    : t.extra >= 15 ? `Llevas ${t.extra} g más que el objetivo de ${t.objective} g.`
+    : t.objective > 0 ? `Cuadra con el objetivo de ${t.objective} g${t.stopHc ? ` (${t.stopHc} g de ellos en paradas)` : ''}.` : '';
+  return { parts, gap, extra: t.extra >= 15 ? t.extra : 0, note };
 }

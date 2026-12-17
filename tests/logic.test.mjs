@@ -1798,3 +1798,37 @@ test('servicios: con un tramo elegido se descartan los que quedan fuera de él',
   const r = R.parseServices(items, pts);
   assert.deepEqual(r.map((x) => x.name), ['Dentro']);
 });
+
+test('inventory: sin reparto por bolsillos hay una sola lista con las cantidades totales y los mismos gramos', () => {
+  const tomas = [mt(25, [gel, 1]), mt(55, [bar, 1]), mt(85, [gel, 2]), mt(115, [bar, 1]), mt(150, [gel, 1]), mt(180, [gel, 1])];
+  const base = { tomas, bottles: [{ n: 1, ml: 750, hc: 60, na: 400 }], totalMs: 4 * 3600000, gph: 70 };
+  const con = R.inventory({ ...base, byPocket: true }), sin = R.inventory({ ...base, byPocket: false });
+  assert.equal(con.pockets.length, 2);
+  assert.equal(sin.pockets.length, 1);
+  assert.equal(sin.pockets[0].key, 'maillot');
+  assert.equal(sin.byPocket, false);
+  const n = (inv, id) => inv.pockets.flatMap((p) => p.items).filter((x) => x.id === id).reduce((a, x) => a + x.n, 0);
+  assert.equal(n(sin, 'gel'), 5);
+  assert.equal(n(sin, 'barrita'), 2);
+  assert.equal(n(sin, 'gel'), n(con, 'gel'));
+  assert.deepEqual(sin.pockets[0].items.map((x) => x.id).sort(), ['barrita', 'gel']);
+  assert.equal(sin.totals.hc, con.totals.hc);
+  assert.equal(sin.totals.pocketHc, 5 * 30 + 2 * 45);
+  assert.equal(R.inventory({ ...base, tomas: [], byPocket: false }).pockets.length, 0);
+});
+
+test('inventoryBreakdown: los trozos suman lo que se lleva y la frase dice dónde están los gramos', () => {
+  const t = { hc: 400, na: 900, objective: 560, stopHc: 60, bikeHc: 120, pocketHc: 280, rest: 100, extra: 0 };
+  const b = R.inventoryBreakdown(t);
+  assert.deepEqual(b.parts.map((x) => x.key), ['bici', 'maillot', 'parada', 'falta']);
+  assert.equal(b.gap, 100);
+  assert.match(b.note, /Faltan 100 g para llegar a los 560 g/);
+  assert.match(b.note, /60 g más te los dan en paradas/);
+  assert.doesNotMatch(b.note, /médic|salud/i);
+  const ok = R.inventoryBreakdown({ hc: 560, objective: 560, stopHc: 0, bikeHc: 200, pocketHc: 360, rest: 0, extra: 0 });
+  assert.equal(ok.gap, 0); assert.match(ok.note, /Cuadra con el objetivo de 560 g/);
+  assert.ok(!ok.parts.some((x) => x.key === 'falta'));
+  const sobra = R.inventoryBreakdown({ hc: 700, objective: 560, stopHc: 0, bikeHc: 200, pocketHc: 500, rest: 0, extra: 140 });
+  assert.equal(sobra.extra, 140); assert.match(sobra.note, /Llevas 140 g más/);
+  assert.deepEqual(R.inventoryBreakdown(null).parts, []);
+});

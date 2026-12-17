@@ -813,3 +813,16 @@ details.sec[open] > summary.sechead .sect small { display: none; } /* abierta, l
 details.sec[open] > summary.sechead { min-height: 52px; padding-block: .35rem; }
 .sugst .sg-t b { white-space: nowrap; }
 @media (max-width: 359px) { .sugst { flex-wrap: wrap; } .sugst .sg-t { flex: 1 1 100%; } .sugst .sg-b { margin-left: auto; } }
+
+/* Inventario: tres cifras, barra de dónde están los gramos y leyenda; solo gris, marino y ámbar */
+.invscore { grid-template-columns: 1fr 1fr 1fr; margin-top: 0; }
+.invscore .sc.gap { box-shadow: inset 0 3px 0 var(--amber); }
+.invscore .sc b { font-size: 1.05rem; }
+.invbar { display: flex; height: 12px; margin: .55rem 0 .3rem; border: 1px solid var(--navy); border-radius: 1px; overflow: hidden; background: var(--surface); }
+.invbar i { display: block; min-width: 2px; } .invbar i + i { border-left: 1px solid var(--surface); }
+.ib-bici { background: var(--navy); } .ib-maillot { background: #4B5870; } .ib-parada { background: #9AA6B8; } .ib-falta { background: var(--amber); }
+.invleg { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin: 0 0 .4rem; padding: 0; list-style: none; font-size: .76rem; color: var(--muted); }
+.invleg li { display: flex; align-items: center; gap: .35rem; }
+.invleg i { width: 10px; height: 10px; border: 1px solid var(--navy); flex: none; }
+.invnote { margin: .1rem 0 .6rem; }
+.invtoggle { margin: .2rem 0 .6rem; }

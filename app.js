@@ -208,11 +208,13 @@ async function fetchWeather() {
 /** Qué ponerse en salidas largas (a partir de 2 h): frío al salir, chaleco antes de bajar, lluvia, calor, sol y noche. */
 const clothTips = () => (S.along && S.tl ? R.clothingTips(S.along, { totalMs: S.tl.total, climbs: S.climbs || [], minMin: S.view === 'rapida' ? 60 : 120 }) : []);
 /** Inventario de salida: qué va en la bici y qué en cada bolsillo. Una sola fuente para la sección 4 y la vista rápida. */
-const K_INV = (id) => `tv-inv-${id}`;
+const K_INV = (id) => `tv-inv-${id}`, K_POCKETS = 'tv-bolsillos';
+/** ¿Quiere el reparto por bolsillos? Es opcional y viene apagado: por defecto, una sola lista de lo que va en el maillot. */
+const pocketsOn = () => store.get(K_POCKETS, false) === true;
 function invData() {
   const tomas = S.feeding ? feeding() : [], picks = picksNow();
   const stops = [...picks.map((x) => x.ms), ...tomas.filter((t) => t.items.some((i) => i.id === R.AVIT_FOOD.id)).map((t) => t.ms)].filter((x) => x > 0);
-  return R.inventory({ tomas, bottles: bottleGroups(), picks, sachets: powderSachets(), totalMs: S.tl.total, gph: S.gph, firstStopMs: stops.length ? Math.min(...stops) : null });
+  return R.inventory({ tomas, bottles: bottleGroups(), picks, sachets: powderSachets(), totalMs: S.tl.total, gph: S.gph, firstStopMs: stops.length ? Math.min(...stops) : null, byPocket: pocketsOn() });
 }
 function invRows(inv) {
   const rows = [];
@@ -225,10 +227,14 @@ function invRows(inv) {
 function invHtml(inv, compact = false) {
   const rows = invRows(inv), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay());
   const zone = (z, title, sub) => { const l = rows.filter((r) => (Array.isArray(z) ? z : [z]).includes(r.zone)); return l.length ? `<section class="invcard"><h4>${title}${sub ? `<small class="num">${sub}</small>` : ''}</h4><ul class="gear">${l.map((r) => `<li class="grow"><label class="check"><input type="checkbox" data-inv="${esc(r.id)}" ${st.done[r.id] ? 'checked' : ''}><span class="gl">${r.text}</span></label></li>`).join('')}</ul></section>` : ''; };
-  const t = inv.totals;
-  const sum = `<p class="invsum num">Total cargado: ${t.hc} g CHO · ${t.na} mg Na <span>|</span> Objetivo ruta: ${t.objective} g CHO</p>`;
-  const cuadre = t.objective > 0 && (t.stopHc > 0 || t.rest >= 15) ? `<p class="hint num">Cuadre: ${t.objective} g de objetivo = ${t.hc} g que llevas${t.stopHc ? ` + ${t.stopHc} g en paradas` : ''}${t.rest >= 15 ? ` + ${t.rest} g sin cubrir (lo que no llevan las tomas ni los bidones)` : ''}.</p>` : '';
-  return `${sum}${cuadre}${inv.warn ? `<p class="warn">${esc(inv.warn)}</p>` : ''}${(() => { const q = inv.plan; if (!q || q.tomas === q.carried) return ''; const w = [q.parada ? `${q.parada} se comen en paradas (te las dan allí)` : '', q.bebida ? `${q.bebida} son solo bebida` : ''].filter(Boolean).join(' y '); return `<p class="hint">El plan tiene ${q.tomas} tomas y ${q.carried} van en los bolsillos${w ? `: ${w}` : ''}.</p>`; })()}<div class="invgrid">${zone(['bici', 'coger'], 'En la bici', 'bidones')}${inv.pockets.map((pk) => zone(pk.key, esc(pk.label.split(' · ')[0]), esc(pk.label.split(' · ')[1] || ''))).join('')}${zone('central', 'Bolsillo central', 'recarga')}</div>${compact ? '' : '<p class="hint">Lo de las fuentes y el agua que coges va en «Bidones y agua». Si cambias una toma o un relleno, esta lista se rehace sola.</p>'}`;
+  const t = inv.totals, bd = R.inventoryBreakdown(t), h = (n) => (n > 0 ? `${int(n)} g` : '0 g');
+  const third = bd.gap ? ['Sin cubrir', h(bd.gap), 'no lo llevan tomas ni bidones', ' gap'] : bd.extra ? ['Te sobran', h(bd.extra), 'más que el objetivo', ''] : ['Sin cubrir', '0 g', 'todo cuadra', ''];
+  const score = `<div class="score invscore" role="group" aria-label="Resumen de lo que llevas"><div class="sc"><span class="eyebrow">Llevas</span><b class="num">${h(t.hc)}</b><small>${int(t.na)} mg de sodio</small></div><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${h(t.objective)}</b><small>${t.stopHc ? `${h(t.stopHc)} en paradas` : `${S.gph} g/h`}</small></div><div class="sc${third[3]}"><span class="eyebrow">${third[0]}</span><b class="num">${third[1]}</b><small>${third[2]}</small></div></div>`;
+  const bar = bd.parts.length ? `<div class="invbar" role="img" aria-label="${esc(bd.parts.map((x) => `${x.label}: ${x.g} g`).join(', '))}">${bd.parts.map((x) => `<i class="ib-${x.key}" style="flex:${x.g} 1 0"></i>`).join('')}</div>
+    <ul class="invleg">${bd.parts.map((x) => `<li><i class="ib-${x.key}"></i>${esc(x.label)} <b class="num">${x.g} g</b></li>`).join('')}</ul>` : '';
+  const note = bd.note ? `<p class="hint num invnote">${esc(bd.note)}</p>` : '';
+  const toggle = compact ? '' : `<label class="check invtoggle"><input type="checkbox" data-inv-pockets ${inv.byPocket ? 'checked' : ''}> Organizar el maillot por bolsillos (izquierdo, derecho y central)</label>`;
+  return `${score}${bar}${note}${inv.warn ? `<p class="warn">${esc(inv.warn)}</p>` : ''}${(() => { const q = inv.plan; if (!q || q.tomas === q.carried) return ''; const w = [q.parada ? `${q.parada} se comen en paradas (te las dan allí)` : '', q.bebida ? `${q.bebida} son solo bebida` : ''].filter(Boolean).join(' y '); return `<p class="hint">El plan tiene ${q.tomas} tomas y ${q.carried} van en el maillot${w ? `: ${w}` : ''}.</p>`; })()}${toggle}<div class="invgrid">${zone(['bici', 'coger'], 'En la bici', 'bidones')}${inv.pockets.map((pk) => zone(pk.key, esc(pk.label.split(' · ')[0]), esc(pk.label.split(' · ')[1] || ''))).join('')}${zone('central', inv.byPocket ? 'Bolsillo central' : 'Recarga', 'sobres')}</div>${compact ? '' : '<p class="hint">Lo de las fuentes y el agua que coges va en «Bidones y agua». Si cambias una toma o un relleno, esta lista se rehace sola.</p>'}`;
 }
 /** Equipo: ítems por la previsión + los de siempre (se pueden ocultar) + los tuyos. Las marcas valen solo para esa salida. */
 const K_GEARB = 'tv-equipo-base', K_GEAR = (id) => `tv-equipo-${id}`;
@@ -3788,6 +3794,7 @@ document.addEventListener('change', (e) => {
     update();
   }
   else if (t.id === 'feedmap') { S.feedOnMap = t.checked; saveLast(); renderProfile(); }
+  else if (t.dataset.invPockets !== undefined) { store.set(K_POCKETS, t.checked); update(); }
   else if (t.dataset.inv) { const rows = invRows(invData()), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay()); if (t.checked) st.done[t.dataset.inv] = true; else delete st.done[t.dataset.inv]; store.set(K_INV(S.id), st); }
   else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
   else if (t.dataset.exp) S.exp[t.dataset.exp] = t.checked;
