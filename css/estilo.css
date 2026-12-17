@@ -284,3 +284,6 @@ dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: in
 details.fsub { margin-top: .8rem; }
 details.fsub > .subbody { padding-top: .5rem; }
 details.fsub > summary h3 { font-size: 1rem; }
+
+.warn-inline .linkbtn.small, .hint .linkbtn.small { display: inline-block; min-height: 44px; padding: 0 .2rem; }
+details.fsub .fuelsum { background: none; box-shadow: none; padding: 0; margin: .4rem 0; }
