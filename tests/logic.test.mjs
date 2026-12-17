@@ -1234,3 +1234,37 @@ test('revisión: sales sin parejas, huecos junto a una parada con cada 20 min, y
   assert.ok(r.plan.runOut === null || r.warnings.some((w) => w.kind === 'no-llega' || w.kind === 'sin-fuente'));
   assert.ok(r.refills.length > 8, `${r.refills.length} rellenos`);
 });
+
+test('bidones: cuánto dura cada uno y dónde te quedas sin agua', () => {
+  const H = 3600000, b = (ml) => R.bottlesFrom([{ ml, hc: 0, na: 0 }]);
+  const uno = R.drinkPlan(2 * H, { mlh: 300, bottles: b(600), holders: 1 }), sp = R.bottleSpans(uno, 2 * H);
+  assert.equal(sp.length, 1);
+  assert.ok(Math.abs(sp[0].ms1 - sp[0].ms0 - 2 * H) < 1000, 'un bidón de 600 ml a 300 ml/h dura 2 h');
+  assert.equal(sp[0].ends, 'vacío');
+  // dos bidones seguidos
+  const dos = R.bottleSpans(R.drinkPlan(4 * H, { mlh: 300, bottles: R.bottlesFrom([{ ml: 600, hc: 0, na: 0 }, { ml: 600, hc: 0, na: 0 }]), holders: 2 }), 4 * H);
+  assert.equal(dos.filter((x) => !x.dry).length, 2);
+  assert.ok(Math.abs(dos[1].ms0 - dos[0].ms1) < 1000);
+  // un relleno a mitad de un bidón corta el tramo y abre otro lleno
+  const rel = R.bottleSpans(R.drinkPlan(4 * H, { mlh: 300, bottles: b(600), holders: 1, refills: [1 * H] }), 4 * H);
+  assert.equal(rel[0].ends, 'relleno');
+  assert.ok(rel.length >= 3 && !rel[1].dry, `${JSON.stringify(rel.map((x) => [x.ms0 / H, x.ms1 / H, x.dry]))}`);
+  // sin agua: el hueco entre el final del bidón y la meta; dos huecos separados por un relleno
+  const seco = R.bottleSpans(R.drinkPlan(5 * H, { mlh: 300, bottles: b(600), holders: 1 }), 5 * H);
+  assert.ok(seco.at(-1).dry && Math.abs(seco.at(-1).ms0 - 2 * H) < 1000 && seco.at(-1).ms1 === 5 * H);
+  const dosSecos = R.bottleSpans(R.drinkPlan(8 * H, { mlh: 300, bottles: b(600), holders: 1, refills: [3 * H] }), 8 * H);
+  assert.equal(dosSecos.filter((x) => x.dry).length, 2, JSON.stringify(dosSecos.map((x) => [x.ms0 / H, x.ms1 / H, x.dry])));
+  // sin bidones no hay nada; los totales de hidratos y sodio no cambian
+  assert.deepEqual(R.bottleSpans(R.drinkPlan(2 * H, { mlh: 300, bottles: [] }), 2 * H), []);
+  const con = R.drinkPlan(2 * H, { mlh: 300, bottles: R.bottlesFrom([{ ml: 600, hc: 60, na: 600 }]), holders: 1 });
+  assert.ok(Math.abs(con.hcAt(2 * H) - 60) < 0.01 && Math.abs(con.naAt(2 * H) - 600) < 0.1);
+});
+
+test('bidones: lo bebido de un bidón cortado por un relleno, y un tramo mínimo no pierde su final', () => {
+  const H = 3600000, bot = R.bottlesFrom([{ ml: 750, hc: 0, na: 0 }]);
+  const sp = R.bottleSpans(R.drinkPlan(3 * H, { mlh: 300, bottles: bot, holders: 1, refills: [0.5 * H] }), 3 * H);
+  assert.equal(sp[0].ends, 'relleno');
+  assert.ok(Math.abs(sp[0].used - 150) < 1, `bebido ${sp[0].used}`);
+  const casi = R.bottleSpans(R.drinkPlan(3 * H, { mlh: 300, bottles: bot, holders: 1, refills: [0.5 * H, 0.5 * H + 500] }), 3 * H);
+  assert.ok(casi.every((x) => x.ms1 - x.ms0 >= 1000), 'no se pintan barras de menos de 1 s');
+});

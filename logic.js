@@ -571,7 +571,8 @@ export const drinkPerHour = (tempC) => { const r = fluidRange(tempC, 'normal'); 
 export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null, holders: hold = null } = {}) {
   const rate = mlh / 3600000; // ml por ms
   // bidón fresco: lleno, con lo suyo por ml (así se puede dejar a medias y seguir luego)
-  const fresh = (b) => { const kh = b.ml0 ? b.hc / b.ml0 : 0, kn = b.ml0 ? b.na / b.ml0 : 0; return { ml: b.ml0, ml0: b.ml0, kh, kn, bkh: kh, bkn: kn }; };   // bkh/bkn: lo que lleva el hueco «al salir»
+  let uid = 0;   // cada llenado es un bidón distinto: así se sabe cuánto dura cada uno
+  const fresh = (b) => { const kh = b.ml0 ? b.hc / b.ml0 : 0, kn = b.ml0 ? b.na / b.ml0 : 0; return { id: ++uid, ml: b.ml0, ml0: b.ml0, kh, kn, bkh: kh, bkn: kn }; };   // bkh/bkn: lo que lleva el hueco «al salir»
   const start = bottles.filter((b) => !(b.pickMs > 0)), picks = bottles.filter((b) => b.pickMs > 0 && b.pickMs < total);
   const holders = Number.isFinite(hold) && hold > 0 ? hold : (start.length || picks.length);          // sitios en la bici: un bidón que coges con todos llenos sustituye al más vacío
   const legs = [];
@@ -584,13 +585,14 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
     for (const b of stock) {
       if (ms >= left) break;
       const dur = Math.min(left - ms, b.ml / rate);
-      if (dur > 0) { legs.push({ ms0: ms, ms1: ms + dur, hc: b.kh * rate, na: b.kn * rate }); b.ml -= dur * rate; ms += dur; }
+      if (dur > 0) { const leg = { ms0: ms, ms1: ms + dur, hc: b.kh * rate, na: b.kn * rate, id: b.id, ml0: b.ml0, ml: dur * rate }; legs.push(leg); b.ml -= dur * rate; b.last = leg; leg.empty = b.ml < 0.5; ms += dur; }
     }
     if (ms < left && runOut === null) runOut = ms;
     ms = left;
     if (ev) {
-      if (ev.k === 0) stock = stock.map((b) => ({ ml: b.ml0, ml0: b.ml0, bkh: b.bkh, bkn: b.bkn, kh: refill ? refill.hc / (refill.ml || 500) : b.bkh, kn: refill ? refill.na / (refill.ml || 500) : b.bkn }));
-      else { const nb = fresh(ev.b); if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); nb.bkh = stock[k].bkh; nb.bkn = stock[k].bkn; stock.splice(k, 1); } stock.push(nb); }
+      if (ev.k === 0) { for (const b of stock) if (b.last && !b.last.empty) b.last.ends = 'relleno'; }
+      if (ev.k === 0) stock = stock.map((b) => ({ id: ++uid, ml: b.ml0, ml0: b.ml0, bkh: b.bkh, bkn: b.bkn, kh: refill ? refill.hc / (refill.ml || 500) : b.bkh, kn: refill ? refill.na / (refill.ml || 500) : b.bkn }));
+      else { const nb = fresh(ev.b); if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); nb.bkh = stock[k].bkh; nb.bkn = stock[k].bkn; if (stock[k].last && !stock[k].last.empty) stock[k].last.ends = 'cambio'; stock.splice(k, 1); } stock.push(nb); }
       next++;
     }
   }
@@ -1751,4 +1753,21 @@ export function clothingTips(along = [], { totalMs = 0, climbs = [], minMin = 12
   if (dark) tips.push({ id: 'noche', level: 'importante', title: 'Luces', text: dark === a[0] ? 'Sales de noche: luces delante y detrás cargadas y chaleco o prendas reflectantes.' : `Hacia el km ${kmTxt(dark.d)} ya es de noche: luces delante y detrás cargadas y chaleco o prendas reflectantes.`, d: dark.d, ms: dark.eta });
   const order = { importante: 0, util: 1 };
   return tips.sort((x, y) => order[x.level] - order[y.level] || x.d - y.d).slice(0, max);
+}
+
+
+/**
+ * Cuánto dura cada bidón y dónde te quedas sin agua, a partir de drinkPlan: [{ ms0, ms1, ml, ends, dry: false }] por bidón
+ * (`ends`: 'vacío' si se acaba, 'relleno' si lo rellenas con agua dentro, 'cambio' si lo sustituye el que coges, 'meta')
+ * y [{ ms0, ms1, dry: true }] por cada tramo sin agua. Ordenado por hora.
+ */
+export function bottleSpans(drink, total) {
+  const legs = (drink?.legs || []).filter((l) => l.ms1 > l.ms0 && l.id != null).sort((a, b) => a.ms0 - b.ms0);
+  const by = new Map();
+  for (const l of legs) { const g = by.get(l.id); if (g) { g.ms1 = Math.max(g.ms1, l.ms1); g.last = l; g.used += l.ml || 0; } else by.set(l.id, { ms0: l.ms0, ms1: l.ms1, ml: l.ml0, used: l.ml || 0, last: l }); }
+  const out = [...by.values()].filter((g) => g.ms1 - g.ms0 >= 1000).map((g) => ({ ms0: g.ms0, ms1: g.ms1, ml: g.ml, used: g.used, ends: g.last.empty ? 'vacío' : g.last.ends || 'meta', dry: false }));
+  let cur = 0;
+  for (const l of legs.filter((x) => x.ms1 - x.ms0 >= 1000)) { if (l.ms0 - cur >= 1000) out.push({ ms0: cur, ms1: l.ms0, dry: true }); cur = Math.max(cur, l.ms1); }
+  if (total - cur >= 1000 && legs.length) out.push({ ms0: cur, ms1: total, dry: true });
+  return out.sort((a, b) => a.ms0 - b.ms0);
 }

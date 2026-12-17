@@ -265,12 +265,12 @@ details.fsub[open] > summary .fsum { display: none; }
 details.fsub ul.mini-list.fuentes { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
 
 /* Barra de tomas con perfil, subidas, pueblos y paradas */
-.ftl-in.pf { height: 242px; }
+.ftl-in.pf { height: 262px; }
 .ftl-in.pf .fn { top: 20px; } .ftl-in.pf .fline { top: 73px; } .ftl-in.pf .fh { top: 67px; }
 .fn .fb { position: relative; }
 .fn .fb .ar { position: absolute; right: -5px; bottom: -5px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; font: 700 .7rem/1 var(--font); font-style: normal; background: var(--card-2); border: 1px solid var(--line-strong); color: var(--text); }
 .ftl-top, .ftl-bot, .ftl-prof { position: absolute; left: 0; right: 0; pointer-events: none; }
-.ftl-top { top: 0; height: 18px; } .ftl-prof { top: 160px; height: 58px; } .ftl-bot { top: 220px; height: 18px; }
+.ftl-top { top: 0; height: 18px; } .ftl-prof { top: 180px; height: 58px; } .ftl-bot { top: 240px; height: 18px; }
 .ftl-prof svg { display: block; width: 100%; height: 100%; }
 .ftl-prof .cb { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--cc) 22%, transparent); border-bottom: 3px solid var(--cc); }
 .lb { position: absolute; top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 600 .66rem/18px var(--font); color: var(--muted); }
@@ -620,3 +620,11 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .tip small { margin-left: .5rem; }
 .tip p { margin: .15rem 0 0; font-size: .92rem; line-height: 1.4; }
 @media (max-width: 360px) { .fuelbar .lbl-pi { text-transform: none; font-size: .84rem; } .fuelbar .btn.go { padding-inline: .5rem; } }
+
+/* Carril de agua de la barra de tomas: una barra por bidón, en neutro; lo que no hay, rayado */
+.ftl-wat { position: absolute; left: 0; right: 0; top: 160px; height: 16px; pointer-events: none; }
+.ftl-wat .wb { position: absolute; top: 2px; bottom: 2px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 2px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; white-space: nowrap; font-style: normal; }
+.ftl-wat .wb b { position: absolute; left: 4px; top: 0; font: 600 .62rem/10px var(--font); color: var(--muted); }
+.ftl-wat .wb em { position: absolute; right: 4px; top: 0; font: 600 .62rem/10px var(--font); font-style: normal; color: var(--text); }
+.ftl-wat .wb.dry { border-style: dashed; border-color: var(--bad); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bad) 30%, transparent) 0 3px, transparent 3px 6px); }
+.ftl-wat .wb.dry b { color: var(--bad); }

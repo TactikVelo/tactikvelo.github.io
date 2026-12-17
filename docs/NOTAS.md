@@ -71,3 +71,8 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - **Sodio**: con objetivo (`naTargetNow`), las pastillas de sales se añaden cuando lo acumulado (comida + bebida) va por debajo del 90 % de lo que toca, con tope de 2 por toma y de stock.
 - **«Plan inteligente»** (barra fija de la sección 4): activa tomas, agua y sodio orientativo, avisa de lo que se pierde (tomas, rellenos, ml/h o sodio puestos a mano) y guarda en memoria una instantánea para «Deshacer» (no sobrevive a recargar).
 - **Qué ponerse** (`clothingTips`): solo salidas de 2 h o más. Frío al salir, caída brusca de sensación térmica (chaleco antes de bajar), frío en la cima, lluvia, viento fuerte, calor, UV y noche. Orientativo. Sale en la sección 3 y en la vista rápida; no hay detección de costa o montaña: solo lo que dicen la previsión y la altitud.
+
+## Cuánto dura cada bidón (barra de tomas, sección 4)
+- `drinkPlan` da un `id` a cada llenado y marca en cada tramo si el bidón se vacía (`empty`) o cómo acaba (`ends`: relleno, cambio, meta). `bottleSpans(drink, total)` los agrupa en barras y calcula los tramos sin agua (puede haber varios).
+- La barra de tomas (`waterLaneHtml`) dibuja un carril entre las tomas y el perfil: una barra por bidón con «600 ml · 2 h» y «se acaba HH:MM» si cabe, y rayado en `--bad` donde no hay agua. Neutro, sin color nuevo; es `aria-hidden`, el texto accesible es la línea de «Bidones y agua» («A 300 ml/h, un bidón de 600 ml te dura 2 h»).
+- Los avituallamientos con agua (`stationRefills`) también salen como relleno en la barra.

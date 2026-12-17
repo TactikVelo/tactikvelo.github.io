@@ -31,6 +31,7 @@ const nf1 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1, minimumFr
 const km = (m) => nf1.format(m / 1000);
 const int = (x) => Math.round(x).toLocaleString('es-ES');
 const hm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const durShort = (ms) => { const m = Math.round(ms / 60000), h = Math.floor(m / 60), r = m % 60; return h ? (r ? `${h} h ${r}` : `${h} h`) : `${m} min`; };
 const dur = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 const dayName = (ms) => new Date(ms).toLocaleDateString('es-ES', { weekday: 'long' }).replace(/^./, (c) => c.toUpperCase());
 const dayShort = (ms) => new Date(ms).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
@@ -1845,12 +1846,29 @@ function profileStripHtml(T, hrs, pxh) {
     <div class="ftl-prof" aria-hidden="true"><svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none">${polys}<polyline points="${line}" fill="none" stroke="var(--text)" stroke-opacity=".55" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>${bands}</div>
     <div class="ftl-bot" aria-hidden="true">${lane(bot)}</div>`;
 }
+/** Carril de agua: una barra por bidón con lo que dura, y rayado donde te quedas sin líquido. */
+function waterLaneHtml(T, W) {
+  if (!fuel().bottles.length) return '';
+  const spans = R.bottleSpans(drinkObj(), T);
+  if (!spans.length) return '';
+  const pc = (ms) => `${Math.max(0, Math.min(100, (ms / T) * 100)).toFixed(2)}%`;
+  const bars = spans.map((x) => {
+    const w = ((x.ms1 - x.ms0) / T) * W, st = `left:${pc(x.ms0)};width:${(Math.min(T, x.ms1) - x.ms0) / T * 100}%`;
+    if (x.dry) return `<i class="wb dry" style="${st}">${w >= 74 ? '<b>sin agua</b>' : ''}</i>`;
+    const lab = `${x.ends === 'vacío' ? x.ml : Math.max(10, Math.round(x.used / 10) * 10)} ml · ${durShort(x.ms1 - x.ms0)}`, end = x.ends === 'vacío' && w >= 200 ? `<em>se acaba ${hm(S.start + x.ms1)}</em>` : '';
+    return `<i class="wb" style="${st}">${w >= 96 ? `<b>${lab}</b>` : ''}${end}</i>`;
+  }).join('');
+  return `<div class="ftl-wat" aria-hidden="true">${bars}</div>`;
+}
 function feedTimelineHtml(tomas, F) {
   const T = S.tl.total, hrs = Math.max(1, T / 3600000);
   const nodos = [
     ...tomas.map((f, i) => ({ ms: f.ms, tipo: 'toma', i, d: f.d, ctx: tomaContext(f.d, f.ms, f), icono: [...tomaIcons(f)].slice(0, 2).join(''), g: f.grams, aviso: f.station !== undefined })),
     ...refillsNow().map((r) => ({ ms: r.ms, tipo: 'relleno', d: r.d })),
   ].sort((a, b) => a.ms - b.ms);
+  // los avituallamientos con agua también son rellenos, salvo si ya hay una toma o un relleno ahí mismo (se taparían)
+  for (const r of stationRefills()) if (!nodos.some((n) => Math.abs(n.ms - r.ms) < 120000 || (n.d !== undefined && Math.abs(n.d - r.d) < 300))) nodos.push({ ms: r.ms, tipo: 'relleno', d: r.d });
+  nodos.sort((a, b) => a.ms - b.ms);
   const pos = (ms) => Math.max(0, Math.min(100, (ms / T) * 100)).toFixed(2);
   // escala: 170 px por hora, o más si hay dos nodos muy juntos (cada uno mide 62 px)
   let gap = Infinity;
@@ -1865,7 +1883,7 @@ function feedTimelineHtml(tomas, F) {
     : `<div class="fn relleno" style="left:${pos(n.ms)}%"><span class="fb">${ic('drop')}</span><span class="fd"></span><b>${hm(S.start + n.ms)}</b><small>km ${km(n.d)}</small><small class="g">relleno</small></div>`).join('');
   return `<div class="ftl" role="group" aria-label="Línea de tiempo del avituallamiento">
     <div class="ftl-ends"><span>${ic('flag')} Salida ${hm(S.start)}</span><span>Meta ${hm(S.start + T)} ${ic('flag')}</span></div>
-    <div class="ftl-scroll"><div class="ftl-in pf" style="--hrs:${hrs.toFixed(2)};--pxh:${pxh}px"><span class="fline"></span>${horas}${html}${profileStripHtml(T, hrs, pxh)}</div></div>
+    <div class="ftl-scroll"><div class="ftl-in pf" style="--hrs:${hrs.toFixed(2)};--pxh:${pxh}px"><span class="fline"></span>${horas}${html}${waterLaneHtml(T, hrs * pxh)}${profileStripHtml(T, hrs, pxh)}</div></div>
     <p class="hint ftl-hint">Desliza hacia los lados · toca una toma para cambiarla</p></div>`;
 }
 const tomaLabel = (f) => R.fuelLabel(f.items, foodsById());
@@ -2095,7 +2113,7 @@ function fuelHtml(tomas) {
   const bottleHc = F.bottles.filter((b) => !(b.pick && b.pick.d >= S.track.distance)).reduce((a, b) => a + b.hc, 0), hDrink = mlh > 0 ? drink.capacity / mlh : 0, hcPerH = hDrink > 0 ? bottleHc / hDrink : 0;
   const naH = tot.na / hrs;
   const naRef = tC !== null ? R.sodiumRange(tC, sweatKind(), T / 60000) : null;
-  const fl = tC !== null ? R.fluidRange(tC, fluidSweat()) : null, holders = F.holders || 2, ml0 = F.bottles.find((b) => !b.pick)?.ml || 600;
+  const fl = tC !== null ? R.fluidRange(tC, fluidSweat()) : null, holders = F.holders || 2, b0 = F.bottles.find((b) => !b.pick) || F.bottles[0], ml0 = F.bottles.find((b) => !b.pick)?.ml || 600;
   const fills = Math.ceil(drink.need / ml0), refNeed = Math.max(0, Math.ceil(drink.need / (ml0 * Math.max(1, Math.min(holders, F.bottles.filter((b) => !b.pick).length)))) - 1), xSug = drink.over > 0 ? suggestWaterKm() : 0;
   const naOn = !!F.naAuto, naAuto = naOn && !!naRef && !naRef.skip, naT = naOn ? (naAuto ? naRef.mid : null) : F.naTarget;
   // tomas propias que aún llevan alimentos que ya no marcas en la despensa
@@ -2177,6 +2195,7 @@ function fuelHtml(tomas) {
     ${drink.runOut !== null && F.bottles.length && runKm > 500 ? `<div class="row">${fNext && fNext.d > 300 ? `<button class="btn small" data-act="refill-add" data-d="${fNext.d}">💧 Rellenar en la fuente del km ${km(fNext.d)}</button>` : ''}
       <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Rellenar en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}${fNext ? '' : ' (en un pueblo o bar)'}</button></div>` : ''}
     </div>
+    ${F.bottles.length && mlh > 0 ? `<p class="hint">A ${int(mlh)} ml/h, un bidón de ${b0.ml} ml te dura ${durShort(b0.ml / mlh * 3600000)}${F.bottles.some((b) => b.ml !== b0.ml) ? ' (los demás varían con su tamaño)' : ''}.</p>` : ''}
     <p class="hint">Pon en cada bidón sus hidratos y su sodio (0 g si es agua). Se vacían por orden. Si no sale contigo, elige dónde lo coges en «Lo llevo».</p>
     <div class="bottles">${F.bottles.map((b, k) => `<div class="bottle"><b class="bn">${k + 1}</b>
       <label>Tamaño<select data-bottle="ml" data-i="${k}" aria-label="Tamaño del bidón ${k + 1}">${[...new Set([500, 600, 750, 950, b.ml])].sort((x, y) => x - y).map((v) => `<option value="${v}" ${b.ml === v ? 'selected' : ''}>${v} ml</option>`).join('')}</select></label>
