@@ -1832,3 +1832,65 @@ test('inventoryBreakdown: los trozos suman lo que se lleva y la frase dice dónd
   assert.equal(sobra.extra, 140); assert.match(sobra.note, /Llevas 140 g más/);
   assert.deepEqual(R.inventoryBreakdown(null).parts, []);
 });
+
+// ---------- Roadbook: muros, km parcial y tipo de fila ----------
+const W = (start, length, avg, max = avg) => ({ start, end: start + length, length, avg, max });
+test('muros en la hoja de ruta: sin muros el resultado es el de siempre', () => {
+  const base = { distance: 20000, climbs: [{ start: 2000, end: 6000, len: 4000, gain: 300, avg: 0.075, cat: '3' }], tomas: [{ d: 9000, items: ['gel'], grams: 30 }] };
+  assert.deepEqual(R.hojaRutaRows({ ...base, walls: [] }).map((r) => r.kind), R.hojaRutaRows(base).map((r) => r.kind));
+  assert.equal(R.hojaRutaRows(base).some((r) => r.kind === 'wall'), false);
+});
+test('muros: solo ≥ 12 % de media y los cercanos se juntan en una fila', () => {
+  const rows = R.hojaRutaRows({ distance: 30000, walls: [W(5000, 200, 0.10), W(8000, 300, 0.14, 0.17), W(8600, 100, 0.12), W(20000, 150, 0.13)] }).filter((r) => r.kind === 'wall');
+  assert.equal(rows.length, 2, 'el de 10 % no cuenta; los de 8000 y 8600 (a menos de 1 km) se juntan');
+  assert.equal(rows[0].d, 8000);
+  assert.equal(rows[0].length, 400);
+  assert.equal(rows[0].n, 2);
+  assert.ok(Math.abs(rows[0].avg - (0.14 * 300 + 0.12 * 100) / 400) < 1e-9, 'pendiente media ponderada por el largo');
+  assert.equal(rows[0].max, 0.17);
+  assert.equal(rows[1].d, 20000);
+});
+test('muros: dentro de un puerto con categoría no hay fila propia, se anota en el puerto', () => {
+  const climbs = [{ start: 10000, end: 16000, len: 6000, gain: 500, avg: 0.083, cat: '2' }];
+  const rows = R.hojaRutaRows({ distance: 30000, climbs, walls: [W(12000, 200, 0.13), W(13000, 300, 0.15, 0.18), W(25000, 200, 0.12)] });
+  assert.equal(rows.filter((r) => r.kind === 'wall').length, 1, 'solo el de fuera del puerto (km 25)');
+  const cs = rows.find((r) => r.kind === 'climb-start');
+  assert.equal(cs.wall.d, 13000, 'el más duro del puerto');
+  assert.equal(cs.wall.more, 1);
+  assert.equal(rows.find((r) => r.kind === 'climb-top').wall.d, 13000);
+});
+test('muros: un repecho sin categoría no los esconde, y el tope es de 8 (los más duros)', () => {
+  const climbs = [{ start: 1000, end: 3000, len: 2000, gain: 150, avg: 0.075, cat: '' }];
+  const many = Array.from({ length: 12 }, (_, i) => W(5000 + i * 2000, 120, 0.12 + i * 0.002));
+  const rows = R.hojaRutaRows({ distance: 40000, climbs, walls: [W(1500, 150, 0.13), ...many] }).filter((r) => r.kind === 'wall');
+  assert.equal(rows.length, 8);
+  assert.ok(rows.every((r) => r.avg >= 0.13), 'quedan los más duros');
+  assert.deepEqual(rows.map((r) => r.d), [...rows.map((r) => r.d)].sort((a, b) => a - b));
+});
+test('km parcial: desde la salida, desde tu posición con GPS o desde la última fila pasada', () => {
+  const rows = [{ kind: 'toma', d: 5000 }, { kind: 'toma', d: 9000 }, { kind: 'finish', d: 12000 }];
+  assert.deepEqual(R.qvPartial(rows).map((r) => r.part), [5000, 4000, 3000]);
+  assert.deepEqual(R.qvPartial(rows, { from: 4200 }).map((r) => r.part), [800, 4000, 3000]);
+  assert.deepEqual(R.qvPartial([{ kind: 'toma', d: 4950 }, ...rows.slice(1)], { from: 5000 }).map((r) => r.part), [0, 4050, 3000], 'una fila 50 m por detrás de ti no da parcial negativo');
+  assert.deepEqual(R.qvPartial(rows, { from: NaN }).map((r) => r.part), [5000, 4000, 3000]);
+  assert.equal(rows[0].part, undefined, 'no toca las filas de entrada');
+});
+test('quickView da el punto desde el que cuenta el parcial', () => {
+  const rows = [{ kind: 'start', d: 0, ms: 0 }, { kind: 'toma', d: 5000, ms: 1e6 }, { kind: 'toma', d: 9000, ms: 2e6 }, { kind: 'finish', d: 12000, ms: 3e6 }];
+  assert.equal(R.quickView({ rows, now: null, start: 0, total: 5e6 }).from, 0);
+  assert.equal(R.quickView({ rows, now: 1.2e6, start: 0, total: 5e6 }).from, 5000, 'por reloj: la última fila ya pasada');
+  assert.equal(R.quickView({ rows, now: 1.2e6, start: 0, total: 5e6, posD: 6200 }).from, 6200, 'con GPS: donde estás');
+});
+test('tipo de fila para el color y el icono', () => {
+  assert.equal(R.qvTone({ kind: 'toma' }), 'eat');
+  assert.equal(R.qvTone({ kind: 'station', items: ['gel'], water: true }), 'eat');
+  assert.equal(R.qvTone({ kind: 'station', items: [], water: true }), 'water');
+  assert.equal(R.qvTone({ kind: 'station', items: [], water: false, stop: 5 }), 'other');
+  assert.equal(R.qvTone({ kind: 'refill' }), 'water');
+  assert.equal(R.qvTone({ kind: 'wp', type: 'agua' }), 'water');
+  assert.equal(R.qvTone({ kind: 'wp', type: 'bar' }), 'other');
+  assert.equal(R.qvTone({ kind: 'wall' }), 'danger');
+  assert.equal(R.qvTone({ kind: 'climb-start' }), 'climb');
+  assert.equal(R.qvTone({ kind: 'finish' }), 'start');
+  assert.equal(R.qvTone(null), 'other');
+});

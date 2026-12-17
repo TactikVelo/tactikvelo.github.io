@@ -1580,19 +1580,46 @@ export function solarTimes(lat, lon, ms) {
 }
 
 // ---------- Hoja de ruta vertical ----------
-const HR_ORDER = ['start', 'climb-start', 'climb', 'pick', 'refill', 'station', 'toma', 'wp', 'climb-top', 'finish'];
+const HR_ORDER = ['start', 'climb-start', 'climb', 'wall', 'pick', 'refill', 'station', 'toma', 'wp', 'climb-top', 'finish'];
+/**
+ * Muros para la hoja de ruta, sin ruido: solo los de 12 % o más de media; los que están a menos de 1 km uno de otro se juntan en una fila
+ * (largo sumado, pendiente media ponderada); como mucho `max`, los más duros. Un muro dentro de un puerto con categoría no lleva fila propia:
+ * se anota en el puerto (`inner`, por posición en `climbs`) con el más duro y cuántos más hay.
+ * walls: [{ start, end, length, avg, max }] (lo que da findWalls). Devuelve { rows: [{ d, length, avg, max, n }], inner: Map }.
+ */
+export function wallRows(walls = [], climbs = [], { max = 8, gap = 1000 } = {}) {
+  const ok = (walls || []).filter((w) => Number.isFinite(w?.start) && w.length > 0 && w.avg >= 0.12).sort((a, b) => a.start - b.start);
+  const where = (w) => (climbs || []).findIndex((c) => c.cat && w.start >= c.start && w.start <= c.end);
+  const free = [], byClimb = new Map();
+  for (const w of ok) { const i = where(w); if (i < 0) free.push(w); else byClimb.set(i, [...(byClimb.get(i) || []), w]); }
+  const groups = [];
+  for (const w of free) {
+    const g = groups[groups.length - 1];
+    if (g && w.start - g.end < gap) { g.parts.push(w); g.end = Math.max(g.end, w.start + w.length); } else groups.push({ end: w.start + w.length, parts: [w] });
+  }
+  const rows = groups.map((g) => {
+    const len = g.parts.reduce((x, w) => x + w.length, 0);
+    return { d: g.parts[0].start, length: len, avg: g.parts.reduce((x, w) => x + w.avg * w.length, 0) / len, max: Math.max(...g.parts.map((w) => w.max ?? w.avg)), n: g.parts.length };
+  }).sort((a, b) => b.avg - a.avg || b.length - a.length).slice(0, max).sort((a, b) => a.d - b.d);
+  const inner = new Map([...byClimb].map(([i, ws]) => {
+    const h = ws.reduce((b, w) => (w.avg > b.avg || (w.avg === b.avg && w.length > b.length) ? w : b), ws[0]);
+    return [i, { d: h.start, length: h.length, avg: h.avg, max: h.max ?? h.avg, more: ws.length - 1 }];
+  }));
+  return { rows, inner };
+}
+
 /**
  * Filas de la hoja de ruta, en el orden en que las encuentras en la carretera.
  * Entrada ya aplanada (esta función no conoce la interfaz):
  *  climbs [{ start, end, len, gain, avg, cat, name }] · tomas [{ d, items:[nombre], grams, station }] · refills [{ d, name }]
- *  stations [{ i, d, name, stop, water, food }] · picks [{ d, ml, name }] · wps [{ d, name, type }] · distance · ele(d)
+ *  stations [{ i, d, name, stop, water, food }] · picks [{ d, ml, name }] · wps [{ d, name, type }] · walls (lo de findWalls, ver wallRows) · distance · ele(d)
  * Una toma hecha en una parada (`station` definido y a menos de 300 m) se funde con la fila de la parada, que guarda su `tomaRef`. Una subida con categoría da dos filas (inicio y cima);
  * un repecho, una sola.
  */
-export function hojaRutaRows({ distance, climbs = [], tomas = [], refills = [], stations = [], picks = [], wps = [], ele = () => null, repechos = false } = {}) {
-  const rows = [{ kind: 'start', d: 0 }];
+export function hojaRutaRows({ distance, climbs = [], tomas = [], refills = [], stations = [], picks = [], wps = [], walls = [], ele = () => null, repechos = false } = {}) {
+  const rows = [{ kind: 'start', d: 0 }], wr = wallRows(walls, climbs);
   climbs.forEach((c, i) => {
-    const base = { ref: i, cat: c.cat || '', name: c.name || '', len: c.len, gain: c.gain, avg: c.avg };
+    const base = { ref: i, cat: c.cat || '', name: c.name || '', len: c.len, gain: c.gain, avg: c.avg, wall: wr.inner.get(i) || null };
     if (c.cat) { rows.push({ ...base, kind: 'climb-start', d: c.start }, { ...base, kind: 'climb-top', d: c.end, ele: ele(c.end) }); }
     else if (repechos) rows.push({ ...base, kind: 'climb', d: c.start });   // los repechos solo si se piden: en la lista de tomas estorban
   });
@@ -1608,6 +1635,7 @@ export function hojaRutaRows({ distance, climbs = [], tomas = [], refills = [], 
   refills.forEach((r, i) => rows.push({ kind: 'refill', d: r.d, ref: i, name: r.name || '' }));
   picks.forEach((p, i) => rows.push({ kind: 'pick', d: p.d, ref: i, ml: p.ml, name: p.name || '' }));
   wps.filter((w) => w.type !== 'oficial').forEach((w, i) => rows.push({ kind: 'wp', d: w.d, ref: i, name: w.name, type: w.type }));
+  wr.rows.forEach((w, i) => rows.push({ kind: 'wall', d: w.d, ref: i, length: w.length, avg: w.avg, max: w.max, n: w.n }));
   rows.push({ kind: 'finish', d: distance });
   return rows.filter((r) => Number.isFinite(r.d) && r.d >= 0 && r.d <= distance).sort((a, b) => a.d - b.d || HR_ORDER.indexOf(a.kind) - HR_ORDER.indexOf(b.kind));
 }
@@ -1790,7 +1818,27 @@ export function quickView({ rows = [], now = null, start = 0, total = 0, posD = 
   const done = byPos ? keep.filter((r) => r.d < posD - 100).length : mode0 === 'after' ? keep.length : mode0 === 'during' ? keep.filter((r) => r.ms < elapsed).length : 0;
   const rest = keep.slice(done).map((r, i) => (i === 0 && (mode0 === 'during' || byPos) ? { ...r, next: true } : r));
   const mode = mode0 === 'after' && byPos && rest.length ? 'during' : mode0;
-  return { mode, done, rest };
+  // `from`: desde dónde cuenta el km parcial de la primera fila que queda (tu posición con GPS; si no, la última fila ya pasada)
+  return { mode, done, rest, from: byPos ? posD : done > 0 ? keep[done - 1].d : 0 };
+}
+
+/** Kilómetros parciales: cada fila lleva `part`, la distancia desde la fila anterior que se ve (la primera, desde `from`). Se llama con las filas que se van a mostrar. */
+export function qvPartial(rows = [], { from = 0 } = {}) {
+  let prev = Number.isFinite(from) ? from : 0;
+  return rows.map((r) => { const part = Math.max(0, r.d - prev); prev = r.d; return { ...r, part }; });
+}
+/** Tipo de fila para el color de su barra y su icono: eat (comer), water (agua), danger (muro), climb, start (salida y meta) u other. */
+export function qvTone(r) {
+  switch (r?.kind) {
+    case 'toma': return 'eat';
+    case 'station': return (r.items?.length || r.grams > 0) ? 'eat' : r.water !== false ? 'water' : 'other';
+    case 'refill': case 'pick': return 'water';
+    case 'wp': return r.type === 'agua' ? 'water' : r.type === 'avit' ? 'eat' : 'other';
+    case 'wall': return 'danger';
+    case 'climb-start': case 'climb-top': case 'climb': return 'climb';
+    case 'start': case 'finish': return 'start';
+    default: return 'other';
+  }
 }
 
 /** Reparte las filas por hora de marcha y les pone los hidratos de esa hora (los de fuelTotals, que cuentan también la bebida) frente a su objetivo. */
