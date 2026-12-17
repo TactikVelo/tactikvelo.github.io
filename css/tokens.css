@@ -13,7 +13,7 @@
   --grad-brand: linear-gradient(135deg, #00E5FF 0%, #D2FF00 100%);
 
   /* modo oscuro (identidad, siempre por defecto) */
-  --bg: #0B111E; --surface: #121A2B; --card: #182236; --card-2: #233044; --text: #F2F5FA; --muted: #98A6BC; --faint: #70809A;
+  --bg: #0B111E; --surface: #121A2B; --card: #182236; --card-2: #233044; --text: #F2F5FA; --muted: #98A6BC; --faint: #7C8BA3;
   --line: #2B3A52; --line-strong: #4A5B78;
   --accent: #D2FF00; --on-accent: #0B111E; --accent-2: #1d2a1a; --accent-ink: #D2FF00; --link: #00E5FF; --focus: #00E5FF;
   --ok: #3DDC84; --bad: #FF6A5E; --danger: var(--bad); --warn: #FFB020; --warn-bg: #2A2312; --warn-line: #6b5520;
@@ -29,19 +29,21 @@
 
   /* datos: cada magnitud tiene su color y no se reutiliza para la marca */
   --k-viento: #4FA3FF; --k-temp: #FF9F43; --k-lluvia: #7C9CFF; --k-luz: #FFD54A; --k-subida: #FF5C5C;
+  --k-viento-txt: #4FA3FF; --k-temp-txt: #FF9F43; --k-luz-txt: #FFD54A;
   --w-cara: #FF5A4E; --w-lateral: #FFA94D; --w-favor: #3DDC84; --w-poco: #8A94A6;
   color-scheme: dark;
 }
 /* «Modo sol»: claro, para leerla a pleno sol. Se elige a mano en el menú. */
 :root[data-theme="light"] {
-  --bg: #F4F6FA; --surface: #EAEEF5; --card: #FFFFFF; --card-2: #EAEEF5; --text: #0B111E; --muted: #4B5870; --faint: #6B7890;
+  --bg: #F4F6FA; --surface: #EAEEF5; --card: #FFFFFF; --card-2: #EAEEF5; --text: #0B111E; --muted: #4B5870; --faint: #5B6676;
   --line: #D5DCE8; --line-strong: #A9B4C6;
   --accent: #0B111E; --on-accent: #D2FF00; --accent-2: #E6EBF3; --accent-ink: #0B111E; --link: #0077A8; --focus: #0077A8;
   --ok: #1b7f3b; --bad: #b42318; --warn: #8a5a00; --warn-bg: #fff6db; --warn-line: #f0c36d;
   --sh-1: 0 1px 2px rgba(11, 17, 30, .08); --sh-2: 0 8px 24px rgba(11, 17, 30, .12);
   --glow-volt: none; --glow-cyan: none;
   --rs-step: var(--navy);
-  --k-viento: #1493c9; --k-temp: #e8711a; --k-lluvia: #3a6fd6; --k-luz: #c99700; --k-subida: #d9342b;
+  --k-viento: #1493c9; --k-temp: #C2600C; --k-lluvia: #2F5FC4; --k-luz: #A87F00; --k-subida: #d9342b;
+  --k-viento-txt: #0E6BA0; --k-temp-txt: #C2410C; --k-luz-txt: #8A6A00;
   --w-cara: #d92d20; --w-lateral: #e07a14; --w-favor: #16a34a; --w-poco: #7a8594;
   color-scheme: light;
 }
