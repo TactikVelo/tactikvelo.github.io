@@ -545,3 +545,25 @@ body.menuopen { overflow: hidden; }
 .prof-tools .tg .lbl { font: 600 .65rem var(--font); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
 .prof-tools .seg.mini button { min-height: 40px; padding: .3rem .45rem; font-size: .8rem; }
 .prof-tools .prof-full { margin-left: auto; align-self: flex-end; min-width: 46px; min-height: 46px; }
+
+/* Capas del mapa: chips de una línea en dos columnas, sin scroll, controles en neutro (el color es dato) */
+.layerpanel { top: 46px; right: 0; width: min(300px, calc(100vw - 56px)); max-height: 330px; overflow-y: auto; padding: .55rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: none; font-size: .85rem; }
+.layerpanel .lgrid { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.layerpanel .lchip { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: .45rem; min-height: 44px; padding: 0 .65rem; border: 1px solid var(--line-strong); border-radius: var(--r-xs); background: transparent; color: var(--muted); font: 600 .82rem var(--font); cursor: pointer; }
+.layerpanel .lchip::before { content: ''; flex: none; width: 10px; height: 10px; border: 1.5px solid var(--muted); border-radius: 2px; }
+.layerpanel .lchip.on { color: var(--text); border-color: var(--text); }
+.layerpanel .lchip.on::before { background: var(--text); border-color: var(--text); }
+.layerpanel .lchip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.layerpanel .lchip:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+.layerpanel .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.layerpanel .lsub { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .3rem .6rem; margin-top: .4rem; padding-top: .3rem; border-top: 1px solid var(--line); }
+.layerpanel .lrange { display: flex; flex-direction: row; align-items: center; gap: .45rem; color: var(--muted); font-size: .8rem; min-height: 40px; }
+.layerpanel .lrange input { flex: 1; min-width: 0; }
+.layerpanel .lrange #arrowsv { min-width: 3.2rem; text-align: right; font-family: var(--mono, ui-monospace, monospace); color: var(--text); }
+.layerpanel .lsub .lchip { grid-column: 1 / -1; }
+.layerpanel .lfoot { display: flex; justify-content: space-between; gap: .5rem; margin-top: .3rem; padding-top: .2rem; border-top: 1px solid var(--line); }
+.layerpanel .lfoot .linkbtn { min-height: 44px; padding: 0 .3rem; color: var(--text); text-decoration: underline; text-underline-offset: 3px; font-size: .82rem; }
+.maplayers .layersbtn .dot { background: var(--text); }
+.layerpanel { max-height: 318px; }
+.layerpanel .lsub .lchip { min-height: 40px; }
+.layerpanel .lfoot .linkbtn { min-height: 40px; }

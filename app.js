@@ -794,14 +794,14 @@ function initMap() {
   // «Capas»: todo lo que se dibuja sobre el recorrido y sus ajustes, en un solo sitio (también a pantalla completa)
   const Layers = L.Control.extend({ options: { position: 'topright' }, onAdd() {
     const box = L.DomUtil.create('div', 'leaflet-bar maplayers');
-    box.innerHTML = `<a href="#" role="button" data-act="layers" title="Qué se ve en el mapa" aria-label="Capas: qué se ve en el mapa" class="layersbtn">Capas ▾<i class="dot" hidden></i></a><div class="layerpanel" id="layerpanel" hidden></div>`;
+    box.innerHTML = `<a href="#" role="button" data-act="layers" title="Qué se ve en el mapa" aria-label="Capas: qué se ve en el mapa" aria-expanded="false" aria-controls="layerpanel" class="layersbtn">Capas ▾<i class="dot" hidden></i></a><div class="layerpanel" id="layerpanel" hidden></div>`;
     L.DomEvent.disableClickPropagation(box); L.DomEvent.disableScrollPropagation(box);
     L.DomEvent.on(box, 'pointerdown touchstart mousedown', L.DomEvent.stopPropagation); // arrastrar el deslizador no mueve el mapa
     return box;
   } });
   new Layers().addTo(map);
   layersUi();
-  map.on('click', () => { const lp = document.getElementById('layerpanel'); if (lp) lp.hidden = true; });
+  map.on('click', () => closeLayers(false));
   map.on('locationfound', (e) => {
     meMarker?.remove();
     meMarker = L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#1e88e5', fillOpacity: 1 }).bindTooltip('Estás aquí').addTo(map);
@@ -1338,20 +1338,27 @@ function focusAtKeepZoom(d, d0, d1) { S.zoomLock = [d0, d1]; focusAt(d); S.zoomL
  * punto en el perfil y deja añadir un waypoint justo ahí.
  */
 /** Panel de capas del mapa y el punto en el botón cuando hay alguna apagada. */
-const LAYERS = [['mapArrows', 'Flechas de viento'], ['showKm', 'Kilómetros y sentido'], ['showFont', 'Fuentes (también en el perfil)'], ['mapFood', 'Tomas de comida'], ['mapWps', 'Tus waypoints'], ['mapClimbs', 'Números de las subidas']];
+const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas']];
 function layersUi() {
   const lp = document.getElementById('layerpanel');
   if (lp) {
-    const row = ([k, l]) => `<label class="check"><input type="checkbox" data-layer="${k}" ${S[k] ? 'checked' : ''}> ${l}</label>`;
-    lp.innerHTML = `<b>En el mapa</b>
-      ${row(LAYERS[0])}
-      <div class="sub${S.mapArrows ? '' : ' off'}"><label class="row" style="flex-direction:row;align-items:center;gap:.4rem">Una cada <input type="range" id="arrows" min="2" max="10" step="1" value="${S.arrowsKm}" style="flex:1" ${S.mapArrows ? '' : 'disabled'}> <span id="arrowsv">${S.arrowsKm} km</span></label>
-        <label class="check"><input type="checkbox" id="windanim" ${S.windAnim ? 'checked' : ''} ${S.mapArrows ? '' : 'disabled'}> Animar el viento</label></div>
-      ${LAYERS.slice(1).map(row).join('')}
-      <div class="row lpbtns"><button class="btn small" data-act="layers-none">Ver solo el recorrido</button><button class="btn small" data-act="layers-all">Ver todo</button></div>`;
+    const act = document.activeElement; // el panel se rehace: guardo el foco para devolverlo
+    const had = lp.contains(act) ? (act.dataset.layer ? `[data-layer="${act.dataset.layer}"]` : act.id ? `#${act.id}` : act.dataset.act ? `[data-act="${act.dataset.act}"]` : '') : '';
+    const chip = ([k, l, more = '']) => `<label class="lchip${S[k] ? ' on' : ''}"><input type="checkbox" data-layer="${k}" ${S[k] ? 'checked' : ''}><span>${l}</span>${more ? `<span class="vh">${more}</span>` : ''}</label>`;
+    lp.innerHTML = `<div class="lgrid">${LAYERS.map(chip).join('')}</div>
+      ${S.mapArrows ? `<div class="lsub"><label class="lrange">Una cada <input type="range" id="arrows" min="2" max="10" step="1" value="${S.arrowsKm}"> <span id="arrowsv">${S.arrowsKm} km</span></label>
+        <label class="lchip${S.windAnim ? ' on' : ''}"><input type="checkbox" id="windanim" ${S.windAnim ? 'checked' : ''}><span>Animar el viento</span></label></div>` : ''}
+      <div class="lfoot"><button type="button" class="linkbtn" data-act="layers-none">Solo el recorrido</button><button type="button" class="linkbtn" data-act="layers-all">Todo</button></div>`;
+    if (had) lp.querySelector(had)?.focus({ preventScroll: true });
   }
   const dot = document.querySelector('.layersbtn .dot');
   if (dot) dot.hidden = LAYERS.every(([k]) => S[k]);
+  const btn = document.querySelector('.layersbtn'); if (btn) btn.setAttribute('aria-expanded', String(!!lp && !lp.hidden));
+}
+function closeLayers(focus) {
+  const lp = document.getElementById('layerpanel'); if (!lp || lp.hidden) return;
+  lp.hidden = true; document.querySelector('.layersbtn')?.setAttribute('aria-expanded', 'false');
+  if (focus) document.querySelector('.layersbtn')?.focus({ preventScroll: true });
 }
 /** Aplica un cambio de capas: dibuja de nuevo lo que haga falta y sincroniza el panel, la tarjeta de fuentes y el perfil. */
 function layersApplied() {
@@ -2715,7 +2722,11 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ---------- Eventos ----------
 document.getElementById('menubtn').addEventListener('click', () => (menuOpen() ? closeMenu() : openMenu()));
 document.getElementById('menuscrim').addEventListener('click', closeMenu);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuOpen()) { closeMenu(); document.getElementById('menubtn').focus(); } });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && menuOpen()) { closeMenu(); document.getElementById('menubtn').focus(); }
+  else if (e.key === 'Escape' && document.getElementById('layerpanel') && !document.getElementById('layerpanel').hidden) closeLayers(true);
+  else if (e.key === ' ' && e.target.classList?.contains('layersbtn')) { e.preventDefault(); e.target.click(); }
+});
 window.addEventListener('resize', () => { if (menuOpen()) closeMenu(); });
 dialog.addEventListener('close', () => { BEST.open = false; });
 document.addEventListener('toggle', (e) => {
@@ -2835,7 +2846,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'map-full') { e.preventDefault(); document.getElementById('mapwrap').classList.toggle('full'); document.body.classList.toggle('noscroll'); setTimeout(() => map.invalidateSize(), 50); }
   else if (act === 'wp-here') { map?.closePopup(); wpDialog(+b.dataset.d); }
   else if (act === 'map-me') { e.preventDefault(); map.locate({ enableHighAccuracy: true, timeout: 10000 }); }
-  else if (act === 'layers') { e.preventDefault(); const lp = document.getElementById('layerpanel'); if (lp) { lp.hidden = !lp.hidden; layersUi(); } }
+  else if (act === 'layers') { e.preventDefault(); const lp = document.getElementById('layerpanel'); if (lp) { lp.hidden = !lp.hidden; layersUi(); if (!lp.hidden) lp.querySelector('input')?.focus({ preventScroll: true }); } }
   else if (act === 'hr-go') { focusAt(+b.dataset.d); document.querySelectorAll('.hr-row.on').forEach((x) => x.classList.remove('on')); b.closest('.hr-row')?.classList.add('on'); }
   else if (act === 'cz-in') czZoom(1.6);
   else if (act === 'cz-out') czZoom(1 / 1.6);
@@ -3108,7 +3119,7 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.exp) S.exp[t.dataset.exp] = t.checked;
   else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }
   else if (t.id === 'showfont') { S.showFont = t.checked; layersApplied(); }
-  else if (t.id === 'windanim') { S.windAnim = t.checked; saveLast(); windAnimToggle(); }
+  else if (t.id === 'windanim') { S.windAnim = t.checked; t.closest('.lchip')?.classList.toggle('on', t.checked); saveLast(); windAnimToggle(); }
   else if (t.id === 'bgprof') { S.bgProfile = t.checked; saveLast(); renderCharts(); }
   else if (t.dataset.chart !== undefined) { S.charts[+t.dataset.chart] = t.value; saveLast(); renderCharts(); }
   else if (t.id === 'chart-add' && t.value) { S.charts.push(t.value); saveLast(); renderCharts(); }
