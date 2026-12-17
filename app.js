@@ -148,8 +148,8 @@ const dwellsNow = () => (S.wps || []).filter((w) => w.type === 'oficial' && w.st
 const paceOpts = () => {
   const p = S.pace, dwells = dwellsNow();
   return p.mode === 'power'
-    ? { mode: 'power', pFlat: p.pFlat, pClimb: p.pClimb, rider: p.rider, bike: p.bike, terrain: p.terrain, stopsPerHour: p.stopsPH, dwells }
-    : { mode: 'speed', flatKmh: p.kmh, terrain: p.terrain, stopsPerHour: p.stopsPH, dwells };
+    ? { mode: 'power', pFlat: p.pFlat, pClimb: p.pClimb, rider: p.rider, bike: p.bike, terrain: p.terrain, stopsPerHour: 0, dwells }
+    : { mode: 'speed', flatKmh: p.kmh, terrain: p.terrain, stopsPerHour: 0, dwells };
 };
 const paceText = () => (S.pace.mode === 'power' ? `${S.pace.pFlat} W en llano, ${S.pace.pClimb} W en subidas, ${S.pace.rider + S.pace.bike} kg` : `${nf1.format(S.pace.kmh).replace(/,0$/, '')} km/h de media`);
 function etasFor(start) { return S.samples.map((s) => start + R.timeAt(S.track.points, S.tl.t, s.d)); }
@@ -783,8 +783,6 @@ function ritmoHtml() {
     <div class="seg">${Object.entries(R.TERRAIN).map(([k, v]) => `<button data-terrain="${k}" class="${p.terrain === k ? 'on' : ''}">${v.label}</button>`).join('')}</div>
     <p class="hint">${p.mode === 'power' ? 'Potencias medias, no normalizadas. La de subidas se aplica desde el 3 % de pendiente. En las bajadas (desde el −3 %) se cuentan 100 W: casi no se pedalea.'
       : `La media es la de llano y sin viento: subiendo vas más lento y bajando más rápido (como mucho ${R.TERRAIN[p.terrain].vmax} km/h).`}</p>
-    <p class="lbl">Paradas (min por hora)</p>
-    <div class="seg">${[0, 5, 10, 15].map((m) => `<button data-stops="${m}" class="${p.stopsPH === m ? 'on' : ''}">${m}</button>`).join('')}</div>
     ${calNote()}`;
 }
 const arriveHtml = () => `<p class="arrive">Llegada <mark>${hm(S.start + S.tl.total)}</mark></p>
@@ -2875,7 +2873,6 @@ function cmpHtml() {
   const fitTxt = p.mode === 'power' ? `Con lo que has hecho, tus vatios serían <b>${np.pFlat} W en llano y ${np.pClimb} W en subidas</b> (ahora: ${p.pFlat} y ${p.pClimb}).`
     : `Con lo que has hecho, tu media en llano sería de <b>${nf1.format(np.kmh)} km/h</b> (ahora: ${nf1.format(p.kmh)}).`;
   const blocked = X.group || (head !== null && head > 15);
-  const stopsNear = [0, 5, 10, 15].reduce((b, v) => (Math.abs(v - c.stopsPH) < Math.abs(b - c.stopsPH) ? v : b), 0);
   return `<div class="cmp">
     <p><b>${esc(X.name)}</b> · ${dayShort(c.t0)} · ${km(c.dB - c.dA)} km reconocidos</p>
     <div class="facts"><div><small>Previsto</small><b>${dur(c.planMoving)}</b></div><div><small>Real</small><b>${dur(c.realMoving)}</b></div><div><small>Diferencia</small><b class="${Math.abs(pc) > 0.08 ? 'bad' : ''}">${sign(pc * 100)} %</b></div></div>
@@ -2886,7 +2883,7 @@ function cmpHtml() {
     <p>${fitTxt}</p>
     <label class="check"><input type="checkbox" id="cmpgroup" ${X.group ? 'checked' : ''}> Fue en grupo (ir a rueda cambia mucho el ritmo)</label>
     ${blocked ? `<p class="hint">${X.group ? 'Al ser en grupo' : 'Con tanto viento de cara'}, esta salida no se guardará en tu historial para calibrar; sí puedes usarla ahora.</p>` : '<p class="hint">Se guardará en tu historial: con 2 o 3 salidas, la app te ofrecerá tu ritmo calibrado.</p>'}
-    <div class="row"><button class="btn primary" data-act="cmp-apply">Usar este ritmo</button>${c.stopsPH >= 3 ? `<button class="btn" data-act="cmp-stops" data-v="${stopsNear}">Poner ${stopsNear} min/h de paradas</button>` : ''}</div>
+    <div class="row"><button class="btn primary" data-act="cmp-apply">Usar este ritmo</button></div>
     <p class="hint">El viento no entra en el cálculo del tiempo: una salida con mucho viento sale más lenta de lo que eres.</p></div>`;
 }
 async function readRide(file) {
@@ -3412,8 +3409,6 @@ document.addEventListener('click', async (e) => {
   if (pm) { S.pace.mode = pm.dataset.paceMode; retime(); return update(); }
   const ter = e.target.closest('[data-terrain]');
   if (ter) { S.pace.terrain = ter.dataset.terrain; retime(); return update(); }
-  const st = e.target.closest('[data-stops]');
-  if (st) { S.pace.stopsPH = +st.dataset.stops; retime(); return update(); }
   const es_ = e.target.closest('[data-elesrc]');
   if (es_ && !es_.disabled) { S.eleSrc = es_.dataset.elesrc; if (S.eleSrc === 'dem' && !S.dem) return fetchDem(); build(); return update(); }
   const cv = e.target.closest('[data-climbview]');
@@ -3516,7 +3511,6 @@ document.addEventListener('click', async (e) => {
   else if (act === 'zoom-close') { S.zoomOn = false; saveLast(); renderProfile(); }
   else if (act === 'ride-pick') document.getElementById('ridefile').click();
   else if (act === 'cmp-apply') cmpApply();
-  else if (act === 'cmp-stops') { S.pace.stopsPH = +b.dataset.v; retime(); update(); toast(`Paradas: ${b.dataset.v} min por hora`); }
   else if (act === 'cal-use') { const c = calibrated(S.pace.terrain, S.pace.mode); if (c) { if (S.pace.mode === 'power') { S.pace.pFlat = c.pFlat; S.pace.pClimb = c.pClimb; } else S.pace.kmh = c.kmh; retime(); update(); toast('Ritmo calibrado aplicado'); } }
   else if (act === 'cal-clear') { if (confirm('¿Borrar las salidas guardadas para calibrar?')) { store.del(K_CAL); update(); } }
   else if (act === 'chuleta') openChuleta();
