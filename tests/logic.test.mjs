@@ -715,3 +715,57 @@ test('avituallamientos: tomas encajadas, comer de lo que dan y rellenar agua', (
   const refills = [1, 2, 3, 4].map((h) => h * 3600000); // 600 ml a 500 ml/h duran 72 min: con un relleno cada hora, llega
   assert.equal(R.drinkPlan(total, { mlh: 500, bottles: R.makeBottles(1, 600, null), refills }).runOut, null);
 });
+
+test('bidones distintos: cada uno suma sus propios hidratos y sodio, y el relleno «igual» los repite', () => {
+  const total = 6 * 3600000;
+  const bottles = R.bottlesFrom([{ ml: 750, hc: 120, na: 600 }, { ml: 500, hc: 0, na: 0 }]);
+  const p = R.drinkPlan(total, { mlh: 500, bottles });
+  assert.ok(Math.abs(p.hcAt(total) - 120) < 0.01, `hc ${p.hcAt(total)}`);
+  assert.ok(Math.abs(p.naAt(total) - 600) < 0.01);
+  assert.equal(p.carried, 1250);
+  // con un relleno a media salida y «igual» (refill null), el bidón de 120 g vuelve a salir con 120 g
+  const q = R.drinkPlan(total, { mlh: 750, bottles, refills: [2 * 3600000], refill: null });
+  assert.ok(q.hcAt(total) > 120 + 60, `con relleno ${q.hcAt(total)}`);
+  assert.equal(R.autoNa(30), 300);
+  assert.equal(R.autoNa(0), 0);
+});
+
+test('migra los bidones antiguos conservando el sodio real y sin perder el relleno', () => {
+  const byId = Object.fromEntries(R.FOODS_DEFAULT.map((f) => [f.id, f]));
+  const F = R.migrateBottles({ bottlesN: 2, bottleMl: 600, drink: 'bebener', refillWith: 'agua' }, byId);
+  assert.equal(F.bottles.length, 2);
+  assert.deepEqual([F.bottles[0].ml, F.bottles[0].hc, F.bottles[0].na], [600, 72, 480]); // 60 g y 400 mg cada 500 ml
+  assert.equal(F.refillWith, 'agua');
+  assert.equal(F.v, 3);
+  assert.equal(F.bottlesN, undefined);
+  // bebida que ya no existe: agua; y no se vuelve a migrar
+  const G = R.migrateBottles({ bottlesN: 1, bottleMl: 750, drink: 'mio-borrada' }, byId);
+  assert.deepEqual([G.bottles[0].hc, G.bottles[0].na], [0, 0]);
+  assert.equal(G.refillWith, 'igual');
+  assert.equal(R.migrateBottles(G, byId).bottles.length, 1);
+});
+
+test('avituallamiento: con solo dátiles el plan se monta con dátiles, también en subida y sin gel', () => {
+  const t = R.buildTrack(perfil(100, (k) => (k < 30 ? 100 : k < 40 ? 100 + (k - 30) * 60 : 700)).points);
+  const tl = R.timeline(t.points, { flatKmh: 26 });
+  const datil = R.FOODS_DEFAULT.find((f) => f.id === 'datil');
+  const drink = R.drinkPlan(tl.total, { mlh: 500, bottles: R.bottlesFrom([{ ml: 750, hc: 60, na: 600 }]) });
+  const plan = R.fuelPlan(t.points, tl.t, { gph: 60, everyMin: 30, foods: [datil], drink, tempC: 15 });
+  assert.ok(plan.length >= 6);
+  const ids = new Set(plan.flatMap((x) => x.items.map((i) => i.id)));
+  assert.deepEqual([...ids], ['datil']);
+  const con = R.fuelTotals(plan, { datil }, tl.total, { gph: 60, drink });
+  assert.ok(con.hc >= 0.85 * (60 * tl.total) / 3600000, `hc ${con.hc}`);
+  // algún dátil cae fuera de los dos primeros tercios o en subida: antes se saltaba la toma
+  assert.ok(plan.some((x) => x.ms > tl.total * 2 / 3));
+});
+
+test('avituallamiento con «solo lo que llevo»: no se gasta todo en las primeras tomas', () => {
+  const t = R.buildTrack(perfil(80, () => 100).points);
+  const tl = R.timeline(t.points, { flatKmh: 26 });
+  const byId = Object.fromEntries(R.FOODS_DEFAULT.map((f) => [f.id, f]));
+  const plan = R.fuelPlan(t.points, tl.t, { gph: 120, everyMin: 60, foods: [byId.datil, byId.gel], stock: { datil: 3, gel: 2 }, tempC: 15 });
+  const units = plan.map((x) => x.items.reduce((a, i) => a + i.n, 0));
+  assert.ok(units[0] <= 2, `primera toma ${units}`);
+  assert.ok(units.reduce((a, b) => a + b, 0) <= 5);
+});

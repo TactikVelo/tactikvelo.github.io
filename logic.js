@@ -486,6 +486,24 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
   const sum = (key, t) => legs.reduce((a, l) => a + l[key] * Math.max(0, Math.min(t, l.ms1) - l.ms0), 0);
   return { hcAt: (t) => sum('hc', t), naAt: (t) => sum('na', t), runOut, carried: bottles.reduce((a, b) => a + b.ml0, 0), need: mlh * total / 3600000, legs };
 }
+/** Bidones sueltos [{ ml, hc, na }] (hc en g y na en mg de todo el bidón) listos para drinkPlan. */
+export const bottlesFrom = (list) => (list || []).map((b) => ({ ml: +b.ml || 0, ml0: +b.ml || 0, hc: Math.max(0, +b.hc || 0), na: Math.max(0, +b.na || 0) }));
+/** Sodio automático de un bidón: unos 10 mg por gramo de hidratos (como la isotónica de fábrica); 0 si es agua. */
+export const autoNa = (hc) => Math.round((+hc || 0) * 10);
+/**
+ * Pasa el formato antiguo (bottlesN × bottleMl con una bebida `drink`) a la lista de bidones, una sola vez.
+ * Conserva el sodio real de la bebida; si la bebida ya no existe, queda en agua. Devuelve F.
+ */
+export function migrateBottles(F, byId) {
+  if (Array.isArray(F.bottles)) return F;
+  const n = Math.max(0, Math.min(6, Number.isFinite(+F.bottlesN) ? +F.bottlesN : 2)), ml = +F.bottleMl || 600, f = byId?.[F.drink];
+  const k = f ? ml / (f.ml || 500) : 0;
+  F.bottles = Array.from({ length: n }, () => { const hc = Math.round((f?.hc || 0) * k), na = Math.round((f?.na || 0) * k); return { ml, hc, na, auto: na === autoNa(hc) }; });
+  if (F.refillWith === undefined || F.refillWith === null) F.refillWith = 'igual';
+  if (byId && F.refillWith !== 'igual' && !byId[F.refillWith]) F.refillWith = 'igual'; // la bebida de relleno ya no existe
+  F.v = 3; delete F.bottlesN; delete F.bottleMl; delete F.drink;
+  return F;
+}
 /** Bidones a partir de cuántos, de cuántos ml y con qué alimento de tipo bebida. */
 export const makeBottles = (n, ml, food) => Array.from({ length: n }, () => ({ ml, ml0: ml, hc: (food?.hc || 0) * (ml / (food?.ml || 500)), na: (food?.na || 0) * (ml / (food?.ml || 500)) }));
 
@@ -540,9 +558,9 @@ export function parseKmList(text, total) {
 
 /**
  * Plan de comida por toma. Las horas salen de feedingPlan (modo inteligente o cada `everyMin`); en cada toma
- * se eligen 1 o 2 alimentos de la despensa para llegar a lo que toca hasta la siguiente toma (g/h × tiempo,
+ * se eligen hasta 2 alimentos distintos (y hasta 4 unidades, repitiendo si hace falta) de la despensa para llegar a lo que toca hasta la siguiente toma (g/h × tiempo,
  * menos lo que aportan los bidones), arrastrando lo que falte o sobre a la siguiente. Reglas:
- * sólidos solo en los primeros 2/3 y en llano (ni en rampa > 5 % ni bajando > 3 %); geles en subidas y al final;
+ * sólidos solo en los primeros 2/3 y en llano (ni en rampa > 5 % ni bajando > 3 %) salvo que no haya otra cosa que comer; geles en subidas y al final;
  * cafeína desde la mitad y hasta `cafMax` mg; se evita repetir el mismo alimento en dos tomas seguidas;
  * sales (si están en la despensa) cada 60 min con calor (≥ 22 °C) o cada 90 si no, junto a la toma más cercana.
  * `foods`: alimentos activos (no bebidas); `stock`: { id: unidades } si solo vale lo que se lleva (si no, sin límite).
@@ -573,9 +591,15 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
       out.push({ ms: tm.ms, d: tm.d, moved: '', items, station: tm.station.name || '' });
       return;
     }
-    const avail = (f) => (!left || (left[f.id] || 0) > 0) && f.hc > 0 && (f.kind !== 'solido' || solidOk) && (!f.caf || (phase >= 0.5 && caf + f.caf <= cafMax));
-    for (let k = 0; k < 2 && need > 8; k++) {
-      const cands = eat.filter((f) => avail(f) && !items.some((x) => x.id === f.id));
+    const avail = (f, relax) => (!left || (left[f.id] || 0) > 0) && f.hc > 0 && (f.kind !== 'solido' || solidOk || relax) && (!f.caf || (phase >= 0.5 && caf + f.caf <= cafMax));
+    // hasta 4 unidades y 2 alimentos distintos por toma; un mismo alimento puede repetirse (p. ej. 3 dátiles si solo llevas dátiles)
+    // con «solo lo que llevo», no se gasta todo en las primeras tomas: unidades por toma según lo que queda y las tomas que faltan
+    const maxUnits = left ? Math.max(1, Math.min(4, Math.ceil(Object.values(left).reduce((a, v) => a + Math.max(0, v), 0) / (times.length - i)))) : 4;
+    for (let k = 0; k < maxUnits && need > 8; k++) {
+      const okItem = (f) => items.length < 2 || items.some((x) => x.id === f.id);
+      let cands = eat.filter((f) => avail(f) && okItem(f));
+      // si lo único que llevas son sólidos, se comen también en subida o al final: es eso o no comer
+      if (!cands.length) cands = eat.filter((f) => avail(f, true) && okItem(f));
       if (!cands.length) break;
       const score = (f) => {
         let s = Math.abs(need - f.hc);
@@ -583,12 +607,14 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
         if (preferGel && f.kind === 'solido') s += 25;       // en subida o al final, mejor gel
         if (!preferGel && f.kind === 'gel' && phase < 1 / 3 && solidOk) s += 12; // al principio y en llano, mejor sólido
         if (prev.has(f.id)) s += 18;                         // variar: no repetir la toma anterior
+        if (items.some((x) => x.id === f.id)) s += 3;        // y mejor otro alimento que la segunda unidad del mismo                         // variar: no repetir la toma anterior
         s += 4 * (used[f.id] || 0);                          // ni tirar siempre del mismo
         if (f.caf) s += phase < 0.75 ? 6 : -4;               // la cafeína, mejor hacia el final
         return s;
       };
       const f = cands.sort((a, b) => score(a) - score(b) || a.id.localeCompare(b.id))[0];
-      items.push({ id: f.id, n: 1 });
+      const ex = items.find((x) => x.id === f.id);
+      if (ex) ex.n++; else items.push({ id: f.id, n: 1 });
       used[f.id] = (used[f.id] || 0) + 1;
       need -= f.hc; eaten += f.hc; caf += f.caf || 0;
       if (left) left[f.id] = (left[f.id] || 0) - 1;
