@@ -831,3 +831,30 @@ label.pf .pf-l { font: 700 .68rem/1.2 var(--font); letter-spacing: .06em; text-t
 label.pf .unit { position: relative; display: block; }
 label.pf .unit input { width: 100%; min-height: 44px; padding-right: 2.6rem; font-family: var(--mono); font-variant-numeric: tabular-nums; }
 label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: translateY(-50%); font: 600 .78rem var(--mono); pointer-events: none; }
+
+/* Roadbook de la vista rápida: tabla de 4 columnas (KM TOTAL · PARC. · tipo · DETALLE), una barra de color por tipo y la barra fija de abajo */
+.qv-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.qv-table { position: relative; margin-top: .3rem; }
+.qv-th { position: sticky; top: -.8rem; z-index: 4; display: grid; grid-template-columns: 4.4rem 3rem 1.7rem minmax(0, 1fr); gap: .4rem; padding: .4rem .5rem .4rem .85rem; background: var(--bg); border-bottom: 2px solid var(--navy); font: 700 .62rem/1.15 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.qv-row { position: relative; grid-template-columns: 4.4rem 3rem 1.7rem minmax(0, 1fr); gap: .4rem; padding-left: .85rem; }
+.qv-row::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; box-sizing: border-box; background: var(--bar, var(--line)); border-right: 1px solid var(--navy); }
+.qv-row.tone-eat { --bar: var(--volt); }
+.qv-row.tone-water { --bar: var(--cyan); }
+.qv-row.tone-danger { --bar: var(--bad); }
+.qv-row.tone-climb { --bar: var(--tone-c, var(--navy)); }
+.qv-row.tone-start, .qv-row.tone-other { --bar: var(--line-strong); }
+.qv-km { display: flex; flex-direction: column; gap: .05rem; min-width: 0; }
+.qv-km b { font: 800 1.2rem/1.1 var(--mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.qv-km small { font: 600 .72rem var(--mono); color: var(--muted); }
+.qv-pt { font: 600 .86rem var(--mono); color: var(--muted); padding-top: .2rem; font-variant-numeric: tabular-nums; }
+.qv-ic { display: flex; align-items: flex-start; justify-content: center; padding-top: .15rem; color: var(--navy); }
+.qv-ic .ic { width: 1.15rem; height: 1.15rem; }
+.qv-toma .qv-km b, .qv-station .qv-km b { color: var(--text); }
+.qv-hide { display: flex; align-items: center; gap: .55rem; min-height: 44px; margin: .2rem 0; font-size: .92rem; }
+.qv-hide input { width: 1.25rem; height: 1.25rem; accent-color: var(--navy); }
+.qv-wakebar { display: flex; gap: .5rem; padding: .6rem 16px calc(.6rem + env(safe-area-inset-bottom)); background: var(--bg); border-top: 2px solid var(--navy); }
+.qv-wakebar .btn { flex: 1 1 0; min-width: 0; min-height: 48px; margin: 0; padding: .4rem .5rem; border: 2px solid var(--navy); border-radius: var(--r-xs); background: var(--surface); color: var(--text); font: 800 .78rem/1.2 var(--font-display, var(--font)); font-stretch: 78%; letter-spacing: .06em; text-transform: uppercase; overflow-wrap: anywhere; }
+.qv-wakebar .btn[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.qv-wakebar .btn { display: flex; align-items: center; justify-content: center; gap: .35rem; text-align: center; }
+.qv-wakebar .btn .num { font-family: var(--mono); letter-spacing: 0; white-space: nowrap; }
+@media (max-width: 380px) { .qv-th, .qv-row { grid-template-columns: 3.7rem 2.6rem 1.5rem minmax(0, 1fr); gap: .3rem; } .qv-km b { font-size: 1.08rem; } }

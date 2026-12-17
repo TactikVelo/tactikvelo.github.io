@@ -89,6 +89,8 @@ const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   pin: 'M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   locate: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+  peak: 'M3 19l6.5-12 4 7 2.5-4L21 19z',
+  warn: 'M12 4l9 16H3zM12 10v4M12 17v.01',
   close: 'M6 6l12 12M18 6 6 18' };
 const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SVG[k]}"/></svg>`;
 /** Icono de línea suelto (hereda el color del texto). */
@@ -2376,16 +2378,22 @@ function hojaRutaInput(tomas) {
     tomas: tomas.map((f) => ({ d: f.d, grams: f.grams, station: f.station?.name ?? f.station, items: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`) })),
     refills: S.feeding ? refillsNow().filter((r) => r.ms > 0 && r.ms < T).map((r) => ({ d: r.d, name: r.font || waterNameAt(r.d) })) : [],
     stations: stations(), picks: picksNow(), wps: S.wps.map((w) => ({ d: w.d, name: w.name, type: w.type })),
+    walls: S.wallsWhy ? [] : S.walls || [],
     ele: (d) => R.pointAt(S.track.points, d).es,
   };
 }
 const KIND_SHORT = (k) => (k === 'cara' ? 'de cara' : k === 'favor' ? 'a favor' : k === 'poco' ? 'poco viento' : 'lateral');
+const wallLen = (m) => (m >= 1000 ? `${km(m)} km` : `${int(Math.round(m / 10) * 10)} m`);
 /** Título y detalle de una fila de la hoja de ruta (texto ya escapado) y la toma que edita, si la hay. */
 function hrText(r) {
   const climb = r.ref !== undefined && r.kind.startsWith('climb') ? S.climbs[r.ref] : null, no = climb ? climbNo(climb) : '', nm = r.name ? ` · ${esc(r.name)}` : '';
   let ttl = '', det = '', edit = null;
   if (r.kind === 'start') { ttl = 'Salida'; det = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'Sin bidones'; }
-  else if (r.kind === 'climb-start') { ttl = `Subida ${no} · ${R.catLabel(r.cat)}${nm}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`; }
+  else if (r.kind === 'climb-start') {
+    ttl = `Subida ${no} · ${R.catLabel(r.cat)}${nm}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`;
+    if (r.wall) det += ` · incluye ${wallLen(r.wall.length)} al ${pct(r.wall.avg)} en el km ${km(r.wall.d)}${r.wall.more > 0 ? ` y ${r.wall.more} tramo${r.wall.more === 1 ? '' : 's'} más` : ''}`;
+  }
+  else if (r.kind === 'wall') { ttl = `Muro ${pct(r.avg)}`; det = [wallLen(r.length), r.max > r.avg + 0.005 ? `máx. ${pct(r.max)}` : '', r.n > 1 ? `${r.n} tramos` : ''].filter(Boolean).join(' · '); }
   else if (r.kind === 'climb-top') { ttl = `Cima de la subida ${no}`; det = r.ele !== null && r.ele !== undefined ? `${int(r.ele)} m` : ''; }
   else if (r.kind === 'climb') { ttl = `Repecho ${no}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`; }
   else if (r.kind === 'toma') { ttl = r.items.map(esc).join(' + ') || 'Nada'; det = `${int(r.grams)} g de hidratos`; edit = r.ref; }
@@ -3245,7 +3253,13 @@ function renderQuick() {
   const tot = S.feeding ? R.fuelTotals(tomas, foodsById(), T, { gph: S.gph, drink }) : null;
   const alerts = R.rideAlerts({ start: S.start, end, sun: sunTimes(), along: S.along || [] }), risks = riskList();
   const edit = (to, label, k) => `<button type="button" class="linkbtn qv-edit" data-act="qv-edit" data-k="${k}" data-to="${to}" aria-label="Editar ${label}">Editar</button>`;
-  const rowHtml = (r) => { const { ttl, det } = hrText(r); return `<li class="qv-row${r.next ? ' next' : ''} qv-${r.kind}" data-d="${r.d}"><span class="qv-km num">${km(r.d)}<small> km</small></span><span class="qv-h num">${hm(when(r.d))}</span><div class="qv-t"><b>${ttl}</b>${det ? `<small>${det}</small>` : ''}${r.next ? '<em class="qv-nx">Siguiente</em>' : ''}</div></li>`; };
+  const TONE_LAB = { eat: 'Comer', water: 'Agua', danger: 'Muro', climb: 'Subida', start: 'Punto', other: 'Punto' };
+  const qvIcon = (r) => (r.kind === 'finish' ? 'flag' : r.kind === 'start' ? 'pin' : r.kind.startsWith('climb') ? 'peak' : r.kind === 'wall' ? 'warn' : r.kind === 'pick' ? 'bottle' : R.qvTone(r) === 'eat' ? 'fork' : R.qvTone(r) === 'water' ? 'drop' : 'pin');
+  const rowHtml = (r) => {
+    const { ttl, det } = hrText(r), tone = R.qvTone(r), lab = r.kind === 'finish' ? 'Meta' : r.kind === 'start' ? 'Salida' : TONE_LAB[tone];
+    const cc = tone === 'climb' && r.cat ? ` style="--tone-c:${R.CAT_COLOR[r.cat]}"` : '';
+    return `<li class="qv-row tone-${tone}${r.next ? ' next' : ''} qv-${r.kind}" data-d="${r.d}"${cc}><span class="qv-km num"><b><span class="qv-vh">Kilómetro </span>${km(r.d)}</b><small>${hm(when(r.d))}</small></span><span class="qv-pt num">${r.kind === 'start' ? '–' : `<span class="qv-vh">Parcial </span>${km(r.part || 0)}`}</span><span class="qv-ic" role="img" aria-label="${lab}">${ic(qvIcon(r))}</span><div class="qv-t"><b>${ttl}</b>${det ? `<small>${det}</small>` : ''}${r.next ? '<em class="qv-nx">Siguiente</em>' : ''}</div></li>`;
+  };
 
   // cabecera en una línea y el resumen de puertos
   const ports = S.climbs.filter((c) => catOf(c)), portGain = ports.reduce((x, c) => x + c.gain, 0);
@@ -3283,12 +3297,16 @@ function renderQuick() {
     let needNext = qv.rest.some((r) => r.next) && !qv.rest.some((r) => r.next && R.qvActionable(r));
     groups = groups.map((g) => ({ ...g, rows: g.rows.filter(R.qvActionable).map((r) => (needNext ? (needNext = false, { ...r, next: true }) : r)) }));
   }
+  const flat = R.qvPartial(groups.flatMap((g) => g.rows), { from: qv.from });   // parcial entre las filas que se ven, no entre las ocultas
+  let kk = 0; groups = groups.map((g) => ({ ...g, rows: g.rows.map(() => flat[kk++]) }));
   const hourHtml = groups.map((g) => { const a0 = S.start + g.h * 3600000, bz = tot && g.hc !== null ? `<span class="qv-hq num${(tot.hours[g.h] || {}).low ? ' low' : ''}">${int(g.hc)} / ${int(g.target)} g</span>` : ''; return `<li class="qv-hour"><div class="qv-hh"><b>Hora ${g.h + 1}</b><span class="num">${hm(a0)}–${hm(Math.min(end, a0 + 3600000))}</span>${bz}</div><ol class="qv-rows">${g.rows.length ? g.rows.map(rowHtml).join('') : '<li class="qv-quiet">Nada que hacer</li>'}</ol></li>`; }).join('');
   const road = `<div class="qv-head"><h3>Hoja de ruta</h3>${edit(S.feeding ? 'f-tomas' : 'sec-avit', 'las tomas', 'road')}</div>
     ${S.feeding ? '' : `<p class="qv-line">Plan de comida apagado. <button type="button" class="linkbtn" data-act="qv-edit" data-k="cfg" data-to="sec-avit">Configurar</button></p>`}
-    ${hiddenN ? `<p class="qv-line"><button type="button" class="linkbtn" data-act="qv-allrows" data-k="allrows" aria-pressed="${!!QVS.all}">Mostrar puntos sin acción (${hiddenN})</button></p>` : ''}
+    <label class="check qv-hide"><input type="checkbox" data-qv-hide data-k="hide" ${QVS.all ? '' : 'checked'} ${hiddenN ? '' : 'disabled'}> Ocultar tramos sin acción${hiddenN ? ` (${hiddenN})` : ''}</label>
+    ${S.wallsWhy ? `<p class="qv-line">Sin avisos de muro: ${esc(S.wallsWhy)}.</p>` : ''}
     ${qv.done ? `<p class="qv-done">${qv.done} ya pasad${qv.done === 1 ? 'a' : 'as'}</p>` : ''}
-    <ol class="qv-hours" aria-label="Hoja de ruta por horas">${hourHtml || '<li class="qv-none">Nada pendiente</li>'}</ol>`;
+    <div class="qv-table"><div class="qv-th" aria-hidden="true"><span>Km total</span><span>Parc.</span><span></span><span>Detalle / nutrición / pacing</span></div>
+    <ol class="qv-hours" aria-label="Hoja de ruta por horas">${hourHtml || '<li class="qv-none">Nada pendiente</li>'}</ol></div>`;
 
   // el tiempo, en segundo plano
   const ws = R.wxSummary(S.along), hh = R.hourlyRows(S.along);
@@ -3319,11 +3337,13 @@ function renderQuick() {
       ${gearHtmlQ}
       ${clothHtml}
       ${packHtml}
-      <div class="qv-foot">
-        ${geo ? `<button type="button" class="btn block" data-act="qv-gps" data-k="gps" aria-pressed="${!!(G && G.want)}">${G && G.want ? 'Dejar de seguir mi posición' : 'Ver dónde voy'}</button><p class="hint">Tu posición no sale del móvil ni se guarda.</p>` : ''}
-        ${WAKE_OK() ? `<button type="button" class="btn block qv-wake" data-act="qv-wake" data-k="wake" aria-pressed="${wake}">Mantener la pantalla encendida: ${wake ? 'sí' : 'no'}</button>` : ''}
-      </div>
-    </div>`;
+      ${geo ? '<div class="qv-foot"><p class="hint">Tu posición no sale del móvil ni se guarda.</p></div>' : ''}
+    </div>
+    ${geo || WAKE_OK() ? `<div class="qv-wakebar">
+      ${geo ? `<button type="button" class="btn qv-gpsb" data-act="qv-gps" data-k="gps" aria-pressed="${!!(G && G.want)}">${G && G.want ? 'Dejar de seguir' : 'Ver dónde voy'}</button>` : ''}
+      ${WAKE_OK() ? `<button type="button" class="btn qv-wake" data-act="qv-wake" data-k="wake" aria-pressed="${wake}">${geo ? 'Pantalla encendida' : 'Mantener pantalla encendida'} <b class="num">[${wake ? 'ON' : 'OFF'}]</b></button>` : ''}
+    </div>` : ''}
+`;
   const nb = dlg.querySelector('.qv-body'); if (nb) nb.scrollTop = keep;
   qvPick(dlg, nb, qv.mode);
   if (focused) dlg.querySelector(`[data-k="${focused}"], [data-act="${focused}"]`)?.focus({ preventScroll: true });
@@ -3459,7 +3479,6 @@ document.addEventListener('click', async (e) => {
   else if (act === 'qv-open') openQuick(b);
   else if (act === 'qv-close') document.getElementById('qv')?.close();
   else if (act === 'qv-gps') { if (QV.gps && QV.gps.want) qvGpsStop(true); else qvGpsStart(); renderQuick(); }
-  else if (act === 'qv-allrows') { QVS.all = !QVS.all; renderQuick(); }
   else if (act === 'qv-edit') { document.getElementById('qv')?.close(); goTo(b.dataset.to); }
   else if (act === 'qv-wake') { const on = !store.get('tv-wake', false); store.set('tv-wake', on); if (on) await qvWake(); else qvRelease(); renderQuick(); }
   else if (act === 'change-route') { S.stage = 'setup'; saveLast(); render(); window.scrollTo(0, 0); }
@@ -3702,6 +3721,7 @@ document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'file' && t.files[0]) readFile(t.files[0]);
   else if (t.id === 'ridefile' && t.files[0]) { readRide(t.files[0]); t.value = ''; }
+  else if (t.dataset.qvHide !== undefined) { QVS.all = !t.checked; renderQuick(); }
   else if (t.id === 'cmpgroup') { if (S.cmp) { S.cmp.group = t.checked; document.getElementById('cmpres').innerHTML = cmpHtml(); } }
   else if (t.id === 'start' && t.value) { S.start = new Date(t.value).getTime(); retime(); update(); fetchWeather(); }
   else if (t.dataset.pace) {

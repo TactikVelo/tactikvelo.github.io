@@ -82,6 +82,14 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ## Cabecera
 - El disparador del menú es la marca (`#menubtn`) con un icono de tres líneas a la izquierda (`.burger`, solo CSS, 20 px dentro de un botón de 44 px); con el menú abierto pasa a aspa y el chevrón ya no existe.
 
+## Roadbook de la vista rápida (tabla)
+- La hoja de ruta de la vista rápida es una tabla de 4 columnas: `KM TOTAL` (con la hora de paso debajo) · `PARC.` · icono · `DETALLE / NUTRICIÓN / PACING`. La cabecera es pegajosa y está dentro de `.qv-table`, que solo envuelve la tabla.
+- **Km parcial:** `R.qvPartial(filas, { from })` sobre las filas que se ven (tras ocultar las de sin acción). `from` lo da `quickView`: tu posición con GPS; si no, la última fila ya pasada; antes de salir, 0.
+- **Barra de color por tipo** (`R.qvTone`): volt = comer, cian = agua, rojo = muro, color de categoría = subida, gris = salida/meta/otros. El volt y el cian van como relleno con filete marino. El color nunca es lo único: cada fila lleva icono con `aria-label` con el tipo.
+- **Muros** (`R.wallRows`, dentro de `hojaRutaRows({ walls })`): solo ≥ 12 % de media; los que están a menos de 1 km se juntan en una fila (largo sumado, pendiente media ponderada); como mucho 8, los más duros. Un muro dentro de un puerto con categoría no tiene fila: se anota en el detalle del puerto («incluye 180 m al 12,9 % en el km 12,0»). Sin altitud fiable no hay filas y se avisa («Sin avisos de muro: …»). El texto es solo dato, sin consejos.
+- **Interruptor** «Ocultar tramos sin acción (N)»: activado por defecto; con 0 filas que ocultar sale desactivado. Sustituye al botón «Mostrar puntos sin acción».
+- **Barra fija de abajo** (`.qv-wakebar`, hermana de `.qv-body`): «Ver dónde voy» (GPS) y «Pantalla encendida [ON/OFF]» al 50 %; si falta uno, el otro ocupa todo. Solo sale si hay GPS o Wake Lock.
+
 ## Divulgación progresiva (tiempo y vista rápida)
 - Sección 03: la leyenda del fondo de viento sale una sola vez arriba de las gráficas (dentro de `chartsHtml()`, solo con «Perfil de fondo»); cada gráfica solo nombra sus series. Por defecto viento, temperatura y lluvia/nubes; «Más datos (humedad, UV)» añade las otras dos.
 - Vista rápida: se esconden los puntos sin acción (`R.qvActionable`: toma sin alimentos, parada sin parada/agua/comida). Se agrupa por horas con todas las filas y se filtra después, así una hora floja sigue viéndose; la marca «siguiente» pasa a la primera fila visible. Botón «Mostrar puntos sin acción (N)» (`QVS.all`, en memoria). `nextUp` ya no cuenta tomas vacías.
