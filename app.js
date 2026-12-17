@@ -643,7 +643,6 @@ function renderPlan() {
       <p class="hint" id="surfstatus"></p>
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
-      <details class="more"><summary>¿Qué significan los colores?</summary><p class="hint" id="mapexp"></p></details>
       <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button></div>
       </div>
     </details>
@@ -872,13 +871,7 @@ function renderLegend() {
     const rng = a.length ? ` (${int(Math.min(...a.map((w) => w.wind)))} a ${int(Math.max(...a.map((w) => w.wind)))} km/h)` : '';
     el.innerHTML = `<b>Flechas</b><span>hacia dónde sopla${rng}; toca una para ver cómo te pilla</span><br><b>Track</b>${sw(p.cara, 'De cara')}${sw(p.lateral, 'Lateral')}${sw(p.poco, 'Poco viento')}${sw(p.favor, 'Favorable')}`;
   }
-  const exp = document.getElementById('mapexp');
   surfStatus();
-  if (exp) exp.textContent = S.mode === 'track' ? 'El track va en un solo color, con flechitas que marcan el sentido. El viento sale en las flechas finas, con el color de cómo te pilla: tócalas para ver de dónde sopla y cómo te pilla.'
-    : S.mode === 'superficie' ? 'El color del track es el firme según OpenStreetMap: carretera asfaltada, pista de tierra o grava, o sendero. Puede faltar o estar mal etiquetado en algún tramo.'
-    : S.mode === 'temp' ? 'El color del track es la temperatura estimada en cada tramo a tu hora de paso, de la más fría a la más cálida de la ruta.'
-    : S.mode === 'rachas' ? 'El color del track son las rachas de viento previstas en cada tramo a tu hora de paso.'
-    : 'El color del track es cómo te pilla el viento en cada tramo: de cara, lateral, a favor o tan flojo que casi no se nota.';
 }
 /** Recuadro del mapa con el viento en el punto marcado (o al salir). */
 function windBadge() {
