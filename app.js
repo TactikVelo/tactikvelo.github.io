@@ -2822,6 +2822,11 @@ document.addEventListener('visibilitychange', () => {
   else if (qvOpen() && G && G.want) qvGpsStart();
   if (document.visibilityState === 'visible' && qvOpen()) { renderQuick(); qvWake(); } });
 
+// ---------- Sin conexión: la app se guarda para poder abrirla sin cobertura ----------
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* sin service worker la app funciona igual, solo no abre sin red */ }); });
+}
+
 // ---------- Eventos ----------
 document.getElementById('menubtn').addEventListener('click', () => (menuOpen() ? closeMenu() : openMenu()));
 document.getElementById('menuscrim').addEventListener('click', closeMenu);

@@ -1,0 +1,42 @@
+// Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
+// Solo toca archivos de este mismo origen; no guarda mapas, previsión ni datos de OpenStreetMap.
+// Sube el número de CACHE para forzar que se vuelva a bajar todo.
+const CACHE = 'tv-v1';
+const PRECACHE = [
+  './', 'index.html', 'app.js', 'logic.js', 'lib/track.js', 'card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'config.js',
+  'css/tokens.css', 'css/base.css', 'css/app.css', 'css/estilo.css',
+  'fonts/inter-latin-wght-normal.woff2', 'fonts/saira-latin-wdth-normal.woff2',
+  'vendor/leaflet-1.9.4/leaflet.js', 'vendor/leaflet-1.9.4/leaflet.css',
+  'vendor/leaflet-1.9.4/images/layers.png', 'vendor/leaflet-1.9.4/images/layers-2x.png',
+  'vendor/leaflet-1.9.4/images/marker-icon.png', 'vendor/leaflet-1.9.4/images/marker-icon-2x.png', 'vendor/leaflet-1.9.4/images/marker-shadow.png',
+  'icons/favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch.png', 'icons/mark.svg', 'icons/mark-mono.svg',
+  'manifest.webmanifest', 'ejemplo.gpx',
+];
+
+self.addEventListener('install', (e) => {
+  // `cache: 'reload'`: GitHub Pages sirve con max-age=600 y sin esto podría guardarse una mezcla de versión vieja y nueva
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  // solo se borran las cachés de TactikVelo (empiezan por «tv-»): el origen lo comparten otras apps del mismo usuario
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('tv-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+/** Primero la red (así siempre es la versión última); si tarda más de `ms` o falla, lo guardado. */
+function networkFirst(req, ms) {
+  return new Promise((resolve) => {
+    let done = false;
+    const fromCache = () => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true })).then((r) => r || (req.mode === 'navigate' ? caches.open(CACHE).then((c) => c.match('index.html')) : undefined));
+    const timer = setTimeout(() => { if (!done) fromCache().then((r) => { if (r && !done) { done = true; resolve(r); } }); }, ms);
+    fetch(req).then((res) => {
+      clearTimeout(timer);
+      if (res && res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}); }
+      if (!done) { done = true; resolve(res); }
+    }).catch(() => { clearTimeout(timer); fromCache().then((r) => { if (!done) { done = true; resolve(r || Response.error()); } }); });
+  });
+}
+self.addEventListener('fetch', (e) => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return; // lo de otros orígenes (previsión, mapas…) pasa tal cual
+  e.respondWith(networkFirst(req, req.mode === 'navigate' ? 3000 : 6000));
+});

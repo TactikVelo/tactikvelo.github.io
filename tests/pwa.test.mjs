@@ -52,3 +52,23 @@ test('TactikVelo es independiente: ningún archivo sale de la carpeta ni nombra 
   }
   assert.deepEqual(malos, []);
 });
+
+test('sin conexión: el service worker guarda todo lo que carga la app', () => {
+  const sw = read('sw.js');
+  const lista = [...sw.slice(sw.indexOf('const PRECACHE'), sw.indexOf('];', sw.indexOf('const PRECACHE'))).matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((x) => x !== './');
+  for (const f of lista) assert.ok(existsSync(new URL(f, root)), `el precache nombra ${f}, que no existe`);
+  const norm = (base, rel) => new URL(rel, new URL(base, 'http://x/')).pathname.slice(1);
+  const usados = new Set(['index.html']);
+  for (const m of read('index.html').matchAll(/(?:src|href)="([^"#?]+)"/g)) if (!/^(https?:)?\/\//.test(m[1])) usados.add(norm('index.html', m[1]));
+  const visitados = new Set();
+  const js = (f) => { if (visitados.has(f)) return; visitados.add(f); usados.add(f); for (const m of read(f).matchAll(/(?:from|import\()\s*'(\.{1,2}\/[^']+)'/g)) js(norm(f, m[1])); };
+  js('app.js');
+  for (const f of readdirSync(new URL('css/', root)).filter((x) => x.endsWith('.css'))) for (const m of read(`css/${f}`).matchAll(/url\(\s*['"]?([^'")#?]+)/g)) if (!/^(data:|https?:)/.test(m[1])) usados.add(norm(`css/${f}`, m[1]));
+  for (const m of read('vendor/leaflet-1.9.4/leaflet.css').matchAll(/url\(\s*['"]?(images\/[^'")#?]+)/g)) usados.add(`vendor/leaflet-1.9.4/${m[1]}`);
+  const m = JSON.parse(read('manifest.webmanifest')); for (const i of m.icons) usados.add(norm('manifest.webmanifest', i.src));
+  const faltan = [...usados].filter((f) => !lista.includes(f));
+  assert.deepEqual(faltan, [], `faltan en el precache de sw.js: ${faltan.join(', ')}`);
+  assert.match(sw, /startsWith\('tv-'\)/, 'solo borra las cachés de TactikVelo');
+  assert.match(sw, /cache: 'reload'/, 'el precache salta la caché HTTP');
+  assert.match(read('app.js'), /serviceWorker\.register\('sw\.js'\)/, 'se registra con ruta relativa');
+});
