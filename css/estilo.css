@@ -823,3 +823,11 @@ details.sec[open] > summary.sechead { min-height: 52px; padding-block: .35rem; }
 @media (max-width: 339px) { header.top h1 .word { font-size: .92rem; letter-spacing: .03em; } }
 .fuelbar .btn.go small, .dlg .btn small { display: block; margin-top: .15rem; font: 500 .72rem var(--font); opacity: .85; text-transform: none; letter-spacing: 0; }
 .dlg .btn.block { flex-direction: column; gap: .1rem; }
+
+/* Ritmo: casillas en rejilla 2×2, etiquetas cortas de una línea y la unidad dentro de la casilla */
+.pace-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem .6rem; }
+label.pf { display: grid; gap: .2rem; margin: 0; min-width: 0; }
+label.pf .pf-l { font: 700 .68rem/1.2 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+label.pf .unit { position: relative; display: block; }
+label.pf .unit input { width: 100%; min-height: 44px; padding-right: 2.6rem; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: translateY(-50%); font: 600 .78rem var(--mono); pointer-events: none; }

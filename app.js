@@ -774,10 +774,10 @@ function salidaHtml() {
 }
 function ritmoHtml() {
   const p = S.pace;
-  const num = (k, label, unit, min, max, step = 1) => `<label>${label}<span class="unit"><input type="number" data-pace="${k}" value="${p[k]}" min="${min}" max="${max}" step="${step}" inputmode="decimal"><span>${unit}</span></span></label>`;
+  const num = (k, label, unit, min, max, step = 1) => `<label class="pf"><span class="pf-l">${label}</span><span class="unit"><input type="number" data-pace="${k}" value="${p[k]}" min="${min}" max="${max}" step="${step}" inputmode="decimal"><span>${unit}</span></span></label>`;
   return `<p class="lbl">Cómo calcular el tiempo</p>
     <div class="seg"><button data-pace-mode="speed" class="${p.mode === 'speed' ? 'on' : ''}">Velocidad media</button><button data-pace-mode="power" class="${p.mode === 'power' ? 'on' : ''}">Potencia y peso</button></div>
-    ${p.mode === 'power' ? `<div class="grid2">${num('pFlat', 'Potencia en llano', 'W', 60, 500)}${num('rider', 'Peso del ciclista, equipado', 'kg', 30, 150)}${num('bike', 'Peso de la bici, con bidones', 'kg', 5, 30)}${num('pClimb', 'Potencia en subidas', 'W', 60, 600)}</div>`
+    ${p.mode === 'power' ? `<div class="pace-grid">${num('pFlat', 'Potencia llano', 'W', 60, 500)}${num('pClimb', 'Potencia subidas', 'W', 60, 600)}${num('rider', 'Ciclista equipado', 'kg', 30, 150)}${num('bike', 'Bici con bidones', 'kg', 5, 30)}</div>`
       : num('kmh', 'Velocidad media', 'km/h', 10, 50, 0.5)}
     <p class="lbl">Terreno</p>
     <div class="seg">${Object.entries(R.TERRAIN).map(([k, v]) => `<button data-terrain="${k}" class="${p.terrain === k ? 'on' : ''}">${v.label}</button>`).join('')}</div>
