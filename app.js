@@ -302,25 +302,42 @@ const OVERPASS = [
   ['private.coffee', 'https://overpass.private.coffee/api/interpreter'],
   ['mail.ru', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'],
 ];
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Pausa que termina antes si se cancela (no falla: quien llama comprueba `signal.aborted`). */
+const sleep = (ms, signal) => new Promise((res) => {
+  if (signal?.aborted) return res();
+  const done = () => { clearTimeout(t); signal?.removeEventListener('abort', done); res(); };
+  const t = setTimeout(done, ms);
+  signal?.addEventListener('abort', done, { once: true });
+});
+/** Un controlador por ruta abierta: al abrir otra se cancelan sus consultas a OpenStreetMap. Los hijos (firme, servicios) se cancelan también con la ruta. */
+let ROUTE_CTL = new AbortController();
+function childCtl(parent) {
+  const c = new AbortController();
+  if (parent.aborted) c.abort(); else parent.addEventListener('abort', () => c.abort(), { once: true }); // a mano: AbortSignal.any no existe en iOS 16
+  return c;
+}
+let SURF_CTL = null, SV_CTL = null;
 /**
  * Hace la consulta probando los servidores por orden (con un reintento tras unos segundos si dicen que
  * están ocupados). Devuelve { json } o { error } con lo que ha dicho cada servidor, para enseñarlo tal cual.
  */
-async function overpass(query, timeoutMs = 75000) {
+async function overpass(query, timeoutMs = 75000, signal = null) {
   const body = `data=${encodeURIComponent(query)}`, why = [];
   for (const [name, url] of OVERPASS) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
+      if (signal?.aborted) return { aborted: true };
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs), onAbort = () => ctl.abort();
+      signal?.addEventListener('abort', onAbort, { once: true });
       let r;
       try {
         const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body, signal: ctl.signal });
         r = R.readOverpass(res.status, await res.text());
       } catch (e) {
-        r = { error: e.name === 'AbortError' ? 'no ha contestado a tiempo' : 'no se ha podido conectar (sin cobertura o bloqueado)', retry: false };
-      } finally { clearTimeout(timer); }
+        r = signal?.aborted ? { aborted: true } : { error: e.name === 'AbortError' ? 'no ha contestado a tiempo' : 'no se ha podido conectar (sin cobertura o bloqueado)', retry: false };
+      } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); }
+      if (r.aborted || signal?.aborted) return { aborted: true }; // cancelada: ni se reintenta ni se prueba el servidor de respaldo
       if (r.json) return { json: r.json };
-      if (attempt === 0 && r.retry) { await sleep(4000); continue; }
+      if (attempt === 0 && r.retry) { await sleep(4000, signal); continue; }
       why.push(`${name}: ${r.error}`);
       break;
     }
@@ -331,12 +348,14 @@ async function overpass(query, timeoutMs = 75000) {
 /** Fuentes de agua de OpenStreetMap a menos de 500 m (se guardan por ruta; «Buscar las más recientes» las vuelve a pedir). */
 const K_FONT = 'tv-osm3'; // fuentes y, en la misma consulta, collados, picos y poblaciones (puertos y perfil)
 store.del('tv-fuentes'); store.del('tv-osm2'); // cachés anteriores: sin ciudades ni habitantes
-async function fetchFountains(force = false) {
+async function fetchFountains(force = false, sig = ROUTE_CTL.signal) {
   if (S.fLoading || !S.full) return;
+  const id = S.id;
   const cache = store.get(K_FONT, {});
   if (!force && cache[S.id]) { S.fountains = cache[S.id]; return; }
   S.fLoading = true; S.fErr = ''; if (S.stage === 'plan') renderRest();
-  const { json, error } = await overpass(R.fountainsQuery(S.full.points));
+  const { json, error, aborted } = await overpass(R.fountainsQuery(S.full.points), 75000, sig);
+  if (aborted || sig.aborted || id !== S.id) return; // otra ruta: el resultado no es de esta (y no se guarda con su id)
   S.fLoading = false;
   if (!json) { S.fErr = `No se han podido buscar las fuentes en OpenStreetMap. ${error}.`; if (S.stage === 'plan') renderRest(); return; }
   // solo se guarda lo que sirve (agua a ≤ 600 m y nombres a ≤ 1,2 km del track, con las etiquetas justas): así no se llena el móvil
@@ -351,8 +370,7 @@ async function fetchFountains(force = false) {
 }
 /** Servicios cerca de la ruta (bares, tiendas, talleres, baños, refugios): consulta aparte de las fuentes y caché propia, para que un fallo aquí no pierda nada de lo otro. */
 const K_SERV = 'tv-servicios';
-let SV_TOK = 0;
-async function fetchServices(force = false) {
+async function fetchServices(force = false, parent = ROUTE_CTL.signal) {
   if (!S.full) return;
   const id = S.id, cache = store.get(K_SERV, {}), have = cache[id];
   if (have && !S.services) S.services = have; // lo guardado se ve siempre, aunque esté incompleto o no haya conexión
@@ -362,16 +380,18 @@ async function fetchServices(force = false) {
   // si la caché es parcial solo se piden los trozos que faltaron (la partición es siempre la misma para una ruta)
   const todo = have?.miss?.length && have.n === qs.length && !force ? have.miss : qs.map((_, k) => k);
   if (navigator.onLine === false) { S.svErr = have ? 'Sin conexión: se ven los servicios que ya estaban guardados.' : 'Sin conexión: no se pueden buscar servicios ahora.'; return update(); }
-  const tok = ++SV_TOK, keep = have && todo.length < qs.length ? have.items : [], items = [...keep], bad = [];
+  SV_CTL?.abort(); const ctl = childCtl(parent); SV_CTL = ctl; const sig = ctl.signal;
+  const keep = have && todo.length < qs.length ? have.items : [], items = [...keep], bad = [];
   S.svLoading = true; S.svErr = ''; S.svProg = ''; let lastErr = '';
   if (S.stage === 'plan') renderRest(); // para que salga «buscando…» y no «aún no se han buscado»
   for (let j = 0; j < todo.length; j++) {
-    if (tok !== SV_TOK || id !== S.id) return; // se ha abierto otra ruta o hay otra búsqueda en marcha: esta ya no cuenta
+    if (sig.aborted || id !== S.id) return; // se ha abierto otra ruta: esta búsqueda ya no cuenta
     const k = todo[j];
     S.svProg = `Buscando servicios en OpenStreetMap: trozo ${j + 1} de ${todo.length}…`; svStatus();
-    if (j) await sleep(1500); // sin prisa entre trozos: los servidores públicos limitan las consultas seguidas
-    const { json, error } = await overpass(qs[k], 60000);
-    if (tok !== SV_TOK || id !== S.id) return;
+    if (j) await sleep(1500, sig); // sin prisa entre trozos: los servidores públicos limitan las consultas seguidas
+    if (sig.aborted) return;
+    const { json, error } = await overpass(qs[k], 60000, sig);
+    if (sig.aborted || id !== S.id) return; // cancelada: sin error, sin guardar nada parcial
     if (!json) { bad.push(k); lastErr = error; continue; }
     items.push(...R.trimServices(json.elements || [], S.full.points, { cap: false }));
   }
@@ -398,7 +418,7 @@ function svStatus() { const el = document.getElementById('svstatus'); if (el) el
 /** Firme de la ruta (carretera, pista, sendero) desde OpenStreetMap, por trozos de ~30 km; se guarda por ruta y sentido. */
 const K_SURF = 'tv-superficie';
 const surfKey = () => `${S.id}|${S.reversed ? 'r' : 'n'}`;
-async function fetchSurface(force = false) {
+async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   if (S.sLoading || !S.full) return;
   const cache = store.get(K_SURF, {});
   const have = cache[surfKey()], miss = (have?.segs || []).filter((g) => g.miss);
@@ -407,15 +427,18 @@ async function fetchSurface(force = false) {
   // si ya hay trozos buenos guardados, se conservan y solo se piden los que faltan (los trozos son siempre los mismos para una ruta)
   const resume = miss.length && miss.every((g) => all.some((c) => c[0] === g.d0 && c[1] === g.d1));
   const chunks = resume ? all.filter((c) => miss.some((g) => g.d0 === c[0] && g.d1 === c[1])) : all;
+  SURF_CTL?.abort(); const ctl = childCtl(parent); SURF_CTL = ctl; const sig = ctl.signal;
   S.sLoading = true; S.sErr = ''; S.surf = { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [] };
   const failed = []; let lastErr = '';
   for (let k = 0; k < chunks.length; k++) {
-    if (key !== surfKey()) { S.sLoading = false; return; } // se ha cambiado de ruta o de sentido
+    if (sig.aborted || key !== surfKey()) return; // se ha cambiado de ruta o de sentido: quien lo cambia ya reinicia el estado
     S.sProg = `Buscando en OpenStreetMap qué es carretera, pista o sendero (unos 30 a 45 segundos por cada 30 km). Van ${k + 1} de ${chunks.length} trozo${chunks.length > 1 ? 's' : ''} de unos ${Math.round((chunks[0][1] - chunks[0][0]) / 1000)} km.`;
     surfStatus();
     const [d0, d1] = chunks[k];
-    if (k) await sleep(1500); // sin prisa entre trozos: los servidores públicos limitan las consultas seguidas
-    const { json, error } = await overpass(R.surfaceQuery(P, d0, d1));
+    if (k) await sleep(1500, sig); // sin prisa entre trozos: los servidores públicos limitan las consultas seguidas
+    if (sig.aborted) return;
+    const { json, error } = await overpass(R.surfaceQuery(P, d0, d1), 75000, sig);
+    if (sig.aborted || key !== surfKey()) return; // cancelada: no se toca S.surf ni se guarda lo parcial (los trozos sin pedir no tendrían marca «miss»)
     if (!json) {
       // ese trozo queda «sin datos», pero se sigue con los demás
       S.surf.segs.push({ d0, d1, cls: '', miss: 1 });
@@ -684,9 +707,10 @@ async function readFile(file) {
 }
 function openRoute(name, points, settings = null) {
   SMART_UNDO = null;
+  ROUTE_CTL.abort(); ROUTE_CTL = new AbortController(); // las consultas de la ruta anterior se cancelan
   const pts = Array.isArray(points[0]) ? points : R.decimate(points, 4000);
   const id = settings?.id || `r${Date.now().toString(36)}`;
-  Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: (SV_TOK++, false), svKind: 'todos', svQ: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
+  Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: false, fLoading: false, sLoading: false, svKind: 'todos', svQ: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
   if (settings) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showServ', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
     migrateFuel();
@@ -821,7 +845,8 @@ function renderPlan() {
   headHeight();
   initMap();
   update();
-  fetchFountains().then(() => fetchSurface()).then(() => fetchServices());
+  const sig = ROUTE_CTL.signal;
+  fetchFountains(false, sig).then(() => { if (!sig.aborted) { fetchSurface(false, sig); fetchServices(false, sig); } }); // firme y servicios a la vez
 }
 
 function update() {
@@ -3355,7 +3380,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'serv-reload') fetchServices(true);
   else if (act === 'serv-kind') { S.svKind = b.dataset.k; renderRest(); }
   else if (act === 'fuente-go') { openProfile(); focusAt(+b.dataset.d); document.getElementById('profile').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-  else if (act === 'surf-reload') fetchSurface(true);
+  else if (act === 'surf-reload') { SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; fetchSurface(true); }
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
   else if (act === 'goto') goTo(b.dataset.to);
   else if (act === 'risk-off') { (S.riskOff ||= {})[b.dataset.id] = b.dataset.l; update(); }
@@ -3462,7 +3487,7 @@ document.addEventListener('click', async (e) => {
     try { localStorage.setItem('pacing-route', JSON.stringify({ name: S.name || 'Mi ruta', pts: R.decimate(S.track.points, 3500) })); } catch { return toast('No se pudo pasar la ruta a Pacing'); }
     location.href = `${PACING_URL}?de=ruta`;
   }
-  else if (act === 'reverse') { SMART_UNDO = null; const off = S.range ? S.range[0] : 0, flip = (d) => S.full.distance - (d + off); S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.cursorD = null; S.tCursor = null; S.reversed = !S.reversed; if (S.fuel?.avoid) S.fuel.avoid = S.fuel.avoid.map(flip); for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || r.font || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: flip(w.d) })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
+  else if (act === 'reverse') { SMART_UNDO = null; const off = S.range ? S.range[0] : 0, flip = (d) => S.full.distance - (d + off); SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.cursorD = null; S.tCursor = null; S.reversed = !S.reversed; if (S.fuel?.avoid) S.fuel.avoid = S.fuel.avoid.map(flip); for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || r.font || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: flip(w.d) })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
   else if (act === 'addwp') setAdding(true);
   else if (act === 'cancelwp') setAdding(false);
   else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Rellenarás en ese avituallamiento'); } }
