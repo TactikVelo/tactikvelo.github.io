@@ -449,7 +449,7 @@ function dayChart(day, h, sel) {
   const lt = [tLo, (tLo + tHi) / 2, tHi].map((v) => `<text x="${DP.l - 4}" y="${yT(v) + 3}" text-anchor="end" style="fill:#e8711a">${int(v)}°</text>`).join('');
   const rt = [0, wHi / 2, wHi].map((v) => `<text x="${DW - DP.r + 4}" y="${yW(v) + 3}" style="fill:var(--k-viento)">${int(v)}</text>`).join('');
   const cur = sel !== null && sel >= day && sel <= day + 86400000 ? `<line x1="${xs(sel)}" x2="${xs(sel)}" y1="${DP.t - 8}" y2="${base}" stroke="var(--text)" stroke-dasharray="4 3"/>` : '';
-  return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día">${ticks}${light}${bars}${line(temps, yT, '#e8711a')}${line(winds, yW, 'var(--accent)')}${lt}${rt}${cur}</svg>`;
+  return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día">${ticks}${light}${bars}${line(temps, yT, '#e8711a')}${line(winds, yW, 'var(--k-viento)')}${lt}${rt}${cur}</svg>`;
 }
 function dayPick(ev) {
   const svg = ev.target.closest('#daychart'), r = svg.getBoundingClientRect(), day = +svg.dataset.day;
@@ -956,7 +956,7 @@ const shown = () => R.climbFilter(S.climbs, S.climbView);
 const climbNo = (c) => S.climbs.indexOf(c) + 1;
 const catOf = (c) => R.climbCategory(c);
 const catColor = (c) => (S.cb ? R.CAT_COLOR_CB : R.CAT_COLOR)[catOf(c)];
-const catInk = (c) => (S.cb ? (['', '4'].includes(catOf(c)) ? '#111' : '#fff') : (['3', ''].includes(catOf(c)) ? '#111' : '#fff'));
+const catInk = (c) => (S.cb ? (['', '3', '4'].includes(catOf(c)) ? '#111' : '#fff') : (['2', '3', '4', ''].includes(catOf(c)) ? '#111' : '#fff'));
 /** Posición en el perfil: por distancia («por km») o por tiempo de paso («por horas»). */
 const frac = (d) => (S.profAxis === 'horas' ? R.timeAt(S.track.points, S.tl.t, d) / (S.tl.total || 1) : d / S.track.distance);
 const unfrac = (f) => (S.profAxis === 'horas' ? R.distAtTime(S.track.points, S.tl.t, f * S.tl.total) : f * S.track.distance);

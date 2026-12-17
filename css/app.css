@@ -1,6 +1,6 @@
 /* TactikVelo · estilos propios de las pantallas (los colores salen de css/tokens.css). */
 :root {
-  --head: #d92d20; --cross: #d4a20b; --tail: #16a34a;
+  --head: #d92d20; --cross: #d4a20b; --tail: #15803d;
   --g1: #4caf50; --g2: #e6c229; --g3: #f08c2a; --g4: #d9342b; --g5: #8b1a1a;
 }
 header.top .btn { flex: none; }
@@ -77,7 +77,6 @@ details.fact p { margin: .4rem 0 0; font-size: .9rem; color: var(--muted); }
 .tomas li { align-items: center; }
 .tomas .dot { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #e6c229; color: #111; font-weight: 700; display: grid; place-items: center; }
 .export .btn { width: 100%; margin-bottom: .6rem; }
-.btn.wa { background: #25d366; border-color: #25d366; color: #fff; }
 .types { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin: .5rem 0; }
 .types button { font: inherit; text-align: left; padding: .55rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); cursor: pointer; }
 .types button.on { border: 2px solid var(--accent); background: var(--accent-2); font-weight: 700; }
@@ -149,7 +148,7 @@ label.inline input { width: auto; flex: 1; min-width: 4rem; }
 .cardprev { max-height: 55vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; margin: .6rem 0 .8rem; background: #fff; }
 .cardprev img { display: block; width: 100%; height: auto; }
 /* Novedades: poco viento, mapa, perfil, secciones plegadas y barra de abajo */
-.pill.poco { background: #9aa4ad; }
+.pill.poco { background: #9aa4ad; color: #111; }
 .legend b { color: var(--text); margin-right: .2rem; }
 .map-wrap.full { position: fixed; inset: 0; z-index: 1000; background: var(--bg); padding: 0; }
 .map-wrap.full #map { height: 100%; border-radius: 0; margin: 0; }
