@@ -1869,7 +1869,7 @@ function fuelHtml(tomas) {
   const hp = hourPat(), hpOn = !!F.hourOn, hpUse = hpOn && !F.tomas && hp.slots.some((x) => x.items.some((i) => byId[i.id]?.on));
   const hpHc = hp.slots.reduce((a, sl) => a + sl.items.reduce((b, it) => b + (byId[it.id]?.on ? byId[it.id].hc || 0 : 0) * it.n, 0), 0);
   const hpGone = [...new Set(hp.slots.flatMap((x) => x.items).filter((it) => !byId[it.id]?.on).map((it) => byId[it.id]?.name || 'un alimento borrado'))];
-  const hourHtml = `${FA('hora', 'Mi hora tipo', hpOn, false, hpOn ? `${hp.slots.length} toma${hp.slots.length === 1 ? '' : 's'} cada hora` : 'sin usar')}
+  const hourHtml = `${FA('hora', 'Mi hora tipo', hpOn, false, !hpOn ? 'sin usar' : !hpUse ? 'no se aplica' : `${hp.slots.length} toma${hp.slots.length === 1 ? '' : 's'} cada hora`)}
     <label class="check"><input type="checkbox" data-hour="on" ${hpOn ? 'checked' : ''}> Usar lo que tomo cada hora (se repite toda la salida)</label>
     ${hpOn ? `<div class="hslots">${hp.slots.map((sl, k) => `<div class="hslot"><div class="hs-h"><label class="inline">A los <select data-hmin="${k}" aria-label="Minuto de la toma ${k + 1}">${Array.from({ length: 12 }, (_, m) => m * 5).concat(sl.min % 5 ? [sl.min] : []).sort((x, y) => x - y).map((m) => `<option value="${m}" ${sl.min === m ? 'selected' : ''} ${m !== sl.min && hp.slots.some((o) => o.min === m) ? 'disabled' : ''}>${m}${m !== sl.min && hp.slots.some((o) => o.min === m) ? ' (ya usado)' : ''}</option>`).join('')}</select> min</label>
         <button class="chipbtn" data-act="hour-del-slot" data-s="${k}">Quitar esta toma</button></div>
@@ -1881,7 +1881,7 @@ function fuelHtml(tomas) {
       ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
       ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Refrescar el plan».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
       <label class="check"><input type="checkbox" data-hour="terrain" ${hp.terrain ? 'checked' : ''}> Mover cada toma hasta 8 min para no caer en una bajada ni en una rampa dura</label>` : '<p class="hint">Si solo llevas dos o tres alimentos, defines una hora y se repite: así sabes qué toca a cada minuto.</p>'}
-    ${FA('reparto', 'Reparto de las tomas', true, false, hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'inteligente' : `cada ${S.every} min`)}`;
+    ${FA('reparto', 'Reparto de las tomas', true, false, F.tomas ? 'a mano' : hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'reparto inteligente' : `cada ${S.every} min`)}`;
   const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano</span>` : `<span class="fb-st">Plan al día · ${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g</span>`;
   return `
     <div class="fuelbar"><button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh">${ic('refresh')} Refrescar el plan</button>${fbSt}</div>
@@ -1913,7 +1913,25 @@ function fuelHtml(tomas) {
     <div class="row"><input id="stkm" type="text" inputmode="decimal" placeholder="Km: 42, 85, 131" aria-label="Kilómetros de las paradas" style="flex:1;min-width:8rem"><button class="btn small" data-act="st-add">Añadir</button></div>
     ${sts.length ? `<p class="hint">«Como lo mío»: paras y la toma cae allí, con lo que llevas. «Como de lo que dan»: esa toma no sale de tus bolsillos (los gramos son lo que te toca hasta la siguiente toma). «Como otra cosa que indico»: lo que tomas en un bar o lo que te traen (arroz con pollo, un bocadillo…), con sus hidratos. El rato que pares se suma a las horas de paso de lo que viene después.${F.tomas ? ' Con tus propias tomas, los cambios de comida se ven al volver al plan automático.' : ''}</p>` : ''}
 
-    ${FA('bidones', 'Bidones y agua', true, false, `${F.bottles.length} ${F.bottles.length === 1 ? 'bidón' : 'bidones'} · ${int(mlh)} ml/h`)}
+    ${FA('bidones', 'Bidones y agua', true, false, `${F.bottles.length} ${F.bottles.length === 1 ? 'bidón' : 'bidones'} · ${nf1.format(drink.need / 1000)} l en total`)}
+    <div class="reco"><div class="lbl">Recomendado para esta salida</div>
+    <label class="inline">Bebes <input type="number" data-fuel="mlh" value="${Math.round(mlh)}" min="200" max="1500" step="50" inputmode="numeric" style="width:6rem"> ml/h
+      <small class="muted">${F.mlh ? '(tu cantidad)' : `(orientativo${tC !== null ? ` con ${int(tC)} °C de media` : ''})`}</small></label>
+    <div class="sodio">
+      <div class="tg"><span class="lbl">Sudas</span><div class="seg mini">${[['low', 'Poco'], ['normal', 'Normal'], ['high', 'Mucho']].map(([k, l]) => `<button type="button" data-act="sweatml" data-v="${k}" class="${fluidSweat() === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <p class="hint">${fl ? `Referencia general con ${int(tC)} °C de media prevista: <b>${fl.lo}–${fl.hi} ml/h</b>. Bebe según la sed, dentro del rango, y no acabes pesando más que al salir.` : 'Sin previsión de temperatura: pon tú cuánto bebes.'}</p>
+      ${F.mlh ? `<button class="chipbtn" data-act="fluid-auto">Usar el orientativo (${fl ? fl.mid : 500} ml/h)</button>` : ''}
+      ${F.mlh > 1000 ? '<p class="warn-inline">Más de 1.000 ml/h solo si te has pesado antes y después y sudas tanto, y con sodio: beber de más con agua sola puede causar hiponatremia.</p>' : ''}
+      <p class="hint">Para ${nf1.format(hrs)} h necesitas unos ${nf1.format(drink.need / 1000)} l: ${F.bottles.length ? `con bidones de ${ml0} ml son ${fills} llenado${fills > 1 ? 's' : ''}` : 'añade al menos un bidón'}. En la bici caben ${holders}${refNeed > 0 ? `, así que rellena (o coge más) ${refNeed > 1 ? `unas ${refNeed} veces` : 'una vez'}` : ''}.</p>
+    </div>
+    <p class="${drink.runOut !== null ? 'bad' : ''}">${drink.runOut !== null
+      ? `Te quedas sin agua hacia el <b>km ${km(runKm)}</b> (${hm(S.start + drink.runOut)}). Para toda la salida necesitas unos ${nf1.format(drink.need / 1000)} l y llevas ${nf1.format(drink.carried / 1000)} l al salir${drink.picked ? ` más ${nf1.format(drink.picked / 1000)} l que coges por el camino` : ''}.`
+      : `Te llega el agua para toda la salida (unos ${nf1.format(drink.need / 1000)} l${nRef ? `, con ${nRef} relleno${nRef > 1 ? 's' : ''}${stRef.length ? ` (${stRef.length} en avituallamientos)` : ''}` : ''}).`}</p>
+    ${drink.runOut !== null && !F.bottles.length ? '<p class="hint">Sin bidones: añade al menos uno arriba.</p>' : ''}
+    ${stNext ? `<button class="btn small" data-act="st-water" data-i="${stNext.i}">${ic('flag')} Rellenar en el avituallamiento del km ${km(stNext.d)}</button>` : ''}
+    ${drink.runOut !== null && F.bottles.length && runKm > 500 ? `<div class="row">${fNext && fNext.d > 300 ? `<button class="btn small" data-act="refill-add" data-d="${fNext.d}">💧 Rellenar en la fuente del km ${km(fNext.d)}</button>` : ''}
+      <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Rellenar en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}${fNext ? '' : ' (en un pueblo o bar)'}</button></div>` : ''}
+    </div>
     <p class="hint">Pon en cada bidón sus hidratos y su sodio (0 g si es agua). Se vacían por orden. Si no sale contigo, elige dónde lo coges en «Lo llevo».</p>
     <div class="bottles">${F.bottles.map((b, k) => `<div class="bottle"><b class="bn">${k + 1}</b>
       <label>Tamaño<select data-bottle="ml" data-i="${k}" aria-label="Tamaño del bidón ${k + 1}">${[...new Set([500, 600, 750, 950, b.ml])].sort((x, y) => x - y).map((v) => `<option value="${v}" ${b.ml === v ? 'selected' : ''}>${v} ml</option>`).join('')}</select></label>
@@ -1932,22 +1950,6 @@ function fuelHtml(tomas) {
     ${F.bottles.length ? `<div class="lbl">Los mismos hidratos en todos</div><div class="chipsrow">${[0, 30, 60, 90, 120].map((g) => `<button class="chipbtn" data-act="bottle-all" data-g="${g}">${g} g</button>`).join('')}</div>` : ''}
     <label>Al rellenar, los bidones llevan<select data-fuel="refillWith"><option value="igual" ${F.refillWith === 'igual' ? 'selected' : ''}>Lo mismo que al salir</option>${drinks.map((f) => `<option value="${esc(f.id)}" ${F.refillWith === f.id ? 'selected' : ''}>${f.icon} ${esc(f.name)}</option>`).join('')}</select></label>
     </details>
-    <label class="inline">Bebes <input type="number" data-fuel="mlh" value="${Math.round(mlh)}" min="200" max="1500" step="50" inputmode="numeric" style="width:6rem"> ml/h
-      <small class="muted">${F.mlh ? '(tu cantidad)' : `(orientativo${tC !== null ? ` con ${int(tC)} °C de media` : ''})`}</small></label>
-    <div class="sodio">
-      <div class="tg"><span class="lbl">Sudas</span><div class="seg mini">${[['low', 'Poco'], ['normal', 'Normal'], ['high', 'Mucho']].map(([k, l]) => `<button type="button" data-act="sweatml" data-v="${k}" class="${fluidSweat() === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-      <p class="hint">${fl ? `Referencia general con ${int(tC)} °C de media prevista: <b>${fl.lo}–${fl.hi} ml/h</b>. Bebe según la sed, dentro del rango, y no acabes pesando más que al salir.` : 'Sin previsión de temperatura: pon tú cuánto bebes.'}</p>
-      ${F.mlh ? `<button class="chipbtn" data-act="fluid-auto">Usar el orientativo (${fl ? fl.mid : 500} ml/h)</button>` : ''}
-      ${F.mlh > 1000 ? '<p class="warn-inline">Más de 1.000 ml/h solo si te has pesado antes y después y sudas tanto, y con sodio: beber de más con agua sola puede causar hiponatremia.</p>' : ''}
-      <p class="hint">Para ${nf1.format(hrs)} h necesitas unos ${nf1.format(drink.need / 1000)} l: ${F.bottles.length ? `con bidones de ${ml0} ml son ${fills} llenado${fills > 1 ? 's' : ''}` : 'añade al menos un bidón'}. En la bici caben ${holders}${refNeed > 0 ? `, así que rellena (o coge más) ${refNeed > 1 ? `unas ${refNeed} veces` : 'una vez'}` : ''}.</p>
-    </div>
-    <p class="${drink.runOut !== null ? 'bad' : ''}">${drink.runOut !== null
-      ? `Te quedas sin agua hacia el <b>km ${km(runKm)}</b> (${hm(S.start + drink.runOut)}). Para toda la salida necesitas unos ${nf1.format(drink.need / 1000)} l y llevas ${nf1.format(drink.carried / 1000)} l al salir${drink.picked ? ` más ${nf1.format(drink.picked / 1000)} l que coges por el camino` : ''}.`
-      : `Te llega el agua para toda la salida (unos ${nf1.format(drink.need / 1000)} l${nRef ? `, con ${nRef} relleno${nRef > 1 ? 's' : ''}${stRef.length ? ` (${stRef.length} en avituallamientos)` : ''}` : ''}).`}</p>
-    ${drink.runOut !== null && !F.bottles.length ? '<p class="hint">Sin bidones: añade al menos uno arriba.</p>' : ''}
-    ${stNext ? `<button class="btn small" data-act="st-water" data-i="${stNext.i}">${ic('flag')} Rellenar en el avituallamiento del km ${km(stNext.d)}</button>` : ''}
-    ${drink.runOut !== null && F.bottles.length && runKm > 500 ? `<div class="row">${fNext && fNext.d > 300 ? `<button class="btn small" data-act="refill-add" data-d="${fNext.d}">💧 Rellenar en la fuente del km ${km(fNext.d)}</button>` : ''}
-      <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Rellenar en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}${fNext ? '' : ' (en un pueblo o bar)'}</button></div>` : ''}
     <div class="lbl">Dónde rellenas</div>
     <ul class="mini-list">${refillsNow().map((r, i) => `<li><div><b>${ic('drop')} ${r.font ? esc(r.font) : 'Relleno'}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(refillName())}</small></div><span class="unit"><input type="number" data-refkm="${i}" value="${(r.d / 1000).toFixed(1)}" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" aria-label="Km del relleno ${i + 1}" style="width:5rem"> km</span><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar el relleno ${i + 1}">✕</button></li>`).join('')}${stRef.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">${hm(S.start + x.ms)} · parada en el km ${km(x.d)}: se cuenta como relleno</small></div></li>`).join('')}</ul>
     ${!F.refills.length && !stRef.length ? '<p class="hint">Todavía no has marcado dónde rellenas. Añade una fuente o un km y la app calcula dónde se acaba el agua.</p>' : ''}
@@ -1963,12 +1965,9 @@ function fuelHtml(tomas) {
     ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Refrescar el plan», arriba, para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
 
-    ${FA('totales', 'Totales y sodio', true, false, `${int(tot.hc)} g · ${int(tot.na)} mg`)}
+    ${FA('totales', 'Totales y sodio', true, false, `${int(tot.hc)} g de hidratos · ${int(tot.na)} mg de sodio`)}
     <div class="fuelsum">
-      <div class="hcbar"><i style="width:${Math.min(100, pctHc)}%" class="${pctHc < 85 ? 'lo' : pctHc > 115 ? 'hi' : ''}"></i></div>
-      <p><b>${int(tot.hc)} g</b> de hidratos de ${int(target)} g (${pctHc} %) · ${nf1.format(tot.hc / hrs)} g/h</p>
-      ${bottleHc ? `<p class="hint">Bebida: ${int(bottleHc)} g en los bidones, unos ${int(hcPerH)} g/h mientras duran (${nf1.format(hDrink)} h).</p>` : ''}
-      ${hcPerH > S.gph * 1.05 ? `<p class="warn-inline">Solo con la bebida tomas unos ${int(hcPerH)} g/h, más que tu objetivo de ${S.gph} g/h: baja los gramos de los bidones o bebe más despacio.</p>` : ''}
+      <div class="reco"><div class="lbl">Recomendado para esta salida</div>
       <div class="sodio">
         <div class="tg"><span class="lbl">Tu sudor</span><div class="seg mini">${[['low', 'Poco salado'], ['normal', 'Normal'], ['high', 'Muy salado']].map(([k, l]) => `<button type="button" data-act="sweat" data-v="${k}" class="${sweatKind() === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
         <p class="hint">${naRef ? (naRef.skip ? 'Con una salida de menos de 90 minutos normalmente no hace falta añadir sal: la cubren la comida y la bebida normales.' : `Referencia general con ${int(tC)} °C de media prevista: <b>${naRef.lo}–${naRef.hi} mg/h</b>${naRef.part ? ' (la parte baja, porque son menos de 3 h)' : ''}.`) : (S.wxErr ? 'Sin previsión de temperatura: pon tú el objetivo.' : (S.wxLoading || !S.wx ? 'Cargando la previsión…' : 'Sin previsión de temperatura: pon tú el objetivo.'))}</p>
@@ -1978,6 +1977,11 @@ function fuelHtml(tomas) {
         <p class="hint">Orientativo, no es consejo médico. Con hipertensión, problemas de riñón o de corazón, o si tomas diuréticos, consúltalo antes de subir el sodio.</p>
         <details class="more"><summary>Cómo se calcula y qué tener en cuenta</summary><p class="hint">Sale de la temperatura media prevista, de la duración y de lo salado que es tu sudor. Si te quedan marcas blancas en el maillot o el sudor te escuece en los ojos, elige «Muy salado». Es un punto de partida: lo que de verdad cuenta es probarlo en tiradas largas.</p><p class="hint">La causa principal de la hiponatremia es beber de más, y tomar sal no la evita. Bebe según la sed: el plan de bebida es una referencia, no una cantidad que haya que cumplir.</p></details>
       </div>
+      </div>
+      <div class="hcbar"><i style="width:${Math.min(100, pctHc)}%" class="${pctHc < 85 ? 'lo' : pctHc > 115 ? 'hi' : ''}"></i></div>
+      <p><b>${int(tot.hc)} g</b> de hidratos de ${int(target)} g (${pctHc} %) · ${nf1.format(tot.hc / hrs)} g/h</p>
+      ${bottleHc ? `<p class="hint">Bebida: ${int(bottleHc)} g en los bidones, unos ${int(hcPerH)} g/h mientras duran (${nf1.format(hDrink)} h).</p>` : ''}
+      ${hcPerH > S.gph * 1.05 ? `<p class="warn-inline">Solo con la bebida tomas unos ${int(hcPerH)} g/h, más que tu objetivo de ${S.gph} g/h: baja los gramos de los bidones o bebe más despacio.</p>` : ''}
       <div class="facts"><div><small>Tomas</small><b>${tomas.length}</b></div><div><small>Sodio</small><b>${int(tot.na)} mg</b></div><div><small>Cafeína</small><b>${int(tot.caf)} mg</b></div></div>
       <div class="nasum"><p><b>Sodio de la salida: ${int(tot.na)} mg</b> · unos ${int(naH)} mg/h${naRef && !naRef.skip && naRef.part !== 'baja' ? ` (referencia ${naRef.lo}–${naRef.hi} mg/h)` : ''}</p>
         <div class="nabar" role="img" aria-label="Reparto del sodio: bebida ${int(tot.naDrink)} mg, comida ${int(tot.naFood)} mg, pastillas ${int(tot.naSalts)} mg">${[['d', tot.naDrink], ['f', tot.naFood], ['s', tot.naSalts]].filter(([, v]) => v > 0).map(([k, v]) => `<i class="${k}" style="flex:${v}"></i>`).join('')}</div>

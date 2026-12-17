@@ -311,3 +311,8 @@ details.fsub .fuelsum { background: none; box-shadow: none; padding: 0; margin: 
 .subhead .fsum { display: block; font: 600 .74rem var(--font); color: var(--muted); letter-spacing: 0; margin-top: .1rem; }
 details.fsub[open] > summary .fsum { display: none; }
 .fsub-all { gap: .4rem; margin: .4rem 0 0; }
+
+/* Recomendaciones al inicio de cada bloque */
+.reco { border: 1px solid var(--line-strong); border-left: 3px solid var(--volt); border-radius: var(--r); padding: .6rem .7rem; margin: .4rem 0 .8rem; background: var(--surface); }
+.reco > .lbl { margin: 0 0 .3rem; font-weight: 700; }
+:root[data-theme="light"] .reco { border-left-color: var(--navy); }
