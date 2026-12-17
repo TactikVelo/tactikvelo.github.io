@@ -1683,6 +1683,9 @@ function chartPick(ev) {
 }
 
 /** Sección 4: objetivo, despensa, bidones, plan por toma, totales y lista para llevar. */
+/** Bloque plegable dentro de una sección: abre el bloque y cierra el anterior (salvo el primero). */
+const FA = (k, t, def, first = false) => `${first ? '' : FZ}<details class="card2 sub fsub" data-sec="f-${k}" ${isOpen(`f-${k}`, def) ? 'open' : ''}><summary class="subhead"><h3>${t}</h3><span class="ver">${verTxt(`f-${k}`, def)}</span></summary><div class="subbody">`;
+const FZ = '</div></details>';
 function fuelHtml(tomas) {
   const F = fuel(), byId = foodsById(), T = S.tl.total, P = pantry();
   const drink = drinkObj(), tot = R.fuelTotals(tomas, byId, T, { gph: S.gph, drink });
@@ -1710,7 +1713,7 @@ function fuelHtml(tomas) {
   const hp = hourPat(), hpOn = !!F.hourOn, hpUse = hpOn && !F.tomas && hp.slots.some((x) => x.items.some((i) => byId[i.id]?.on));
   const hpHc = hp.slots.reduce((a, sl) => a + sl.items.reduce((b, it) => b + (byId[it.id]?.on ? byId[it.id].hc || 0 : 0) * it.n, 0), 0);
   const hpGone = [...new Set(hp.slots.flatMap((x) => x.items).filter((it) => !byId[it.id]?.on).map((it) => byId[it.id]?.name || 'un alimento borrado'))];
-  const hourHtml = `<h3>Mi hora tipo</h3>
+  const hourHtml = `${FA('hora', 'Mi hora tipo', hpOn)}
     <label class="check"><input type="checkbox" data-hour="on" ${hpOn ? 'checked' : ''}> Usar lo que tomo cada hora (se repite toda la salida)</label>
     ${hpOn ? `<div class="hslots">${hp.slots.map((sl, k) => `<div class="hslot"><div class="hs-h"><label class="inline">A los <select data-hmin="${k}" aria-label="Minuto de la toma ${k + 1}">${Array.from({ length: 12 }, (_, m) => m * 5).concat(sl.min % 5 ? [sl.min] : []).sort((x, y) => x - y).map((m) => `<option value="${m}" ${sl.min === m ? 'selected' : ''}>${m}</option>`).join('')}</select> min</label>
         <button class="chipbtn" data-act="hour-del-slot" data-s="${k}">Quitar esta toma</button></div>
@@ -1721,16 +1724,17 @@ function fuelHtml(tomas) {
       ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
       ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Refrescar el plan».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
       <label class="check"><input type="checkbox" data-hour="terrain" ${hp.terrain ? 'checked' : ''}> Mover cada toma hasta 8 min para no caer en una bajada ni en una rampa dura</label>` : '<p class="hint">Si solo llevas dos o tres alimentos, defines una hora y se repite: así sabes qué toca a cada minuto.</p>'}
-    <h3>Reparto de las tomas</h3>`;
+    ${FA('reparto', 'Reparto de las tomas', true)}`;
   const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano</span>` : `<span class="fb-st">Plan al día · ${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g</span>`;
   return `
     <div class="fuelbar"><button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh">${ic('refresh')} Refrescar el plan</button>${fbSt}</div>
-    <h3>Hidratos por hora</h3>
+    ${FA('hidratos', 'Hidratos por hora', true, true)}
     <div class="opts">${opts.map(([v, a, b]) => `<button data-gph="${v}" class="${S.gph === v ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}
       <button data-act="gph-manual" class="${![60, 90, 120].includes(S.gph) ? 'on' : ''}"><b>Manual</b><small>${![60, 90, 120].includes(S.gph) ? `${S.gph} g/h` : 'Tu cantidad'}</small></button></div>
     <details class="more"><summary>¿Por qué no te pedimos el peso?</summary><p class="hint">Los hidratos que aprovechas por hora no dependen de lo que pesas, sino de lo que absorbe el intestino, y eso se entrena. Elige según la intensidad de la salida y lo que estés acostumbrado a tomar. Más de 90 g/h, solo si lo has probado entrenando.</p></details>
 
-    <h3>Tu despensa <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></h3>
+    ${FA('despensa', 'Tu despensa', true)}
+    <p><button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>
     ${eatable.some((f) => f.on)
       ? `<div class="pantry">${eatable.filter((f) => f.on).map((f) => `<div class="food on"><span class="fi">${f.icon}</span><span><b>${esc(f.name)}</b><small>${f.hc ? `${f.hc} g HC` : f.kind === 'sales' ? `${f.na} mg sodio` : f.caf ? `${f.caf} mg cafeína` : 'sin cantidad'}</small></span><button class="food-x" data-act="pantry-toggle" data-id="${esc(f.id)}" aria-label="Quitar ${esc(f.name)} de la despensa">✕</button></div>`).join('')}</div>
         <p class="hint">Solo salen los que llevas. El plan los reparte por ti. Con «Elegir y editar» añades, cambias nombres y gramos, o quitas alimentos.</p>`
@@ -1740,7 +1744,7 @@ function fuelHtml(tomas) {
     ${F.onlyStock && hpUse ? (() => { const use = {}; for (const tm of tomas) for (const it of tm.items || []) use[it.id] = (use[it.id] || 0) + it.n; const over = Object.entries(use).filter(([id, n]) => n > (+F.stock?.[id] || 0)).map(([id, n]) => `${esc(byId[id]?.name || 'un alimento borrado')}: ${n} y llevas ${+F.stock?.[id] || 0}`); return over.length ? `<p class="warn-inline">Con tu hora tipo no se limita a lo que llevas. Gastas más de lo que cargas: ${over.join('; ')}.</p>` : ''; })() : ''}
     ${F.onlyStock ? `<div class="stock">${eatable.filter((f) => f.on).map((f) => `<div class="carry"><b>${f.icon} ${esc(f.name)}</b><span class="stepper"><button class="icon-btn" data-act="stock" data-id="${esc(f.id)}" data-n="-1">−</button><b>${F.stock[f.id] || 0}</b><button class="icon-btn" data-act="stock" data-id="${esc(f.id)}" data-n="1">+</button></span></div>`).join('')}</div>` : ''}
 
-    <h3>Paradas y avituallamientos</h3>
+    ${FA('paradas', 'Paradas y avituallamientos', sts.length > 0)}
     ${sts.length ? `<ul class="mini-list stations">${sts.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">km ${km(x.d)} · ${hm(S.start + x.ms)}</small>
         <div class="strow"><label class="check"><input type="checkbox" data-stwater="${x.i}" ${x.water ? 'checked' : ''}> ${ic('drop')} Relleno</label>
         <label class="inline">Paro <select data-ststop="${x.i}" aria-label="Minutos que paras en ${esc(x.name)}">${[...new Set([...STOP_MIN, x.stop])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${x.stop === m ? 'selected' : ''}>${m ? `${m} min` : 'sin parar'}</option>`).join('')}</select></label>
@@ -1751,7 +1755,7 @@ function fuelHtml(tomas) {
     <div class="row"><input id="stkm" type="text" inputmode="decimal" placeholder="Km: 42, 85, 131" aria-label="Kilómetros de las paradas" style="flex:1;min-width:8rem"><button class="btn small" data-act="st-add">Añadir</button></div>
     ${sts.length ? `<p class="hint">«Como lo mío»: paras y la toma cae allí, con lo que llevas. «Como de lo que dan»: esa toma no sale de tus bolsillos (los gramos son lo que te toca hasta la siguiente toma). «Como otra cosa que indico»: lo que tomas en un bar o lo que te traen (arroz con pollo, un bocadillo…), con sus hidratos. El rato que pares se suma a las horas de paso de lo que viene después.${F.tomas ? ' Con tus propias tomas, los cambios de comida se ven al volver al plan automático.' : ''}</p>` : ''}
 
-    <h3>Bidones y agua</h3>
+    ${FA('bidones', 'Bidones y agua', true)}
     <p class="hint">Cada bidón lleva sus propios hidratos y su sodio, tal como lo prepares. Se vacían en este orden, uno tras otro. Si uno no sale contigo (te lo dan en una parada o lo recoges en un km), elígelo en «Lo llevo»: no cuenta hasta ahí, y la app te dice dónde te quedas sin agua antes de cogerlo.</p>
     <div class="bottles">${F.bottles.map((b, k) => `<div class="bottle"><b class="bn">${k + 1}</b>
       <label>Tamaño<select data-bottle="ml" data-i="${k}" aria-label="Tamaño del bidón ${k + 1}">${[...new Set([500, 600, 750, 950, b.ml])].sort((x, y) => x - y).map((v) => `<option value="${v}" ${b.ml === v ? 'selected' : ''}>${v} ml</option>`).join('')}</select></label>
@@ -1809,13 +1813,14 @@ function fuelHtml(tomas) {
       <span class="ti">${tomaIcons(f)}</span><span class="tt"><b>${hm(S.start + f.ms)} · km ${km(f.d)}</b><small>${f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${esc(it.food?.name || '?')}`).join(' + ') || 'Nada'}</small><small class="muted">${f.station !== undefined ? `🏁 En el avituallamiento${f.station ? ` ${esc(f.station)}` : ''} · ` : ''}Aviso: «${esc(tomaLabel(f))}»${f.moved ? ` · movida para no caer en ${f.moved === 'bajada' ? 'la bajada' : 'la rampa'}` : ''}</small></span><b class="tg">${int(f.grams)} g</b></button></li>`).join('')}</ul></details>
     <button class="btn" data-act="toma-add">+ Añadir una toma</button>
 
-    <h3>Lista para llevar</h3>
+    ${FA('lista', 'Lista para llevar', false)}
     <ul class="packlist">${pack.map((x) => `<li><span>${x.f.icon}</span><b>${x.n}×</b> ${esc(x.f.name)}</li>`).join('')}
       ${bottleGroups().map((g) => `<li><span>${ic('drop')}</span><b>${g.n}×</b> ${esc(bottleText(g))}</li>`).join('')}
       ${picksNow().map((x) => `<li><span>${ic('drop')}</span>Un bidón de ${x.ml} ml que coges ${x.name ? `en ${esc(x.name)} ` : ''}(km ${km(x.d)})</li>`).join('')}
       ${F.refills.length ? `<li><span>${ic('drop')}</span>${F.refills.length} relleno${F.refills.length > 1 ? 's' : ''} con ${esc(refillName())}</li>` : ''}</ul>
     <button class="btn small" data-act="pack-copy">Copiar la lista</button>
     <p class="hint">Guía orientativa: los gramos son los habituales de cada alimento; cámbialos por los de tu marca en «Elegir y editar». El sodio y lo que bebes varían mucho de una persona a otra.</p>
+    ${FZ}
     <button class="linkbtn" data-act="feed-off">Quitar el avituallamiento</button>`;
 }
 /** Panel para cambiar una toma: hora, alimentos (+/−), añadir alimento o quitarla. */
@@ -1887,16 +1892,17 @@ function renderRest() {
       <label class="check"><input type="checkbox" data-exp="fuentes" ${S.exp.fuentes ? 'checked' : ''}> Fuentes de agua (${fountains().length})</label>
       <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Horas de paso previstas (para el «compañero virtual»; van con fecha de 2020 para que Garmin las acepte, el ritmo es el mismo)</label>
       <button class="btn primary" data-act="gpx">Descargar .gpx</button>
-      <h3 style="margin-top:1rem">Pásasela a tu grupeta</h3>
+      ${FA('pasa', 'Pásasela a tu grupeta', true, true)}
       <p class="hint">Una ficha en imagen con el mapa del viento, el perfil con las subidas y el tiempo, lista para el grupo de WhatsApp.</p>
       <button class="btn wa" data-act="card">${ic('image')} Crear la ficha para compartir</button>
       <button class="btn" data-act="chuleta" style="margin-top:.5rem">${ic('clip')} Chuleta: puertos y comida para llevar</button>
       <button class="btn" data-act="tubo" style="margin-top:.5rem">${ic('clip')} Chuleta de tubo: qué tomar y dónde</button>
       <label class="check"><input type="checkbox" data-exp="cardgpx" ${S.exp.cardgpx ? 'checked' : ''}> Adjuntar también el .gpx</label>
       <button class="linkbtn" data-act="whatsapp">Enviar solo el texto por WhatsApp</button>
-      <h3 style="margin-top:1rem">Enlace del plan</h3>
+      ${FA('enlace', 'Enlace del plan', true)}
       <p class="hint">Quien lo abra ve esta misma ruta con tu hora y tu ritmo, sin subir ningún archivo. No se guarda en ningún servidor: va todo dentro del enlace.</p>
       <div class="row"><button class="btn" data-act="link-copy">${ic('link')} Copiar enlace</button><button class="btn" data-act="link-share">Compartir enlace</button></div>
+      ${FZ}
     </div></details>
     <details class="sec" id="sec-compare" data-sec="compare" ${S.open.compare ? 'open' : ''}><summary class="sechead"><span class="stepb">6</span><span class="sect"><b>Después de la salida</b><small>Compara lo previsto con lo que has hecho y afina tu ritmo</small></span><span class="ver">${S.open.compare ? 'Cerrar' : 'Ver'}</span></summary>
       <p class="hint">Sube la actividad que grabó tu ciclocomputador (.fit o .gpx con horas). La app la sitúa sobre esta ruta, te dice cuánto te has desviado de lo previsto y, si quieres, ajusta tu ritmo para la próxima.</p>
