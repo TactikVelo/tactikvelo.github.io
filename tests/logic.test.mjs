@@ -1527,3 +1527,9 @@ test('ropa y equipo usan los mismos umbrales de frío al salir (<10 manguitos y 
   assert.ok(/manguitos y chaleco cortavientos/.test(tip(9)) && !/guantes largos/.test(tip(9)) && lista(9).includes('manguitos') && !lista(9).includes('guantes'));
   assert.ok(/sin manguitos/.test(tip(11)) && !lista(11).includes('manguitos'));
 });
+
+test('inventory: cuenta las tomas que no van en los bolsillos (paradas y solo bebida)', () => {
+  const tomas = [mt(25, [gel, 1]), { ms: 60 * 60000, items: [{ id: R.AVIT_FOOD.id, n: 1, hc: 60 }] }, mt(90, [bebida, 1]), mt(120, [bar, 1])];
+  const r = R.inventory({ tomas, totalMs: 3 * 3600000, gph: 60 });
+  assert.deepEqual(r.plan, { tomas: 4, carried: 2, parada: 1, bebida: 1 });
+});

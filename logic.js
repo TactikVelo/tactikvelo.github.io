@@ -2033,6 +2033,8 @@ export function mergeGear(prev, items, day) {
  */
 export function inventory({ tomas = [], bottles = [], picks = [], sachets = null, totalMs = 0, gph = 0, firstStopMs = null } = {}) {
   const H = 3600000, hr = (ms) => Math.floor(ms / H) + 1;
+  const all = (tomas || []).filter((tk) => (tk.items || []).length);
+  const skipped = { parada: all.filter((tk) => tk.items.every((it) => it.id === AVIT_FOOD.id)).length, bebida: all.filter((tk) => tk.items.every((it) => it.id !== AVIT_FOOD.id && (!it.food || it.food.kind === 'bebida' || !(it.n > 0)))).length };
   const solid = (tomas || []).map((tk) => ({ ms: tk.ms, items: (tk.items || []).filter((it) => it.id !== AVIT_FOOD.id && it.food && it.food.kind !== 'bebida' && it.n > 0) })).filter((tk) => tk.items.length).sort((a, b) => a.ms - b.ms);
   // corte por la mitad de los gramos, en el hueco más grande que quede cerca de ese punto
   let cut = solid.length;
@@ -2063,7 +2065,7 @@ export function inventory({ tomas = [], bottles = [], picks = [], sachets = null
   const loaded = Math.round(bikeHc + pocketHc), loadedNa = Math.round(bikeNa + pocketNa);
   const warn = gph > 0 && loaded < objectiveUp * 0.9
     ? `Con lo que llevas cubres ${loaded} g de hidratos y hasta ${hasPart ? 'el primer avituallamiento' : 'la meta'} necesitas ${objectiveUp} g.` : '';
-  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], totals: { hc: loaded, na: loadedNa, objective, objectiveUp, partial: hasPart }, warn };
+  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], plan: { tomas: all.length, carried: solid.length, ...skipped }, totals: { hc: loaded, na: loadedNa, objective, objectiveUp, partial: hasPart }, warn };
 }
 
 // ---------- Chuleta de tubo: tiras a escala real ----------
