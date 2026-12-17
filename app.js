@@ -1472,16 +1472,19 @@ function renderFountains() {
   if (!el) return;
   const list = S.fountains ? fountains() : [];
   const when = S.fountains ? new Date(S.fountains.at).toLocaleDateString('es-ES') : '';
-  el.innerHTML = `<div class="card2"><div class="cardhead"><h3>${ic('drop')} Fuentes${S.fountains ? ` (${list.length})` : ''}</h3><label class="check sw"><input type="checkbox" id="showfont" ${S.showFont ? 'checked' : ''}> En mapa y perfil</label></div>
-    ${S.fLoading ? '<p class="hint">Buscando fuentes de agua en OpenStreetMap… (puede tardar unos segundos por cada 30 km)</p>' : ''}
+  const sum = S.fountains ? `${list.length ? `${list.length} fuente${list.length > 1 ? 's' : ''}` : 'ninguna'}${S.showFont ? ' · en mapa y perfil' : ' · ocultas'}` : S.fLoading ? 'buscando…' : 'sin buscar';
+  el.innerHTML = `${S.fLoading ? '<p class="hint">Buscando fuentes de agua en OpenStreetMap… (puede tardar unos segundos por cada 30 km)</p>' : ''}
     ${S.fErr ? `<p class="warn">${esc(S.fErr)}</p>` : ''}
-    ${S.fountains ? `<p>${list.length ? `<b>${list.length}</b> fuente${list.length > 1 ? 's' : ''}` : 'Ninguna fuente'} a menos de 500 m de la ruta <span class="muted">(datos de OpenStreetMap del ${when})</span>.
+    <details class="card2 sub fsub" data-sec="f-fuentes" ${isOpen('f-fuentes', false) ? 'open' : ''}><summary class="subhead"><h3>${ic('drop')} Fuentes de agua<small class="fsum">${sum}</small></h3><span class="ver">${verTxt('f-fuentes', false)}</span></summary><div class="subbody">
+    <label class="check sw"><input type="checkbox" id="showfont" ${S.showFont ? 'checked' : ''}> Ver las fuentes en el mapa y el perfil</label>
+    ${S.fountains ? `<p>${list.length ? `<b>${list.length}</b> fuente${list.length > 1 ? 's' : ''}` : 'Ninguna fuente'} a menos de 500 m de la ruta <span class="muted">(OpenStreetMap, ${when})</span>.
       <button class="linkbtn" data-act="fuentes-reload">Buscar las más recientes</button></p>
-      ${list.length ? `<details class="fuentes-det" data-sec="fuentes" ${S.open.fuentes ? 'open' : ''}><summary><span class="when-closed">Ver las ${list.length} fuente${list.length > 1 ? 's' : ''}</span><span class="when-open">Ocultar la lista</span></summary>
+      ${list.length ? `
         <ul class="mini-list fuentes">${list.map((f) => `<li class="tappable"><button class="sv-item" data-act="fuente-go" data-d="${f.d}">
-        <b>km ${km(f.d)} · ${esc(f.name || f.kind)}</b><small class="muted">${hm(at(f.d))} · ${f.off < 30 ? 'en la ruta' : `a ${int(f.off)} m de la ruta`}${f.name ? ` · ${f.kind.toLowerCase()}` : ''}${f.unsure ? ' · puede no tener agua siempre' : ''}</small></button>${S.feeding ? `<button class="btn small" data-act="refill-add" data-d="${f.d}">Rellenar aquí</button>` : ''}</li>`).join('')}</ul></details>
+        <b>km ${km(f.d)} · ${esc(f.name || f.kind)}</b><small class="muted">${hm(at(f.d))} · ${f.off < 30 ? 'en la ruta' : `a ${int(f.off)} m de la ruta`}${f.name ? ` · ${f.kind.toLowerCase()}` : ''}${f.unsure ? ' · puede no tener agua siempre' : ''}</small></button>${S.feeding ? `<button class="btn small" data-act="refill-add" data-d="${f.d}">Rellenar aquí</button>` : ''}</li>`).join('')}</ul>
         <p class="hint">Son las que alguien ha marcado como agua potable en OpenStreetMap: puede faltar alguna o estar cerrada. Si conoces una que no sale, se puede añadir en openstreetmap.org.</p>` : ''}`
-      : (!S.fLoading && !S.fErr ? '<p class="hint">Aún no se han buscado.</p>' : '')}</div>`;
+      : (!S.fLoading && !S.fErr ? '<p class="hint">Aún no se han buscado.</p>' : '')}
+    </div></details>`;
 }
 
 /** Minigráfico del perfil de una subida: una columna por tramo, coloreada por su pendiente. */
