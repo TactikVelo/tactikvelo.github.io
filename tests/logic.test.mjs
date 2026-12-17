@@ -996,3 +996,16 @@ test('fuelTotals reparte el sodio en bebida, comida y pastillas (por tipo, no po
   assert.equal(t.na, t.naFood + t.naSalts + t.naDrink);
   assert.equal(R.fuelTotals([], byId, 3600000).naDrink, 0);
 });
+
+test('profileByTime: muestras en tiempo, pendiente por distancia y paradas marcadas', () => {
+  const pts = Array.from({ length: 11 }, (_, i) => ({ d: i * 1000, es: 100 + i * 50, lat: 42 + i * 0.009, lon: 0.1 }));
+  const tm = pts.map((_, i) => i * 120000); tm.dw = [];
+  const pr = R.profileByTime(pts, tm, tm[10], 20);
+  assert.equal(pr.length, 21); assert.equal(pr[0].d, 0); assert.ok(Math.abs(pr[20].d - 10000) < 1);
+  assert.ok(pr.every((x) => Number.isFinite(x.g) && Number.isFinite(x.es)));
+  assert.equal(R.slopeKind(pr[10].g), 'subida'); // 50 m por km = 5 %
+  assert.ok(!pr.some((x) => x.stop));
+});
+test('slopeKind usa los umbrales del plan', () => {
+  assert.equal(R.slopeKind(-0.04), 'bajada'); assert.equal(R.slopeKind(0), 'llano'); assert.equal(R.slopeKind(0.03), 'subida'); assert.equal(R.slopeKind(0.08), 'rampa');
+});

@@ -1366,3 +1366,22 @@ export function fluidRange(tempC, sweat = 'normal') {
   lo = Math.max(250, Math.min(cap, 900, r50(lo * m))); hi = Math.max(lo, Math.min(cap, r50(hi * m)));
   return { lo, hi, mid: Math.min(900, r50((lo + hi) / 2)) };
 }
+
+
+// ---------- Perfil sobre el eje del tiempo (barra de tomas) ----------
+export const GRADE_DOWN = -0.03, GRADE_RAMP = 0.07, GRADE_UP = 0.02;   // mismos umbrales que usa el plan para apartar tomas
+/** Clase de terreno de una pendiente (fracción): 'bajada', 'llano', 'subida' o 'rampa'. */
+export function slopeKind(g) { return g < GRADE_DOWN ? 'bajada' : g > GRADE_RAMP ? 'rampa' : g > GRADE_UP ? 'subida' : 'llano'; }
+/**
+ * Muestras uniformes en tiempo: { ms, d, es, g, stop }. La pendiente se mide sobre la distancia (no sobre el tiempo),
+ * y `stop` marca los instantes en que no se avanza (una parada), para no dividir por cero.
+ */
+export function profileByTime(points, t, total, n = 160) {
+  const out = [];
+  if (!points?.length || !(total > 0)) return out;
+  for (let i = 0; i <= n; i++) {
+    const ms = (total * i) / n, d = distAtTime(points, t, ms);
+    out.push({ ms, d, es: pointAt(points, d).es, g: gradeAt(points, d, 300), stop: i > 0 && i < n && d - out[i - 1].d < 1 });
+  }
+  return out;
+}

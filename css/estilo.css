@@ -317,3 +317,17 @@ details.fsub[open] > summary .fsum { display: none; }
 .reco > .lbl { margin: 0 0 .3rem; font-weight: 700; }
 :root[data-theme="light"] .reco { border-left-color: var(--navy); }
 details.fsub ul.mini-list.fuentes { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
+
+/* Barra de tomas con perfil, subidas, pueblos y paradas */
+.ftl-in.pf { height: 242px; }
+.ftl-in.pf .fn { top: 20px; } .ftl-in.pf .fline { top: 73px; } .ftl-in.pf .fh { top: 67px; }
+.fn .fb { position: relative; }
+.fn .fb .ar { position: absolute; right: -5px; bottom: -5px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; font: 700 .7rem/1 var(--font); font-style: normal; background: var(--card-2); border: 1px solid var(--line-strong); color: var(--text); }
+.ftl-top, .ftl-bot, .ftl-prof { position: absolute; left: 0; right: 0; pointer-events: none; }
+.ftl-top { top: 0; height: 18px; } .ftl-prof { top: 160px; height: 58px; } .ftl-bot { top: 220px; height: 18px; }
+.ftl-prof svg { display: block; width: 100%; height: 100%; }
+.ftl-prof .cb { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--cc) 22%, transparent); border-bottom: 3px solid var(--cc); }
+.lb { position: absolute; top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 600 .66rem/18px var(--font); color: var(--muted); }
+.lb.fl { color: var(--link); font-weight: 700; } .lb.fl svg.ic { width: 1em; height: 1em; vertical-align: -.12em; }
+.lb.cl { color: var(--text); } .lb.wp { text-align: center; font-size: .8rem; }
+:root[data-theme="light"] .lb.fl { color: var(--navy); }

@@ -1701,10 +1701,64 @@ function feeding() {
   return tomas.map((x) => ({ ...x, d: R.distAtTime(P, S.tl.t, x.ms), grams: x.items.reduce((a, it) => a + (it.food?.hc || 0) * it.n, 0) }));
 }
 /** Línea de tiempo del avituallamiento: cada toma y cada relleno en su sitio, según la hora a la que pasas por él. */
+/** Contexto de un punto del recorrido para las tomas: terreno, subida y pueblo cercano. */
+function tomaContext(d) {
+  const P = S.track.points, kind = R.slopeKind(R.gradeAt(P, d, 300)), c = S.climbs.find((x) => d >= x.start && d <= x.end);
+  const tn = towns().filter((x) => Math.abs(x.d - d) <= 2500).sort((a, b) => Math.abs(a.d - d) - Math.abs(b.d - d))[0];
+  const arrow = `${kind === 'bajada' ? '↓' : kind === 'llano' ? '→' : '↑'}\uFE0E`;   // sin emoji: el selector fuerza el trazo de texto
+  const where = c ? `en la subida ${climbNo(c)}${climbName(c) ? ` (${climbName(c)})` : ''}` : kind === 'bajada' ? 'en bajada' : kind === 'llano' ? 'en llano' : 'en un tramo de subida';
+  return { arrow, text: `${where}${tn ? `, cerca de ${tn.name}` : ''}` };
+}
+/** Perfil de altitud sobre el eje del tiempo (el mismo que usan las tomas), con subidas, pueblos y paradas. */
+function profileStripHtml(T, hrs, pxh) {
+  const P = S.track.points, W = hrs * pxh, n = Math.min(600, Math.max(60, Math.round(W / 6)));
+  const pr = R.profileByTime(P, S.tl.t, T, n);
+  if (pr.length < 3) return '';
+  const H = 58, es = pr.map((x) => x.es), lo = Math.min(...es), rng = Math.max(150, Math.max(...es) - lo);
+  const X = (i) => ((i / n) * 1000).toFixed(1), Y = (e) => (H - 6 - ((e - lo) / rng) * (H - 14)).toFixed(1);
+  const style = (x) => x.stop ? ['var(--line-strong)', .9] : x.g < R.GRADE_DOWN ? ['var(--muted)', .4] : x.g > R.GRADE_UP ? [R.gradeColor(x.g), .85] : ['var(--faint)', .45];
+  let polys = '', run = null;
+  const flush = (end) => {
+    if (!run) return;
+    const top = run.pts.map(([i, y]) => `${X(i)},${y}`).join(' L');
+    polys += `<path d="M${top} L${(+X(end) + 0.4).toFixed(1)},${H} L${X(run.from)},${H}Z" fill="${run.c}" opacity="${run.o}"${run.c === 'var(--line-strong)' ? ' stroke="var(--line-strong)" stroke-dasharray="3 2"' : ''}/>`;
+    run = null;
+  };
+  for (let i = 1; i <= n; i++) {
+    const [c, o] = style(pr[i]), a = [i - 1, Y(pr[i - 1].es)], b = [i, Y(pr[i].es)];
+    if (!run || run.c !== c || run.o !== o) { flush(i - 1); run = { c, o, from: i - 1, pts: [a, b] }; } else run.pts.push(b);
+  }
+  flush(n);
+  const line = pr.map((x, i) => `${X(i)},${Y(x.es)}`).join(' ');
+  const pc = (ms) => `${Math.max(0, Math.min(100, (ms / T) * 100)).toFixed(2)}%`;
+  const bands = S.climbs.map((c) => { const a = R.timeAt(P, S.tl.t, c.start), b = R.timeAt(P, S.tl.t, c.end), col = catColor(c); return `<i class="cb" style="left:${pc(a)};width:${(Math.max(0, b - a) / T * 100).toFixed(2)}%;--cc:${col}"></i>`; }).join('');
+  // etiquetas con descarte por choque, cada franja por separado
+  const xpx = (ms) => (ms / T) * W, estW = (t) => t.length * 6.2 + 14;
+  const lane = (items) => {
+    const used = []; let out = '';
+    for (const it of items.sort((a, b) => a.prio - b.prio)) {
+      const x = xpx(it.ms), w = it.w ?? estW(it.text), l = x < w / 2 ? x : x > W - w / 2 ? x - w : x - w / 2;
+      if (used.some(([u0, u1]) => l < u1 + 6 && l + w > u0 - 6)) continue;
+      used.push([l, l + w]);
+      out += `<span class="lb ${it.cls}" style="left:${(l / W * 100).toFixed(2)}%;max-width:${Math.round(w)}px">${it.html}</span>`;
+    }
+    return out;
+  };
+  const top = [];
+  for (const st of stations()) if (st.ms > 0 && st.ms < T) top.push({ ms: st.ms, prio: 0, cls: 'fl', text: `  ${st.name}`, html: `${ic('flag')} ${esc(st.name)}` });
+  S.climbs.forEach((c, k) => { const a = R.timeAt(P, S.tl.t, c.start), b = R.timeAt(P, S.tl.t, c.end), nm = climbName(c), t = `${climbNo(c)}${nm ? ` ${nm}` : ''}`; top.push({ ms: (a + b) / 2, prio: 1 + k * 0.001, cls: 'cl', text: t, html: `<b style="color:${catColor(c)}">${climbNo(c)}</b>${nm ? ` ${esc(nm)}` : ''}` }); });
+  for (const w of S.wps) if (w.type !== 'oficial' && w.d <= S.track.distance) { const ms = R.timeAt(P, S.tl.t, w.d); if (ms > 0 && ms < T) top.push({ ms, prio: 3, cls: 'wp', w: 22, text: '', html: (WP_TYPES.find((x) => x[0] === w.type) || [])[1] || '📍' }); }
+  const rank = { city: 0, town: 1, village: 2, hamlet: 3 };
+  const bot = towns().slice().sort((a, b) => (rank[a.place] ?? 4) - (rank[b.place] ?? 4) || (b.pop || 0) - (a.pop || 0)).slice(0, 60)
+    .map((tn, k) => ({ ms: R.timeAt(P, S.tl.t, tn.d), prio: k, cls: 'tw', text: tn.name.slice(0, 16), html: esc(tn.name.slice(0, 16)) })).filter((x) => x.ms > 0 && x.ms < T);
+  return `<div class="ftl-top" aria-hidden="true">${lane(top)}</div>
+    <div class="ftl-prof" aria-hidden="true"><svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none">${polys}<polyline points="${line}" fill="none" stroke="var(--text)" stroke-opacity=".55" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>${bands}</div>
+    <div class="ftl-bot" aria-hidden="true">${lane(bot)}</div>`;
+}
 function feedTimelineHtml(tomas, F) {
   const T = S.tl.total, hrs = Math.max(1, T / 3600000);
   const nodos = [
-    ...tomas.map((f, i) => ({ ms: f.ms, tipo: 'toma', i, d: f.d, icono: [...tomaIcons(f)].slice(0, 2).join(''), g: f.grams, aviso: f.station !== undefined })),
+    ...tomas.map((f, i) => ({ ms: f.ms, tipo: 'toma', i, d: f.d, ctx: tomaContext(f.d), icono: [...tomaIcons(f)].slice(0, 2).join(''), g: f.grams, aviso: f.station !== undefined })),
     ...refillsNow().map((r) => ({ ms: r.ms, tipo: 'relleno', d: r.d })),
   ].sort((a, b) => a.ms - b.ms);
   const pos = (ms) => Math.max(0, Math.min(100, (ms / T) * 100)).toFixed(2);
@@ -1717,11 +1771,11 @@ function feedTimelineHtml(tomas, F) {
   const xpx = (ms) => (ms / T) * hrs * pxh;
   nodos.forEach((n, q) => { const pr = nodos[q - 1], nx = nodos[q + 1]; n.tight = (pr && xpx(n.ms) - xpx(pr.ms) < 64) || (nx && xpx(nx.ms) - xpx(n.ms) < 64); });
   const html = nodos.map((n) => n.tipo === 'toma'
-    ? `<button type="button" class="fn toma${n.aviso ? ' aviso' : ''}${n.tight ? ' tight' : ''}" style="left:${pos(n.ms)}%" data-act="toma-open" data-i="${n.i}" aria-label="Toma a las ${hm(S.start + n.ms)}, km ${km(n.d)}"><span class="fb">${n.icono || ic('fork')}</span><span class="fd"></span><b>${hm(S.start + n.ms)}</b><small>km ${km(n.d)}</small>${n.g ? `<small class="g">${int(n.g)} g</small>` : ''}</button>`
+    ? `<button type="button" class="fn toma${n.aviso ? ' aviso' : ''}${n.tight ? ' tight' : ''}" style="left:${pos(n.ms)}%" data-act="toma-open" data-i="${n.i}" aria-label="Toma a las ${hm(S.start + n.ms)}, km ${km(n.d)}, ${esc(n.ctx.text)}"><span class="fb">${n.icono || ic('fork')}<i class="ar" aria-hidden="true">${n.ctx.arrow}</i></span><span class="fd"></span><b>${hm(S.start + n.ms)}</b><small>km ${km(n.d)}</small>${n.g ? `<small class="g">${int(n.g)} g</small>` : ''}</button>`
     : `<div class="fn relleno" style="left:${pos(n.ms)}%"><span class="fb">${ic('drop')}</span><span class="fd"></span><b>${hm(S.start + n.ms)}</b><small>km ${km(n.d)}</small><small class="g">relleno</small></div>`).join('');
   return `<div class="ftl" role="group" aria-label="Línea de tiempo del avituallamiento">
     <div class="ftl-ends"><span>${ic('flag')} Salida ${hm(S.start)}</span><span>Meta ${hm(S.start + T)} ${ic('flag')}</span></div>
-    <div class="ftl-scroll"><div class="ftl-in" style="--hrs:${hrs.toFixed(2)};--pxh:${pxh}px"><span class="fline"></span>${horas}${html}</div></div>
+    <div class="ftl-scroll"><div class="ftl-in pf" style="--hrs:${hrs.toFixed(2)};--pxh:${pxh}px"><span class="fline"></span>${horas}${html}${profileStripHtml(T, hrs, pxh)}</div></div>
     <p class="hint ftl-hint">Desliza hacia los lados · toca una toma para cambiarla</p></div>`;
 }
 const tomaLabel = (f) => R.fuelLabel(f.items, foodsById());
