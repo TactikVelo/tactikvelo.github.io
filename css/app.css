@@ -312,7 +312,7 @@ details.sub > summary h3 { margin: 0; }
 .refadd .btn.small, .mini-list .btn.small, .sodio .seg.mini button, details.fsub .row .btn.small { min-height: 44px; }
 
 /* Perfil a pantalla completa: ventana que se amplía con los dedos */
-dialog.pfull { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); border: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: contain; }
+dialog.pfull { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); border: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: contain; }
 dialog.pfull[open] { display: flex; flex-direction: column; gap: .4rem; }
 dialog.pfull::backdrop { background: var(--bg); }
 .pf-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
@@ -322,6 +322,8 @@ dialog.pfull::backdrop { background: var(--bg); }
 #pfplot { flex: 1 1 auto; min-height: 160px; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; cursor: grab; border-radius: 12px; outline-offset: 2px; }
 #pfplot .profile { height: 100%; width: 100%; touch-action: none; }
 #pfull-info { min-height: 6.6em; }
+#pfplot { -webkit-touch-callout: none; }
+@media (orientation: landscape) and (max-height: 500px) { .pf-hint { display: none; } #pfull-info { min-height: 3.4em; font-size: .85rem; } .pf-head b { font-size: .9rem; } }
 .pf-hint { margin: 0; font-size: .8rem; color: var(--muted); }
 .pf-rot { display: none; margin: 0; font-size: .8rem; color: var(--muted); }
 @media (orientation: portrait) and (max-width: 600px) { .pf-rot { display: block; } }

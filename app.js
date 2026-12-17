@@ -1188,7 +1188,7 @@ const PF = { ptrs: new Map(), g: null, yr: null, lastScale: null, feeds: null, r
 const pfOpen = () => !!(S.pfv && document.getElementById('pfull')?.open);
 const PF_MIN = 400;
 const pfClamp = (d0, d1) => {
-  const total = S.track.distance, span = Math.max(PF_MIN, Math.min(total, d1 - d0));
+  const total = S.track.distance, span = Math.min(total, Math.max(PF_MIN, d1 - d0));
   const a = Math.max(0, Math.min(total - span, d0));
   return [a, a + span];
 };
@@ -1211,14 +1211,15 @@ function ensurePfull() {
     if (v === 'close') dlg.close(); else if (v === 'all') { S.pfv = [0, S.track.distance]; drawPfull(); } else pfZoomAt(mid, v === 'in' ? 1.6 : 1 / 1.6);
   });
   // gestos: todo sobre el contenedor fijo, porque el SVG se sustituye en cada fotograma
-  plot.addEventListener('pointerdown', (e) => { e.preventDefault(); try { plot.setPointerCapture(e.pointerId); } catch {} PF.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); pfGestureStart(); });
+  plot.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; e.preventDefault(); try { plot.setPointerCapture(e.pointerId); } catch {} PF.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); pfGestureStart(); });
   plot.addEventListener('pointermove', (e) => { if (!PF.ptrs.has(e.pointerId)) return; PF.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); pfGestureMove(); });
   const up = (e) => { if (!PF.ptrs.has(e.pointerId)) return; const tap = e.type === 'pointerup' && PF.ptrs.size === 1 && PF.g?.mode === 'one' && !PF.g.moved; PF.ptrs.delete(e.pointerId); pfGestureStart(); if (tap) pfTap(e); if (!PF.ptrs.size) { PF.yr = null; PF.feeds = null; drawPfull(); } };
-  plot.addEventListener('pointerup', up); plot.addEventListener('pointercancel', up); plot.addEventListener('lostpointercapture', (e) => { if (PF.ptrs.has(e.pointerId)) up({ ...e, type: 'pointercancel', pointerId: e.pointerId }); });
-  plot.addEventListener('wheel', (e) => { e.preventDefault(); const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)); pfZoomAt(pfDistAt(e.clientX), f); }, { passive: false });
+  plot.addEventListener('pointerup', up); plot.addEventListener('pointercancel', up); plot.addEventListener('lostpointercapture', (e) => { if (PF.ptrs.has(e.pointerId)) up({ type: 'pointercancel', pointerId: e.pointerId }); });
+  plot.addEventListener('wheel', (e) => { e.preventDefault(); const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1), f = Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)); pfGestureStart(); pfZoomAt(pfDistAt(e.clientX), f); clearTimeout(PF.wt); PF.wt = setTimeout(() => { if (!PF.ptrs.size) { PF.yr = null; PF.feeds = null; schedulePf(); } }, 250); }, { passive: false });
+  plot.addEventListener('contextmenu', (e) => e.preventDefault());
   plot.addEventListener('keydown', (e) => {
     const [a, b] = S.pfv, span = b - a, k = e.key;
-    if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); const dir = k === 'ArrowLeft' ? -1 : 1; if (e.shiftKey) { S.pfv = pfClamp(a + dir * span / 5, b + dir * span / 5); drawPfull(); } else focusAt(Math.max(0, Math.min(S.track.distance, (S.cursorD ?? (a + b) / 2) + dir * span / 50))); }
+    if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); const dir = k === 'ArrowLeft' ? -1 : 1; if (e.shiftKey) { S.pfv = pfClamp(a + dir * span / 5, b + dir * span / 5); drawPfull(); } else { const nd = Math.max(0, Math.min(S.track.distance, (S.cursorD ?? (a + b) / 2) + dir * span / 50)); if (nd < a || nd > b) S.pfv = pfClamp(nd - span / 2, nd + span / 2); focusAt(nd); } }
     else if (k === '+' || k === '=') { e.preventDefault(); pfZoomAt((a + b) / 2, 1.6); } else if (k === '-') { e.preventDefault(); pfZoomAt((a + b) / 2, 1 / 1.6); }
     else if (k === 'Home') { e.preventDefault(); S.pfv = [0, S.track.distance]; drawPfull(); }
   });

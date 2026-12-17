@@ -53,3 +53,6 @@ Open-Meteo (tiempo y altitud del terreno), Overpass/OpenStreetMap (fuentes, nomb
 - **Entradas ajenas** (enlaces #p=, archivos subidos): se validan y acotan; nunca confiar en ellas.
 - **Avituallamientos de la carrera:** son waypoints de tipo `oficial` (`S.wps`) con `water` (rellenar bidones) y `food` (`no` | `mio` | `suyo`). Vienen de los `<wpt>` del .gpx que parecen avituallamientos (`stationsFromWpts`) o de km escritos a mano (`parseKmList`). `fuelPlan` recibe `stations`: `stationTomas` mueve o añade una toma allí y quita las vecinas; con `suyo` la toma es `AVIT_FOOD` (no sale de la despensa ni de la lista para llevar). El relleno entra en `drinkObj`. El tiempo parado no se suma a las horas de paso. `parseGPX` devuelve `wpts`.
 - **Poblaciones en el perfil:** `townsAlong` y `placeTowns`, de la misma consulta de Overpass que las fuentes (caché `tv-osm3`, ahora con ciudades y habitantes).
+
+## Perfil a pantalla completa
+Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ventana `S.pfv = [d0, d1]` (m). Pellizco, arrastre, toque (doble toque = ×2), rueda y teclado (flechas, +, −, Inicio). El eje es siempre en km. La escala vertical y las tomas se fijan durante un gesto (`PF.yr`, `PF.feeds`). Los plegables se recuerdan entre rutas en `tv-open`.
