@@ -53,7 +53,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .leaflet-container .leaflet-control-attribution a { color: var(--link); }
 /* barra de abajo */
 /* perfil */
-:root { --prof-base: #3a4a63; --prof-line: #e8edf6; }
+:root { --prof-base: #2c3a52; --prof-line: #e8edf6; }
 :root[data-theme="light"] { --prof-base: #d7dde3; --prof-line: #1d2b36; }
 /* avisos y pie */
 .warn { background: var(--warn-bg); }
@@ -485,3 +485,13 @@ body.menuopen { overflow: hidden; }
 .kmmark { color: var(--text); background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid var(--line-strong); border-radius: var(--r-xs); box-shadow: none; text-shadow: none; }
 .kmdir { color: var(--bg); text-shadow: none; }
 .cnum.toma { background: var(--card); border: 1.5px solid var(--tick); color: var(--text); }
+
+/* ---------- perfil: cifras en mono, rejilla fina, sin emojis ---------- */
+.profile { border-radius: var(--r-s); }
+.profile text { font-family: var(--mono); font-size: 10.5px; letter-spacing: .02em; }
+.profile .town text { font-family: var(--font); font-size: 11px; letter-spacing: 0; }
+.profile text.hr { font-size: 11px; font-weight: 700; }
+.profile text.pc { font-size: 11px; font-weight: 700; }
+.profile line, .profile polygon, .profile rect { shape-rendering: crispEdges; }
+.profile polyline { shape-rendering: geometricPrecision; }
+.profile text.sl { font-size: 8.5px; letter-spacing: 0; }

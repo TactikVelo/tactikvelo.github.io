@@ -1042,16 +1042,17 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
   }
   let strip = '';
   if (S.mode === 'superficie') {
-    for (const g of surfSegs()) if (g.d1 > d0 && g.d0 < d1) strip += `<rect x="${x(Math.max(g.d0, d0))}" y="${base + 20}" width="${x(Math.min(g.d1, d1)) - x(Math.max(g.d0, d0)) + .5}" height="9" fill="${surfColor(g.cls)}"/>`;
-    strip += `<text x="${L0 - 5}" y="${base + 28}" text-anchor="end">Firme</text>`;
+    for (const g of surfSegs()) if (g.d1 > d0 && g.d0 < d1) strip += `<rect x="${x(Math.max(g.d0, d0))}" y="${base + 22}" width="${x(Math.min(g.d1, d1)) - x(Math.max(g.d0, d0)) + .5}" height="6" fill="${surfColor(g.cls)}"/>`;
+    strip += `<text x="${L0 - 5}" y="${base + 28}" text-anchor="end" class="sl">Firme</text>`;
   } else if (S.along) {
     const cuts = S.samples.map((s) => s.d);
-    for (let k = 0; k < cuts.length - 1; k++) if (cuts[k + 1] > d0 && cuts[k] < d1) strip += `<rect x="${x(Math.max(cuts[k], d0))}" y="${base + 20}" width="${x(Math.min(cuts[k + 1], d1)) - x(Math.max(cuts[k], d0)) + .5}" height="9" fill="${segColor(S.along[k])}"/>`;
-    strip += `<text x="${L0 - 5}" y="${base + 28}" text-anchor="end">${S.mode === 'temp' ? 'Temp.' : S.mode === 'rachas' ? 'Rachas' : 'Viento'}</text>`;
+    for (let k = 0; k < cuts.length - 1; k++) if (cuts[k + 1] > d0 && cuts[k] < d1) strip += `<rect x="${x(Math.max(cuts[k], d0))}" y="${base + 22}" width="${x(Math.min(cuts[k + 1], d1)) - x(Math.max(cuts[k], d0)) + .5}" height="6" fill="${segColor(S.along[k])}"/>`;
+    strip += `<text x="${L0 - 5}" y="${base + 28}" text-anchor="end" class="sl">${S.mode === 'temp' ? 'Temp.' : S.mode === 'rachas' ? 'Rachas' : 'Viento'}</text>`;
   }
-  const feeds = S.feeding && S.feedOnMap ? (feedsIn || feeding()).map((fd, i) => (inR(fd.d) ? `<g class="ptoma" data-act="toma-open" data-i="${i}"><circle cx="${x(fd.d)}" cy="${base - 10}" r="9" fill="#fff4c2" stroke="#e6b300" stroke-width="1.5"/><text x="${x(fd.d)}" y="${base - 5.5}" text-anchor="middle" style="font-size:11px">${[...tomaIcons(fd)][0]}</text></g>` : '')).join('') : '';
-  const drops = (S.showFont ? fountains() : []).filter((fo) => inR(fo.d)).map((fo) => `<text x="${x(fo.d)}" y="${base - 2}" text-anchor="middle" style="font-size:13px">💧</text>`).join('');
-  const flags = zoom ? '' : stations().filter((st) => inR(st.d)).map((st) => `<text x="${x(st.d)}" y="${base - 2}" text-anchor="middle" style="font-size:13px">🏁</text>`).join('');
+  const feeds = S.feeding && S.feedOnMap ? (feedsIn || feeding()).map((fd, i) => (inR(fd.d) ? `<g class="ptoma" data-act="toma-open" data-i="${i}"><circle cx="${x(fd.d)}" cy="${base - 10}" r="9" fill="var(--card)" stroke="var(--tick)" stroke-width="1.5"/><text x="${x(fd.d)}" y="${base - 5.5}" text-anchor="middle" style="font-size:11px">${[...tomaIcons(fd)][0]}</text></g>` : '')).join('') : '';
+  const pIcon = (k, cx, cy, col) => `<path transform="translate(${(cx - 7).toFixed(1)} ${cy - 7}) scale(.583)" d="${SVG[k]}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const drops = (S.showFont ? fountains() : []).filter((fo) => inR(fo.d)).map((fo) => pIcon('drop', x(fo.d), base - 16, 'var(--meteo)')).join('');
+  const flags = zoom ? '' : stations().filter((st) => inR(st.d)).map((st) => pIcon('flag', x(st.d), base - 16, 'var(--tick)')).join('');
   const pins = fine ? S.wps.filter((w) => inR(w.d)).map((w) => `<text x="${x(w.d)}" y="${PAD.t + 14}" text-anchor="middle" style="font-size:13px">${wpType(w.type)[1]}</text><line x1="${x(w.d)}" x2="${x(w.d)}" y1="${PAD.t + 18}" y2="${base}" stroke="var(--accent)" stroke-dasharray="2 3"/>`).join('') : '';
   // poblaciones arriba, para orientarse: de la más a la menos importante, mientras quepan sin pisarse
   // (en el perfil entero sin aldeas; en la lupa, todas)
@@ -1063,7 +1064,7 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
   let cur = '';
   if (S.cursorD !== null && inR(S.cursorD)) {
     const cy = y(R.pointAt(P, S.cursorD).es);
-    cur = `<line x1="${x(S.cursorD)}" x2="${x(S.cursorD)}" y1="${PAD.t}" y2="${base}" stroke="var(--text)" stroke-dasharray="3 3"/><circle cx="${x(S.cursorD)}" cy="${cy}" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>`;
+    cur = `<line x1="${x(S.cursorD)}" x2="${x(S.cursorD)}" y1="${PAD.t}" y2="${base}" stroke="var(--text)" stroke-dasharray="3 3"/><circle cx="${x(S.cursorD)}" cy="${cy}" r="5" fill="var(--text)" stroke="var(--bg)" stroke-width="2"/>`;
   }
   let extra = '';
   if (handles) {
