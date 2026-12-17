@@ -1549,3 +1549,87 @@ test('fuelPlan no deja tomas vacías y el inventario cuadra con las tomas (cada 
   assert.equal(sinFicha.pockets[0].items[0].n, 2);
   assert.equal(R.inventory({ tomas: [{ ms: 1, items: [{ id: R.AVIT_FOOD.id, n: 1, hc: 60 }] }], totalMs: 3600000, gph: 80 }).totals.stopHc, 60);
 });
+
+test('terreno: en carretera se come rodando en una bajada suave, en gravel no, y se anticipa el puerto', () => {
+  // 0-10 llano · 10-25 bajada −3,5 % · 25-40 llano · 40-52 subida del 6 % (≈ 720 m) · 52-70 llano
+  const f = (k) => (k < 10 ? 700 : k < 25 ? 700 - (k - 10) * 35 : k < 40 ? 175 : k < 52 ? 175 + (k - 40) * 60 : 895);
+  const tr = perfil(70, f), tl = R.timeline(tr.points, { flatKmh: 24 });
+  const at = (km) => Math.round(R.timeAt(tr.points, tl.t, km * 1000) / 60000);
+  const road = R.terrainMinutes(tr.points, tl.t, { terrain: 'road' }), grav = R.terrainMinutes(tr.points, tl.t, { terrain: 'gravel' });
+  assert.equal(road[at(17)].cls, 'ok', 'bajada suave a ritmo normal: se puede comer rodando');
+  assert.notEqual(grav[at(17)].cls, 'ok', 'en gravel sigue estricto');
+  assert.equal(road[at(34)].before, 'puerto', 'unos 15 min antes de un puerto de 700 m');
+  assert.ok(!road[at(25)].before, 'a 35 min del puerto todavía no');
+  assert.ok(road[at(34)].cost < road[at(25)].cost - 10, 'comer antes del puerto sale más barato que en el llano lejano');
+});
+
+test('unitCadence: la cadencia sale de lo que llevas, y sin datos se queda como está', () => {
+  assert.equal(R.unitCadence(80, 30, 44), 30);
+  assert.equal(R.unitCadence(80, 30, 0), 30);
+  assert.equal(R.unitCadence(0, 30, 44), 30);
+  for (const [g, u] of [[60, 44], [90, 25], [100, 48], [70, 30]]) {
+    const c = R.unitCadence(g, 30, u);
+    assert.ok(c >= 23 && c <= 45 && c % 5 === 0, `${g} g/h con unidades de ${u} g → ${c} min`);
+  }
+});
+
+test('plan de comida con dátiles y guayaba: cada hora cuadra, sin huecos, y siguen las tomas tras una parada', () => {
+  const prof = [[0, 300], [15, 300], [30, 520], [36, 470], [55, 470], [62, 720], [70, 540], [85, 540], [92, 800], [101, 620], [116, 620], [123, 900], [131, 640], [150, 420], [160, 300]];
+  const f = (k) => { let i = 0; while (i < prof.length - 2 && prof[i + 1][0] < k) i++; const [k0, e0] = prof[i], [k1, e1] = prof[i + 1]; return e0 + (e1 - e0) * ((k - k0) / (k1 - k0)); };
+  const tr = perfil(160, f), tl = R.timeline(tr.points, { flatKmh: 30 });
+  const foods = [{ id: 'datil', name: 'Dátiles', abbr: 'Datil', kind: 'solido', hc: 48, na: 0, caf: 0 }, { id: 'guay', name: 'Guayaba', abbr: 'Guay', kind: 'solido', hc: 40, na: 0, caf: 0 }];
+  const byId = Object.fromEntries(foods.map((x) => [x.id, x]));
+  const msSt = tl.total * 0.71, st = { ms: msSt, d: R.distAtTime(tr.points, tl.t, msSt), name: 'Parada 1', stop: 20, food: 'suyo' };
+  for (const stations of [[], [st]]) {
+    const tomas = R.fuelPlan(tr.points, tl.t, { gph: 80, everyMin: 30, smart: true, foods, stations });
+    assert.ok(tomas.length >= 8, `${tomas.length} tomas`);
+    tomas.forEach((x, i) => assert.ok(x.items.length, `la toma ${i + 1} sale sin alimento`));
+    for (let i = 1; i < tomas.length; i++) {
+      const gap = (tomas[i].ms - tomas[i - 1].ms) / 60000 - (tomas[i - 1].station ? 20 : 0);   // el rato parado no cuenta
+      assert.ok(gap <= 45, `hueco de ${Math.round(gap)} min rodando antes de la toma ${i + 1}`);
+    }
+    const conAvit = tomas.map((x) => ({ ...x, items: x.items.map((it) => (it.id === R.AVIT_FOOD.id ? { ...it, food: { hc: it.hc, na: 0 } } : it)) }));
+    const ft = R.fuelTotals(conAvit, byId, tl.total, { gph: 80 });
+    ft.hours.slice(0, -1).forEach((h, i) => assert.ok(Math.abs(h.hc - 80) <= 48, `hora ${i + 1}: ${Math.round(h.hc)} g frente a 80`));
+    const objetivo = (80 * tl.total) / 3600000;
+    assert.ok(ft.hc >= 0.85 * objetivo && ft.hc <= 1.2 * objetivo, `${Math.round(ft.hc)} g frente a ${Math.round(objetivo)}`);
+    if (stations.length) assert.ok(tomas.filter((x) => x.ms > msSt + 20 * 60000).length >= 1, 'tras la parada siguen las tomas');
+  }
+});
+
+test('plan de comida: de 40 a 90 g/h y con unidades de 25, 40 y 48 g, el total cuadra, no hay huecos y a lo sumo una hora floja', () => {
+  const prof = [[0, 300], [15, 300], [30, 520], [36, 470], [55, 470], [62, 720], [70, 540], [85, 540], [92, 800], [101, 620], [116, 620], [123, 900], [131, 640], [150, 420], [160, 300]];
+  const f = (k) => { let i = 0; while (i < prof.length - 2 && prof[i + 1][0] < k) i++; const [k0, e0] = prof[i], [k1, e1] = prof[i + 1]; return e0 + (e1 - e0) * ((k - k0) / (k1 - k0)); };
+  const tr = perfil(160, f), tl = R.timeline(tr.points, { flatKmh: 30 });
+  for (const gph of [40, 60, 80, 90]) for (const [kind, u] of [['gel', 25], ['solido', 40], ['solido', 48]]) {
+    const foods = [{ id: 'a', name: 'A', abbr: 'A', kind, hc: u, na: 0, caf: 0 }];
+    const tomas = R.fuelPlan(tr.points, tl.t, { gph, everyMin: 30, smart: true, foods });
+    const tag = `${gph} g/h con unidades de ${u} g`;
+    tomas.forEach((x) => assert.ok(x.items.length, `${tag}: toma sin alimento`));
+    for (let i = 1; i < tomas.length; i++) assert.ok((tomas[i].ms - tomas[i - 1].ms) / 60000 <= 1.4 * tomas.cadence + 2, `${tag}: hueco de ${Math.round((tomas[i].ms - tomas[i - 1].ms) / 60000)} min`);
+    const ft = R.fuelTotals(tomas, { a: foods[0] }, tl.total, { gph }), objetivo = (gph * tl.total) / 3600000;
+    assert.ok(ft.hc >= 0.85 * objetivo && ft.hc <= 1.15 * objetivo, `${tag}: ${Math.round(ft.hc)} g frente a ${Math.round(objetivo)}`);
+    assert.ok(ft.low.length <= 1, `${tag}: horas flojas ${JSON.stringify(ft.low)}`);
+  }
+});
+
+test('plan de comida: la cadencia que eliges a mano se respeta, y la real se devuelve', () => {
+  const tr = perfil(160, () => 300), tl = R.timeline(tr.points, { flatKmh: 30 });
+  const foods = [{ id: 'a', name: 'A', abbr: 'A', kind: 'solido', hc: 48, na: 0, caf: 0 }];
+  const man = R.fuelPlan(tr.points, tl.t, { gph: 60, everyMin: 60, autoCadence: false, smart: true, foods });
+  assert.equal(man.cadence, 60);
+  for (let i = 1; i < man.length; i++) assert.ok(Math.abs((man[i].ms - man[i - 1].ms) / 60000 - 60) <= 12, 'cada 60 min, con el margen del terreno');
+  const auto = R.fuelPlan(tr.points, tl.t, { gph: 80, everyMin: 30, smart: true, foods });
+  assert.ok(auto.cadence >= 25 && auto.cadence <= 45);
+  assert.equal(R.fuelPlan(tr.points, tl.t, { gph: 80, everyMin: 30, smart: false, foods }).cadence, 30, 'en manual, la que pides');
+});
+
+test('fuelTotals: una hora corta no es «floja» si las dos seguidas llegan', () => {
+  const H = 3600000, f = { hc: 48 };
+  const mk = (...hs) => hs.flatMap((n, h) => Array.from({ length: n }, () => ({ ms: h * H + 600000, items: [{ n: 1, food: f }] })));
+  const t1 = R.fuelTotals(mk(2, 1, 2, 2), {}, 4 * H, { gph: 80 });
+  assert.deepEqual(t1.low, [], '96 · 48 · 96 · 96 g a 80 g/h no es una carencia');
+  const t2 = R.fuelTotals(mk(2, 1, 1, 2), {}, 4 * H, { gph: 80 });
+  assert.deepEqual(t2.low, [2], 'dos horas seguidas con 48 g sí');
+  assert.equal(t2.hours[2].low, true);
+});
