@@ -1,5 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
+import { buildCourseFit, CAT_ICON } from './fit.js';
 import { buildCard } from './card.js';
 import { PACING_URL } from './config.js';
 import { buildCheatSheet } from './chuleta.js';
@@ -2427,11 +2428,13 @@ function renderRest() {
       <label class="check"><input type="checkbox" data-exp="walls" ${S.exp.walls && !S.wallsWhy ? 'checked' : ''} ${S.wallsWhy ? 'disabled' : ''}> Avisos de muro: tramos de más del 12 % (${S.walls.length})</label>
       ${S.wallsWhy ? `<p class="hint">Sin avisos de muro: ${esc(S.wallsWhy)}.</p>` : ''}
       <label class="check"><input type="checkbox" data-exp="tomas" ${S.exp.tomas ? 'checked' : ''} ${S.feeding ? '' : 'disabled'}> Tus avisos de avituallamiento (${tomas.length})</label>
-      <label class="check"><input type="checkbox" data-exp="fuentes" ${S.exp.fuentes && usedF.length ? 'checked' : ''} ${usedF.length ? '' : 'disabled'}> Fuentes en las que rellenas (${usedF.length})</label>
+      <label class="check"><input type="checkbox" data-exp="fuentes" ${S.exp.fuentes && usedF.length ? 'checked' : ''} ${usedF.length ? '' : 'disabled'}> Fuentes marcadas para rellenar (${usedF.length})</label>
       ${usedF.length ? '' : `<p class="hint">${S.feeding ? 'Ningún relleno del plan cae en una fuente.' : 'Con el plan de avituallamiento activo, aquí salen las fuentes en las que rellenas.'}</p>`}
-      <label class="check sec2"><input type="checkbox" data-exp="fuentesAll" ${S.exp.fuentesAll ? 'checked' : ''} ${fountains().length ? '' : 'disabled'}> Y también todas las demás fuentes de la ruta (${fountains().length}); el Garmin avisará en cada una</label>
+      <label class="check sec2"><input type="checkbox" data-exp="fuentesAll" ${S.exp.fuentesAll ? 'checked' : ''} ${fountains().length ? '' : 'disabled'}> Todas las fuentes del track (${fountains().length}); el Garmin avisará en cada una</label>
       <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Horas de paso previstas (para el «compañero virtual»; van con fecha de 2020 para que Garmin las acepte, el ritmo es el mismo)</label>
-      <button class="btn primary" data-act="gpx">Descargar .gpx</button>
+      <button class="btn primary" data-act="fit">Descargar .FIT (Garmin / Wahoo)</button>
+      <p class="hint">Incluye iconos nativos y avisos sonoros para Próximos puntos (Up Ahead).</p>
+      <button class="btn" data-act="gpx">Descargar .gpx</button>
       ${FA('pasa', 'Pásasela a tu grupeta', true, true)}
       <p class="hint">Una ficha en imagen con el mapa del viento, el perfil con las subidas y el tiempo, lista para el grupo de WhatsApp.</p>
       <button class="btn wa" data-act="card">${ic('image')} Crear la ficha para compartir</button>
@@ -2453,34 +2456,45 @@ function renderRest() {
     </details>`;
 }
 
-function exportGPX() {
+/** Los avisos del .gpx y del .fit: cada uno con su coordenada, su km (`d`) y su icono de Garmin (`ty`). */
+function exportData() {
   const name = (document.getElementById('expname')?.value || S.name).trim() || 'Ruta';
   const P = S.track.points, wps = [], usedF = usedFountains();
   const pt = (d) => R.pointAt(P, d);
-  if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, name: w.name, desc: `${wpType(w.type)[2]} · km ${km(w.d)}`, sym: wpType(w.type)[3] }); });
+  if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, d: w.d, ty: 'generic', name: w.name, desc: `${wpType(w.type)[2]} · km ${km(w.d)}`, sym: wpType(w.type)[3] }); });
   if (S.exp.walls && !S.wallsWhy) S.walls.forEach((w) => {
     const d = Math.max(0, w.start - 150), p = pt(d); // el aviso salta 150 m antes de que empiece
-    wps.push({ lat: p.lat, lon: p.lon, name: R.wallLabel(w), desc: `Muro del ${Math.round(w.avg * 100)} por ciento, ${Math.round(w.length)} m, empieza en el km ${km(w.start)}`, sym: 'Danger Area' });
+    wps.push({ lat: p.lat, lon: p.lon, name: R.wallLabel(w), desc: `Muro del ${Math.round(w.avg * 100)} por ciento, ${Math.round(w.length)} m, empieza en el km ${km(w.start)}`, sym: 'Danger Area', d, ty: 'danger' });
   });
-  if (S.exp.climbs) S.climbs.forEach((c, i) => { const p = pt(c.start), nm = climbName(c); wps.push({ lat: p.lat, lon: p.lon, name: nm ? R.garminName(nm) : `Subida ${i + 1}`, desc: `${nm ? `${nm} - ` : ''}${km(c.length)} km al ${pct(c.avg)}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ''), sym: 'Summit' }); });
+  if (S.exp.climbs) S.climbs.forEach((c, i) => { const p = pt(c.start), nm = climbName(c); wps.push({ lat: p.lat, lon: p.lon, d: c.start, ty: CAT_ICON[catOf(c)] || 'summit', name: nm ? R.garminName(nm) : `Subida ${i + 1}`, desc: `${nm ? `${nm} - ` : ''}${km(c.length)} km al ${pct(c.avg)}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ''), sym: 'Summit' }); });
   if (S.exp.tomas && S.feeding) {
     feeding().forEach((f) => {
       const p = pt(f.d), onlyDrink = f.items.length && f.items.every((it) => it.food?.kind === 'bebida');
       const desc = `${hm(S.start + f.ms)} · ${f.items.map((it) => `${it.n > 1 ? `${it.n}x ` : ''}${it.food?.name || ''}`).join(' + ')} · ${Math.round(f.grams)} g`.replace(/·/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
-      wps.push({ lat: p.lat, lon: p.lon, name: tomaLabel(f), desc, sym: onlyDrink ? 'Drinking Water' : 'Food' });
+      wps.push({ lat: p.lat, lon: p.lon, d: f.d, ty: onlyDrink ? 'water' : 'food', name: tomaLabel(f), desc, sym: onlyDrink ? 'Drinking Water' : 'Food' });
     });
-    for (const x of picksNow()) { const p = pt(x.d); wps.push({ lat: p.lat, lon: p.lon, name: 'Coger bidón', desc: hm(S.start + x.ms), sym: 'Drinking Water' }); }
+    for (const x of picksNow()) { const p = pt(x.d); wps.push({ lat: p.lat, lon: p.lon, d: x.d, ty: 'water', name: 'Coger bidón', desc: hm(S.start + x.ms), sym: 'Drinking Water' }); }
     // un relleno en una fuente ya sale como esa fuente (más abajo): un solo aviso por sitio
     const usedD = S.exp.fuentes ? usedF.map((u) => u.f.d) : [];
-    for (const r of refillsNow()) { if (usedD.some((d) => Math.abs(d - r.d) <= 300)) continue; const p = pt(R.distAtTime(P, S.tl.t, r.ms)); wps.push({ lat: p.lat, lon: p.lon, name: 'Rellenar agua', desc: hm(S.start + r.ms), sym: 'Drinking Water' }); }
-    for (const r of stationRefills()) { const p = pt(R.distAtTime(P, S.tl.t, r.ms)); wps.push({ lat: p.lat, lon: p.lon, name: 'Rellenar agua', desc: hm(S.start + r.ms), sym: 'Drinking Water' }); }
+    for (const r of refillsNow()) { if (usedD.some((d) => Math.abs(d - r.d) <= 300)) continue; const rd = R.distAtTime(P, S.tl.t, r.ms), p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', name: 'Rellenar agua', desc: hm(S.start + r.ms), sym: 'Drinking Water' }); }
+    for (const r of stationRefills()) { const rd = R.distAtTime(P, S.tl.t, r.ms), p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', name: 'Rellenar agua', desc: hm(S.start + r.ms), sym: 'Drinking Water' }); }
   }
   // fuentes: solo en las que rellenas (el Garmin pita donde de verdad paras) y, si lo pides, todas las demás
-  if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(S.start + ms)}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
-  if (S.exp.fuentesAll) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f) : []); fountains().filter((f) => !used.has(f)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
-  const text = R.toGPX(name, P, wps, S.exp.times ? { startMs: S.start, t: S.tl.t } : {});
-  const file = `${name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta'}.gpx`;
-  return { text, file };
+  if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(S.start + ms)}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
+  if (S.exp.fuentesAll) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f) : []); fountains().filter((f) => !used.has(f)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
+  return { name, P, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
+}
+function exportGPX() {
+  const { name, P, wps, base } = exportData();
+  return { text: R.toGPX(name, P, wps, S.exp.times ? { startMs: S.start, t: S.tl.t } : {}), file: `${base}.gpx` };
+}
+/** Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
+function exportFIT() {
+  const { name, P, wps, base } = exportData();
+  const real = !!S.exp.times;
+  const bytes = buildCourseFit({ name: name.slice(0, 15), points: P, tSec: real ? S.tl.t.map((x) => x / 1000) : null, withTime: real, baseUnixMs: R.pastStart(S.start),
+    cps: wps.map((w) => ({ d: w.d, lat: w.lat, lon: w.lon, name: w.name, type: w.ty })), ascent: S.track.gain });
+  return { blob: new Blob([bytes], { type: 'application/octet-stream' }), file: `${base}.fit`, n: Math.min(250, wps.length), cut: Math.max(0, wps.length - 250) };
 }
 /** Fuentes en las que rellenas según el plan: las que caen a ≤300 m de un relleno o de la recogida de un bidón. [{ f, ms }] */
 function usedFountains() {
@@ -3357,6 +3371,7 @@ document.addEventListener('click', async (e) => {
     const v = parseInt(prompt('Gramos de hidratos por hora', String(S.gph)) || '', 10);
     if (v > 0 && v <= 200) { S.gph = v; update(); }
   } else if (act === 'gpx') { const { text, file } = exportGPX(); download(file, text); }
+  else if (act === 'fit') { try { const { blob, file, n, cut } = exportFIT(); saveBlob(file, blob); toast(cut ? `Curso .fit con ${n} avisos (el Garmin admite 250; quedan fuera ${cut}, los últimos)` : `Curso .fit con ${n} aviso${n === 1 ? '' : 's'}`); } catch (e) { toast(`No se ha podido crear el .fit: ${e.message}`, true); } }
   else if (act === 'whatsapp') window.open(`https://wa.me/?text=${encodeURIComponent(shareText())}`, '_blank', 'noopener');
   else if (act === 'card') openCard();
   else if (act === 'card-share') shareCard();

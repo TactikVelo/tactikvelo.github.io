@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildCourseFit, fitCrc, fitName, COURSE_POINT, CAT_ICON } from '../fit.js';
+import { parseFIT } from '../lib/track.js';
+
+/** Decodificador mínimo: devuelve los mensajes [{ g (número global), v: [valores por campo en orden de definición] , f: {num: valor}}]. */
+function decode(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), hs = u8[0], size = dv.getUint32(4, true), defs = {}, out = [];
+  let p = hs;
+  while (p < hs + size) {
+    const h = u8[p++], local = h & 0x0f;
+    if (h & 0x40) { const g = dv.getUint16(p + 2, true), n = u8[p + 4]; p += 5; const fields = []; for (let i = 0; i < n; i++, p += 3) fields.push({ num: u8[p], size: u8[p + 1], type: u8[p + 2] }); defs[local] = { g, fields }; continue; }
+    const d = defs[local], f = {};
+    for (const x of d.fields) {
+      if (x.type === 0x07) f[x.num] = new TextDecoder().decode(u8.subarray(p, p + x.size)).replace(/\0+$/, '');
+      else if (x.size === 1) f[x.num] = u8[p];
+      else if (x.size === 2) f[x.num] = dv.getUint16(p, true);
+      else f[x.num] = x.type === 0x85 ? dv.getInt32(p, true) : dv.getUint32(p, true);
+      p += x.size;
+    }
+    out.push({ g: d.g, f });
+  }
+  return out;
+}
+const pts = Array.from({ length: 50 }, (_, i) => ({ lat: 41.9 + i * 0.001, lon: 0.19 + i * 0.0015, d: i * 120, es: 400 + i * 3 }));
+
+test('FIT curso: cabecera, CRC y mensajes obligatorios', () => {
+  const u8 = buildCourseFit({ name: 'Ejemplo: Monzón – Alquézar', points: pts, cps: [{ d: 1200, name: 'Fuente del Pino', type: 'water' }] });
+  assert.equal(String.fromCharCode(...u8.slice(8, 12)), '.FIT'); assert.equal(u8[0], 14);
+  const dv = new DataView(u8.buffer), size = dv.getUint32(4, true);
+  assert.equal(u8.length, 14 + size + 2, 'tamaño de datos = cabecera + datos + CRC');
+  assert.equal(dv.getUint16(12, true), fitCrc(u8, 0, 0, 12), 'CRC de la cabecera');
+  assert.equal(dv.getUint16(14 + size, true), fitCrc(u8, 0, 0, 14 + size), 'CRC del archivo');
+  const m = decode(u8), by = (g) => m.filter((x) => x.g === g);
+  assert.equal(by(0)[0].f[0], 6, 'file_id.type = course (6)');
+  assert.equal(by(31)[0].f[5], 'Ejemplo: Monzon', 'nombre sin acentos y de 15 caracteres como mucho');
+  assert.equal(by(31)[0].f[4], 2, 'deporte: ciclismo');
+  assert.ok(by(19).length === 1 && by(20).length === 50 && by(21).length === 2, 'lap, un record por punto y dos eventos (inicio y fin)');
+  assert.equal(by(19)[0].f[9], Math.round(pts[49].d * 100), 'distancia total del lap');
+});
+
+test('FIT curso: los records llevan posición, altitud y distancia, y el lector de la app los entiende', () => {
+  const u8 = buildCourseFit({ name: 'Ruta', points: pts });
+  const rec = decode(u8).filter((x) => x.g === 20);
+  assert.equal(rec[10].f[0], Math.round(pts[10].lat * 2 ** 31 / 180)); assert.equal(rec[10].f[5], 10 * 120 * 100);
+  assert.equal(rec[10].f[2] / 5 - 500, pts[10].es);
+  for (let i = 1; i < rec.length; i++) assert.ok(rec[i].f[253] >= rec[i - 1].f[253], 'marcas de tiempo sin ir hacia atrás');
+  const back = parseFIT(u8);
+  assert.equal(back.points.length, 50); assert.equal(back.name, 'Ruta');
+  assert.ok(Math.abs(back.points[7].lat - pts[7].lat) < 1e-6 && Math.abs(back.points[7].ele - pts[7].es) < 0.2);
+});
+
+test('FIT curso: puntos de curso nativos en su sitio, con icono, nombre de ≤15 caracteres y tope de 250', () => {
+  const cps = [
+    { d: 3000, name: 'Gel+Barr 65g con mucho texto', type: 'food' }, { d: 1200, name: 'Fuente Ñandú', type: 'water' },
+    { d: 4500, name: 'Muro 14%', type: 'danger' }, { d: 600, name: 'Waypoint', type: 'generic' }, { d: 2400, name: 'Pto Alquézar', type: CAT_ICON[2] },
+    { d: 5000, name: 'Cima', type: 'summit' },
+  ];
+  const u8 = buildCourseFit({ name: 'R', points: pts, cps });
+  const cp = decode(u8).filter((x) => x.g === 32);
+  assert.deepEqual(cp.map((x) => x.f[4] / 100), [600, 1200, 2400, 3000, 4500, 5000], 'por orden de distancia');
+  assert.deepEqual(cp.map((x) => x.f[5]), [COURSE_POINT.generic, COURSE_POINT.water, COURSE_POINT.second_category, COURSE_POINT.food, COURSE_POINT.danger, COURSE_POINT.summit]);
+  assert.deepEqual(cp.map((x) => x.f[254]), [0, 1, 2, 3, 4, 5], 'message_index correlativo');
+  assert.ok(cp.every((x) => x.f[6].length <= 15), 'nombres de 15 caracteres como mucho'); assert.equal(cp[1].f[6], 'Fuente Nandu');
+  const at = cp[1], p1 = pts[10]; // d = 1200 → punto 10
+  assert.equal(at.f[2], Math.round(p1.lat * 2 ** 31 / 180), 'en la coordenada del track');
+  const recAt = decode(u8).filter((x) => x.g === 20)[10]; assert.equal(at.f[1], recAt.f[253], 'con la misma marca de tiempo que el punto del track');
+  const many = buildCourseFit({ name: 'R', points: pts, cps: Array.from({ length: 300 }, (_, i) => ({ d: i * 10, name: `p${i}`, type: 'generic' })) });
+  assert.equal(decode(many).filter((x) => x.g === 32).length, 250);
+});
+
+test('FIT curso: ritmo previsto (compañero virtual) y capacidades', () => {
+  const t = pts.map((p, i) => i * 40), base = Date.UTC(2020, 0, 1, 9, 0, 0);
+  const u8 = buildCourseFit({ name: 'R', points: pts, tSec: t, withTime: true, baseUnixMs: base });
+  const m = decode(u8), rec = m.filter((x) => x.g === 20), t0 = Math.round(base / 1000) - 631065600;
+  assert.equal(rec[0].f[253], t0); assert.equal(rec[49].f[253] - rec[0].f[253], 49 * 40, 'el ritmo se conserva');
+  assert.equal(m.find((x) => x.g === 31).f[6] & 4, 4, 'capacidad «tiempo» activada');
+  const sin = buildCourseFit({ name: 'R', points: pts, baseUnixMs: base });
+  assert.equal(decode(sin).find((x) => x.g === 31).f[6] & 4, 0, 'sin ritmo previsto, sin capacidad de tiempo');
+  assert.ok(decode(sin).filter((x) => x.g === 20)[49].f[253] > t0, 'pero con marcas de tiempo válidas');
+  assert.equal(fitName('Ñandú – Muro 14 %'), 'Nandu Muro 14 %'.slice(0, 15).trim());
+  assert.throws(() => buildCourseFit({ name: 'R', points: [pts[0]] }), /dos puntos/);
+});
