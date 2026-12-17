@@ -203,7 +203,7 @@ async function fetchWeather() {
   if (!S.wxErr && key !== wxKeyNow()) fetchWeather();
 }
 /** Qué ponerse en salidas largas (a partir de 2 h): frío al salir, chaleco antes de bajar, lluvia, calor, sol y noche. */
-const clothTips = () => (S.along && S.tl ? R.clothingTips(S.along, { totalMs: S.tl.total, climbs: S.climbs || [] }) : []);
+const clothTips = () => (S.along && S.tl ? R.clothingTips(S.along, { totalMs: S.tl.total, climbs: S.climbs || [], minMin: S.view === 'rapida' ? 60 : 120 }) : []);
 /** Inventario de salida: qué va en la bici y qué en cada bolsillo. Una sola fuente para la sección 4 y la vista rápida. */
 const K_INV = (id) => `tv-inv-${id}`;
 function invData() {
@@ -893,7 +893,7 @@ function renderTop() {
         <button type="button" class="rb" data-act="shift" data-min="-15">−15 min</button><button type="button" class="rb" data-act="shift" data-min="15">+15 min</button><button type="button" class="rb" data-act="best">Mejor hora</button><button type="button" class="rb" data-act="reverse">Invertir</button>${PACING_URL ? `<button type="button" class="rb pacing-go" data-act="to-pacing">Pacing</button>` : ''}
       </div>
       <details class="ritmo"><summary><span class="eyebrow">Ritmo</span><b class="num">${paceText()}</b></summary><div style="margin-top:.6rem">${ritmoHtml()}</div></details>
-      <div class="bfoot"><div class="seg" id="view"><button data-view="sencilla" class="${S.view === 'sencilla' ? 'on' : ''}">Sencilla</button><button data-view="completa" class="${S.view === 'completa' ? 'on' : ''}">Completa</button></div>
+      <div class="bfoot"><div class="seg" id="view"><button data-view="sencilla" class="${S.view === 'sencilla' ? 'on' : ''}">Sencilla</button><button data-view="rapida" class="${S.view === 'rapida' ? 'on' : ''}">Rápida</button><button data-view="completa" class="${S.view === 'completa' ? 'on' : ''}">Completa</button></div>
         <span class="secbtns"><button type="button" class="linkbtn" data-act="sec-all" data-v="0">Plegar</button> · <button type="button" class="linkbtn" data-act="sec-all" data-v="1">Abrir</button></span></div>
     </div>`;
 }
@@ -2478,7 +2478,8 @@ function pantrySheet() {
 
 function renderRest() {
   const el = document.getElementById('rest');
-  if (S.view !== 'completa') { el.innerHTML = ''; return; }
+  if (S.view === 'sencilla') { el.innerHTML = ''; return; }
+  el.dataset.vista = S.view;   // «rapida» esconde por CSS lo pesado (QUICK_HIDDEN); no cambia ningún ajuste
   let wxHtml;
   if (S.wxErr) wxHtml = `<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
   else if (!S.along) wxHtml = '<p class="hint">Cargando la previsión…</p>';
@@ -2996,7 +2997,7 @@ function goTo(id) {
   if (id === 'top') { window.scrollTo(0, 0); return; }
   const key = MENU_SUBS[id] || id;
   const sec = id.startsWith('sec-') ? id.slice(4) : MENU_SUBS[id] ? 'mapa' : /^f-(pasa|enlace|equipo)$/.test(id) ? 'export' : 'avit';
-  if (['tiempo', 'avit', 'export', 'compare'].includes(sec)) { S.view = 'completa'; S.open[sec] = true; if (!id.startsWith('sec-')) S.open[key] = true; update(); }
+  if (['tiempo', 'avit', 'export', 'compare'].includes(sec)) { const wasQuick = S.view === 'rapida', stay = wasQuick && !R.quickHides(key) && !R.quickHides(id.startsWith('sec-') ? sec : id); S.view = stay ? 'rapida' : 'completa'; if (wasQuick && !stay) toast('Pasamos a la vista completa para ver eso'); S.open[sec] = true; if (!id.startsWith('sec-')) S.open[key] = true; update(); }
   const find = () => (id.startsWith('sec-') ? document.getElementById(id) : document.querySelector(`[data-sec="${key}"]`) || document.getElementById(id));
   const el = find() || document.getElementById(`sec-${sec}`); if (!el) return;
   for (let d = el; d; d = d.parentElement?.closest('details')) d.open = true;

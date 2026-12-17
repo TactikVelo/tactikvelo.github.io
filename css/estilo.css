@@ -764,3 +764,19 @@ label.simp select { min-height: 44px; font-family: var(--mono); text-transform: 
 .hr-hg { font-size: .72rem; color: var(--muted); white-space: nowrap; }
 .hr-hour.low .hr-bar i.f { background: var(--warn); }
 .hr-hour.low .hr-hg, .hr-hour.none .hr-hg { color: var(--warn); }
+
+/* Vista rápida (salidas de 2-3 h): se esconde lo pesado y no se cambia ningún ajuste. La lista es QUICK_HIDDEN de logic.js.
+   Los bloques con un aviso dentro (.warn-inline) se quedan a la vista. */
+#rest[data-vista="rapida"] #wcharts,
+#rest[data-vista="rapida"] details.fact,
+#rest[data-vista="rapida"] .fgroup,
+#rest[data-vista="rapida"] #sec-compare,
+#rest[data-vista="rapida"] details[data-sec="f-tomas"],
+#rest[data-vista="rapida"] details[data-sec="f-enlace"],
+#rest[data-vista="rapida"] details[data-sec="f-plan"]:not(:has(.warn-inline)),
+#rest[data-vista="rapida"] details[data-sec="f-despensa"]:not(:has(.warn-inline)),
+#rest[data-vista="rapida"] details[data-sec="f-hora"]:not(:has(.warn-inline)),
+#rest[data-vista="rapida"] details[data-sec="f-reparto"]:not(:has(.warn-inline)),
+#rest[data-vista="rapida"] details[data-sec="f-paradas"]:not(:has(.warn-inline)),
+#rest[data-vista="rapida"] details[data-sec="f-totales"]:not(:has(.warn-inline)) { display: none; }
+#view button { min-width: 0; }
