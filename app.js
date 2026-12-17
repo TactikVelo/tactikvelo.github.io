@@ -1196,10 +1196,11 @@ function ensurePfull() {
   let dlg = document.getElementById('pfull');
   if (dlg) return dlg;
   dlg = document.createElement('dialog'); dlg.id = 'pfull'; dlg.className = 'pfull'; dlg.setAttribute('aria-label', 'Perfil de la ruta a pantalla completa');
-  dlg.innerHTML = `<div class="pf-head"><b id="pf-title">Perfil</b><span class="pf-tools">
+  dlg.innerHTML = `<div class="pf-head"><b id="pf-title">Perfil</b>
+      <div id="pfull-info" class="readout" aria-live="polite"><span class="pf-full">Toca el perfil para ver la hora, el tiempo y el viento en ese punto.</span><span class="pf-brief">Toca el perfil para ver un punto.</span></div>
+      <span class="pf-tools">
       <button type="button" data-pf="out" aria-label="Alejar">−</button><button type="button" data-pf="in" aria-label="Acercar">+</button>
-      <button type="button" data-pf="all">Toda la ruta</button><button type="button" data-pf="close" aria-label="Cerrar el perfil">✕</button></span></div>
-    <div id="pfull-info" class="readout" aria-live="polite">Toca el perfil para ver la hora, el tiempo y el viento en ese punto.</div>
+      <button type="button" data-pf="all" aria-label="Toda la ruta"><span class="pf-l">Toda la ruta</span><span class="pf-s" aria-hidden="true">Todo</span></button><button type="button" data-pf="close" aria-label="Cerrar el perfil">✕</button></span></div>
     <div id="pfplot" tabindex="0" role="group" aria-label="Perfil de la ruta. Pellizca para acercar y arrastra para moverte; con teclado, flechas, más y menos"></div>
     <p class="pf-hint">Pellizca para acercar, arrastra para moverte, toca para ver un punto.</p><p class="pf-rot">Gira el móvil para verlo más ancho.</p>`;
   document.body.appendChild(dlg);
@@ -1286,6 +1287,7 @@ function openPfull() {
   document.body.classList.add('noscroll');
   if (!dlg.open) dlg.showModal();
   PF.ro?.observe(document.getElementById('pfplot'));
+  if (S.cursorD !== null && S.cursorD !== undefined) { const pfi = document.getElementById('pfull-info'); if (pfi) pfi.innerHTML = cursorInfoHtml(S.cursorD, true); }
   requestAnimationFrame(() => { drawPfull(); document.getElementById('pfplot')?.focus({ preventScroll: true }); });
 }
 const closePfull = () => { const d = document.getElementById('pfull'); if (d?.open) d.close(); };
@@ -1440,9 +1442,14 @@ function windPopup(d, w) {
 }
 /** Marca un punto de la ruta en el perfil, en el mapa y en las gráficas del tiempo. */
 /** Texto de lectura de un punto de la ruta: km, hora, elevación, pendiente y tiempo. */
-function cursorInfoHtml(d) {
+function cursorInfoHtml(d, compact = false) {
   const p = R.pointAt(S.track.points, d), w = wxAt(d);
   const g = R.gradeAt(S.track.points, d, 100);
+  if (compact) {
+    const kind = (k) => (k === 'cara' ? 'de cara' : k === 'favor' ? 'a favor' : k === 'poco' ? 'poco viento' : 'lateral');
+    const wx = w && w.wind !== undefined ? ` · ${int(w.temp)} °C · viento ${int(w.wind)} km/h ${compass(w.windFrom)}, ${kind(w.rel.kind)} · rachas ${int(w.gust)}` : '';
+    return `<b>${km(d)} km, ${hm(at(d))}</b> · ${int(p.es)} m · ${pct(g)}${wx}`;
+  }
   let txt = `<b>${km(d)} km, ${hm(at(d))}</b> · Elevación: <b>${int(p.es)} m</b><br>Pendiente: ${pct(g)}`;
   if (w && w.wind !== undefined) {
     txt += ` · Temperatura: ${int(w.temp)} °C${w.feels !== null && w.feels !== undefined ? ` (sensación ${int(w.feels)} °C)` : ''}`;
@@ -1458,7 +1465,7 @@ function focusAt(d) {
   const p = R.pointAt(S.track.points, d);
   const txt = cursorInfoHtml(d);
   document.getElementById('pinfo').innerHTML = txt;
-  const pfi = document.getElementById('pfull-info'); if (pfi) pfi.innerHTML = txt;
+  const pfi = document.getElementById('pfull-info'); if (pfi) pfi.innerHTML = cursorInfoHtml(d, true);
   renderProfile();
   if (map) {
     if (!cursorMarker) cursorMarker = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#fff', weight: 3, fillColor: css('--link') || '#00E5FF', fillOpacity: 1 }).addTo(mapLayer);

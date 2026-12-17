@@ -311,15 +311,21 @@ details.sub > summary h3 { margin: 0; }
 dialog.pfull { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); border: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: contain; }
 dialog.pfull[open] { display: flex; flex-direction: column; gap: .4rem; }
 dialog.pfull::backdrop { background: var(--bg); }
-.pf-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
-.pf-head b { font-size: 1rem; }
+.pf-head { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "t" "tools" "i"; align-items: center; gap: .4rem .5rem; }
+.pf-brief { display: none; }
+@media (min-width: 560px) { .pf-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "t tools" "i i"; } }
+#pf-title { grid-area: t; display: block; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pfull-info { grid-area: i; }
+.pf-tools { grid-area: tools; }
+.pf-s { display: none; }
 .pf-tools { display: flex; gap: .35rem; }
 .pf-tools button { min-height: 44px; min-width: 44px; padding: 0 .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-weight: 700; touch-action: manipulation; }
 #pfplot { flex: 1 1 auto; min-height: 160px; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; cursor: grab; border-radius: 12px; outline-offset: 2px; }
 #pfplot .profile { height: 100%; width: 100%; touch-action: none; }
-#pfull-info { min-height: 6.6em; }
+#pfull-info { height: 4.1em; min-height: 0; margin: 0; overflow: hidden; }
 #pfplot { -webkit-touch-callout: none; }
-@media (orientation: landscape) and (max-height: 500px) { .pf-hint { display: none; } #pfull-info { min-height: 3.4em; font-size: .85rem; } .pf-head b { font-size: .9rem; } }
+@media (orientation: landscape) and (max-height: 500px) { .pf-hint { display: none; } dialog.pfull[open] { gap: .25rem; } .pf-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "t tools" "i tools"; align-items: start; gap: .1rem .5rem; } #pfull-info .pf-full { display: none; } #pfull-info .pf-brief { display: inline; } #pfull-info { height: 2.5em; min-height: 0; margin: 0; overflow: hidden; font-size: .8rem; line-height: 1.25; } #pf-title { font-size: .9rem; line-height: 1.3; } }
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 640px) { .pf-l { display: none; } .pf-s { display: inline; } }
 .pf-hint { margin: 0; font-size: .8rem; color: var(--muted); }
 .pf-rot { display: none; margin: 0; font-size: .8rem; color: var(--muted); }
 @media (orientation: portrait) and (max-width: 600px) { .pf-rot { display: block; } }
