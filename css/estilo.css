@@ -51,7 +51,6 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 :root:not([data-theme="light"]) .leaflet-container { background: #0e1626; }
 .leaflet-container .leaflet-control-attribution { background: rgba(11, 17, 30, .7); color: var(--muted); }
 .leaflet-container .leaflet-control-attribution a { color: var(--link); }
-:root:not([data-theme="light"]) .leaflet-overlay-pane path { filter: drop-shadow(0 0 3px rgba(0, 0, 0, .55)); }
 /* barra de abajo */
 /* perfil */
 :root { --prof-base: #3a4a63; --prof-line: #e8edf6; }
@@ -141,26 +140,6 @@ header.top { -webkit-backdrop-filter: blur(12px); }
 .climb .cw { display: flex; align-items: center; gap: .35rem; font-size: .74rem; color: var(--text); }
 .climb .cw i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 
-/* ---------- brújula de viento ---------- */
-.windbadge { right: 10px; bottom: 28px; gap: .55rem; padding: .4rem .7rem .4rem .45rem; background: color-mix(in srgb, var(--surface) 90%, transparent); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: var(--sh-2); }
-.windbadge .compass { width: 68px; height: 68px; flex: none; fill: none; }
-.compass .cring { fill: color-mix(in srgb, var(--navy) 55%, transparent); stroke: var(--line-strong); stroke-width: 1.5; }
-:root[data-theme="light"] .compass .cring { fill: var(--card-2); }
-.compass .cn { font: 800 9px var(--font-display); fill: var(--link); }
-.compass .cbike { fill: var(--text); stroke: var(--text); stroke-width: 1; stroke-linejoin: round; }
-.windbadge .ctxt { display: flex; flex-direction: column; line-height: 1.1; }
-.windbadge .cnum2 { font: 800 1.6rem var(--font-display); letter-spacing: .01em; }
-.windbadge .cnum2 small { font: 600 .7rem var(--font); color: var(--muted); margin-left: .1rem; }
-.windbadge .ckind { display: flex; align-items: center; gap: .35rem; font: 800 .8rem var(--font-display); letter-spacing: .06em; text-transform: uppercase; margin-top: .1rem; color: var(--text); }
-.windbadge .ckind i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.windbadge .ctxt > small { font-size: .7rem; color: var(--muted); margin-top: .15rem; }
-
-@media (max-width: 380px) {
-  .windbadge .compass { width: 46px; height: 46px; }
-  .windbadge .ctxt > small { display: none; }
-  .windbadge .cnum2 { font-size: 1.25rem; }
-  .windbadge .ckind { font-size: .7rem; }
-}
 /* Modo sol: el volt y el cian no se ven sobre fondo claro */
 :root[data-theme="light"] .fn .fb, :root[data-theme="light"] .fn .fd { border-color: var(--navy); box-shadow: none; }
 :root[data-theme="light"] .fn.relleno .fb, :root[data-theme="light"] .fn.relleno .fd { border-color: var(--link); color: var(--link); }
@@ -261,12 +240,6 @@ details.fsub .fuelsum { background: none; box-shadow: none; padding: 0; margin: 
 
 /* WhatsApp: texto verde sobre tinte verde, legible en claro y en oscuro (antes, blanco sobre verde claro) */
 .btn.wa { background: none; border-color: var(--line-strong); color: var(--text); }
-/* las ventanas del mapa son blancas en los dos temas: colores propios para lo que llevan dentro */
-.leaflet-popup-content .linkbtn { color: #0077A8; }
-.leaflet-popup-content .muted { color: #4B5870; }
-.leaflet-popup-content .k-cara { color: #b42318; }
-.leaflet-popup-content .k-favor { color: #15803d; }
-.leaflet-popup-content .k-lateral { color: #8A6A00; }
 
 /* Sodio total y reparto */
 .nasum .nabar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); gap: 2px; }
@@ -478,3 +451,37 @@ details.fsub > .subbody { padding: .4rem 0 1rem; }
 body.menuopen { overflow: hidden; }
 #top, #mapcard, #profbox, #climbs, details.sec, details.fsub { scroll-margin-top: calc(var(--head-h, 56px) + 8px); }
 #sec-avit details.fsub { scroll-margin-top: calc(var(--head-h, 56px) + 64px); }
+
+
+/* ---------- mapa: lenguaje de la app (línea fina, color solo como dato) ---------- */
+/* flechas de viento: finas y todas iguales; la fuerza y cómo te pilla salen al tocar */
+.warrow-wrap { display: grid; place-items: center; cursor: pointer; }
+.warrow { width: 24px; height: 24px; transition: transform .12s; }
+.warrow svg { width: 100%; height: 100%; display: block; }
+.warrow-wrap:hover .warrow, .warrow-wrap:active .warrow { transform: scale(1.25); }
+.trkdir { width: 14px; height: 14px; font-size: 13px; line-height: 14px; text-align: center; color: var(--bg); }
+/* viento en el punto marcado: una sola línea, abajo a la izquierda (arriba a la izquierda están los botones de zoom) */
+.windbadge { left: 10px; right: auto; bottom: 26px; gap: .5rem; align-items: center; min-height: 34px; padding: .3rem .6rem; background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-s); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; font: 600 .78rem var(--mono); letter-spacing: .04em; white-space: nowrap; }
+.windbadge .wdir { width: 18px; height: 18px; flex: none; color: var(--meteo); }
+.windbadge b { font-weight: 700; }
+.windbadge b small { font: 600 .68rem var(--mono); color: var(--muted); }
+.windbadge .wk { display: flex; align-items: center; gap: .3rem; text-transform: uppercase; }
+.windbadge .wk i { width: 8px; height: 8px; border-radius: 50%; background: var(--k); flex: none; }
+/* botones de Leaflet y de la app: planos y neutros */
+.leaflet-bar, .leaflet-touch .leaflet-bar { border: 1px solid var(--line-strong); box-shadow: none; border-radius: var(--r-s); }
+.leaflet-bar a, .leaflet-bar a:hover { background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--text); border-bottom: 1px solid var(--line-strong); }
+.leaflet-bar a:last-child { border-bottom: 0; }
+.leaflet-bar a:hover, .leaflet-bar a:focus-visible { background: var(--card-2); }
+.leaflet-bar a.leaflet-disabled { background: var(--surface); color: var(--muted); }
+.maptools a, .maplayers .layersbtn { color: var(--text); }
+.maptools a.on { background: var(--card-2); box-shadow: inset 0 -2px 0 var(--text); }
+.maplayers .layersbtn .dot { background: var(--tick); }
+/* ventanas del mapa, marcas y bordes */
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-s); box-shadow: none; }
+.leaflet-popup-tip { border-width: 0 1px 1px 0; }
+.leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
+.cnum { border: 1.5px solid var(--bg); box-shadow: none; }
+.cnum.wp { background: var(--card-2); color: var(--text); border-color: var(--line-strong); }
+.kmmark { color: var(--text); background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid var(--line-strong); border-radius: var(--r-xs); box-shadow: none; text-shadow: none; }
+.kmdir { color: var(--bg); text-shadow: none; }
+.cnum.toma { background: var(--card); border: 1.5px solid var(--tick); color: var(--text); }

@@ -103,7 +103,7 @@ const S = {
   mapFood: true, mapWps: true, mapClimbs: true, mapArrows: true, windAnim: false, open: {}, cb: (() => { try { return localStorage.getItem('tv-daltonismo') === '1'; } catch { return false; } })(),
 };
 let meMarker = null;
-let map = null, mapLayer = null, arrowLayer = null, kmLayer = null, cursorMarker = null, fitted = false;
+let map = null, mapLayer = null, arrowLayer = null, kmLayer = null, dirLayer = null, cursorMarker = null, fitted = false;
 
 function saveLast() {
   if (!S.id) return;
@@ -638,7 +638,7 @@ function renderPlan() {
     <details class="card2 sub fsub" id="mapcard" data-sec="submapa" ${isOpen('submapa', true) ? 'open' : ''}>
       <summary class="subhead"><h3>El mapa<small class="fsum" id="mapsum"></small></h3><span class="ver">${verTxt('submapa', true)}</span></summary>
       <div class="subbody">
-      <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
+      <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['track', 'Track'], ['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
@@ -785,7 +785,8 @@ function initMap() {
   mapLayer = L.layerGroup().addTo(map);
   arrowLayer = L.layerGroup().addTo(map);
   kmLayer = L.layerGroup().addTo(map);
-  map.on('zoomend', () => { drawArrows(); drawKm(); });
+  dirLayer = L.layerGroup().addTo(map);
+  map.on('zoomend', () => { drawArrows(); drawKm(); drawDir(); });
   // botones del mapa: pantalla completa y dónde estoy (a la izquierda, con el zoom)
   const Tools = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
     const box = L.DomUtil.create('div', 'leaflet-bar maptools');
@@ -860,9 +861,11 @@ function headShare() {
 const sw = (c, l) => `<span><i style="background:${c}"></i>${l}</span>`;
 function renderLegend() {
   const el = document.getElementById('legend');
-  const ms = document.getElementById('mapsum'); if (ms) ms.textContent = `Coloreado por ${({ viento: 'viento', rachas: 'rachas', temp: 'temperatura', superficie: 'firme' })[S.mode] || 'viento'}`;
+  const ms = document.getElementById('mapsum'); if (ms) ms.textContent = S.mode === 'track' ? 'Track en un color; el viento, en flechas' : `Coloreado por ${({ viento: 'viento', rachas: 'rachas', temp: 'temperatura', superficie: 'firme' })[S.mode] || 'viento'}`;
   const p = pal();
-  if (S.mode === 'superficie') {
+  if (S.mode === 'track') {
+    el.innerHTML = `<b>Track</b>${sw(css('--tick') || '#D2FF00', 'Tu ruta, con flechas de sentido')}<br><b>Flechas</b><span>hacia dónde sopla el viento; toca una para ver cómo te pilla</span>`;
+  } else if (S.mode === 'superficie') {
     el.innerHTML = `<b>Track</b>${['carretera', 'pista', 'sendero', ''].map((k) => sw(surfColor(k), SURF[k])).join('')}`;
   } else if (S.mode === 'temp') {
     const [lo, hi] = tempRange();
@@ -871,11 +874,12 @@ function renderLegend() {
   else {
     const a = (S.along || []).filter((w) => w.wind !== undefined);
     const rng = a.length ? ` (${int(Math.min(...a.map((w) => w.wind)))} a ${int(Math.max(...a.map((w) => w.wind)))} km/h)` : '';
-    el.innerHTML = `<b>Flechas</b><span>hacia dónde sopla; más grandes, más viento${rng}</span><br><b>Track</b>${sw(p.cara, 'De cara')}${sw(p.lateral, 'Lateral')}${sw(p.poco, 'Poco viento')}${sw(p.favor, 'Favorable')}`;
+    el.innerHTML = `<b>Flechas</b><span>hacia dónde sopla${rng}; toca una para ver cómo te pilla</span><br><b>Track</b>${sw(p.cara, 'De cara')}${sw(p.lateral, 'Lateral')}${sw(p.poco, 'Poco viento')}${sw(p.favor, 'Favorable')}`;
   }
   const exp = document.getElementById('mapexp');
   surfStatus();
-  if (exp) exp.textContent = S.mode === 'superficie' ? 'El color del track es el firme según OpenStreetMap: carretera asfaltada, pista de tierra o grava, o sendero. Puede faltar o estar mal etiquetado en algún tramo.'
+  if (exp) exp.textContent = S.mode === 'track' ? 'El track va en un solo color, con flechitas que marcan el sentido. El viento sale en las flechas finas azules: tócalas para ver de dónde sopla y cómo te pilla.'
+    : S.mode === 'superficie' ? 'El color del track es el firme según OpenStreetMap: carretera asfaltada, pista de tierra o grava, o sendero. Puede faltar o estar mal etiquetado en algún tramo.'
     : S.mode === 'temp' ? 'El color del track es la temperatura estimada en cada tramo a tu hora de paso, de la más fría a la más cálida de la ruta.'
     : S.mode === 'rachas' ? 'El color del track son las rachas de viento previstas en cada tramo a tu hora de paso.'
     : 'El color del track es cómo te pilla el viento en cada tramo: de cara, lateral, a favor o tan flojo que casi no se nota.';
@@ -887,15 +891,9 @@ function windBadge() {
   const d = S.cursorD ?? 0, w = wxAt(d);
   if (!w || w.wind == null || w.windFrom == null || !w.rel) { el.hidden = true; return; }
   el.hidden = false;
-  const col = pal()[w.rel.kind], dif = Math.round(w.rel.diff), north = (((w.windFrom - dif) % 360) + 360) % 360, rn = (360 - north) % 360;
-  const kind = KIND_TXT[w.rel.kind] || '', gust = w.gust != null ? ` · rachas ${int(w.gust)}` : '';
-  // brújula con la bici siempre hacia arriba, en el centro: la flecha de color sale del lado de donde te llega el viento.
-  // La N va fuera del aro, para que la flecha no la tape nunca.
-  el.innerHTML = `<svg class="compass" viewBox="-7 -7 78 78" aria-hidden="true"><circle cx="32" cy="32" r="29" class="cring"/>
-      <g transform="rotate(${rn} 32 32)"><text x="32" y="-1.5" text-anchor="middle" dominant-baseline="central" class="cn" transform="rotate(${-rn} 32 -1.5)">N</text></g>
-      <g transform="rotate(${dif} 32 32)"><path d="M32 8v10M26.5 13l5.5 6.5 5.5-6.5" fill="none" stroke="${col}" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></g>
-      <path d="M32 24 36.5 40 32 37 27.5 40Z" class="cbike"/></svg>
-    <span class="ctxt"><b class="cnum2">${int(w.wind)}<small> km/h</small></b><span class="ckind"><i style="background:${col}"></i>${kind}</span><small>del ${compass(w.windFrom)}${gust}</small></span>`;
+  const col = pal()[w.rel.kind], kind = KIND_TXT[w.rel.kind] || '';
+  // una línea: flecha hacia dónde sopla (con el norte arriba, como en el mapa), de dónde viene, fuerza y cómo te pilla
+  el.innerHTML = `<svg class="wdir" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${compass(w.windFrom)} ${int(w.wind)}<small> km/h</small></b><span class="wk" style="--k:${col}"><i></i>${kind}</span>`;
   el.setAttribute('aria-label', `Viento ${int(w.wind)} km/h ${kind}, del ${compass(w.windFrom)}${w.gust != null ? `, rachas ${int(w.gust)} km/h` : ''}`);
   el.title = S.cursorD === null ? 'Viento al salir' : `Viento en el km ${km(d)}`;
 }
@@ -906,8 +904,13 @@ function drawMap() {
   const P = S.track.points;
   if (!fitted && map.getContainer().clientWidth > 0) { map.invalidateSize(); map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [16, 16] }); fitted = true; }
   const cuts = S.samples.map((s) => s.d);
+  // borde oscuro bajo el track, en todos los modos: separa la línea del mapa sin filtros que pesen en el móvil
+  L.polyline(P.map((p) => [p.lat, p.lon]), { color: css('--bg') || '#0B111E', weight: 9, opacity: .85, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapLayer);
   const piece = (d0, d1, color) => { const a = R.indexAt(P, d0), b = R.indexAt(P, d1); L.polyline(P.slice(Math.max(0, a - 1), b + 1).map((p) => [p.lat, p.lon]), { color, weight: 6, opacity: .9 }).addTo(mapLayer); };
-  if (S.mode === 'superficie' && S.surf) {
+  if (S.mode === 'track') {
+    // una sola línea en volt (verde oliva en Modo sol) con flechitas de sentido
+    L.polyline(P.map((p) => [p.lat, p.lon]), { color: css('--tick') || '#D2FF00', weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapLayer);
+  } else if (S.mode === 'superficie' && S.surf) {
     // por firme: tramos de carretera, pista y sendero; lo que aún no se sabe, en gris claro
     const segs = surfSegs(), known = segs.length ? segs[segs.length - 1].d1 : 0;
     for (const g of segs) piece(g.d0, g.d1, surfColor(g.cls));
@@ -918,6 +921,7 @@ function drawMap() {
   }
   drawArrows();
   drawKm();
+  drawDir();
   if (S.mapClimbs) shown().forEach((c) => {
     const p = R.pointAt(P, c.start), k = catOf(c);
     L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [24, 24], html: `<div class="cnum" style="background:${catColor(c)};color:${catInk(c)}">${climbNo(c)}</div>` }) })
@@ -938,8 +942,8 @@ function drawMap() {
       .bindPopup(`<b>${esc(f.name || f.kind)}</b><br>km ${km(f.d)} · ${hm(at(f.d))}<br>${f.off < 30 ? 'En la ruta' : `A ${int(f.off)} m de la ruta`}`).addTo(mapLayer);
   });
   const s = P[0], e = P[P.length - 1];
-  L.circleMarker([s.lat, s.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 }).bindTooltip('Salida').addTo(mapLayer);
-  L.circleMarker([e.lat, e.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#111', fillOpacity: 1 }).bindTooltip('Llegada').addTo(mapLayer);
+  L.circleMarker([s.lat, s.lon], { radius: 7, color: css('--bg') || '#0B111E', weight: 3, fillColor: css('--text') || '#fff', fillOpacity: 1 }).bindTooltip('Salida').addTo(mapLayer);
+  L.circleMarker([e.lat, e.lon], { radius: 7, color: css('--text') || '#fff', weight: 3, fillColor: css('--bg') || '#0B111E', fillOpacity: 1 }).bindTooltip('Llegada').addTo(mapLayer);
   cursorMarker = null;
 }
 
@@ -1101,6 +1105,7 @@ function renderProfile() {
       : catLegend()}
     ${S.mode === 'superficie' ? `<div class="legend"><b>Franja (igual que el mapa): firme</b>${['carretera', 'pista', 'sendero', ''].map((k) => sw(surfColor(k), SURF[k])).join('')}</div>`
       : S.mode === 'temp' || S.mode === 'rachas' ? `<div class="legend"><b>Franja (igual que el mapa): ${S.mode === 'temp' ? 'temperatura' : 'rachas'}</b></div>`
+      : S.mode === 'track' ? `<div class="legend"><b>Franja: viento</b>${sw(pal().cara, 'De cara')}${sw(pal().lateral, 'Lateral')}${sw(pal().poco, 'Poco viento')}${sw(pal().favor, 'Favorable')}</div>`
       : `<div class="legend"><b>Franja (igual que el mapa): viento</b>${sw(pal().cara, 'De cara')}${sw(pal().lateral, 'Lateral')}${sw(pal().poco, 'Poco viento')}${sw(pal().favor, 'Favorable')}</div>`}`;
   const pc = document.getElementById('profcolor');
   if (pc) pc.innerHTML = [['subidas', 'Subidas'], ['pendiente', 'Pendiente']].map(([k, l]) => `<button data-profcolor="${k}" class="${S.profColor === k ? 'on' : ''}">${l}</button>`).join('');
@@ -1365,6 +1370,20 @@ function layersApplied() {
   drawMap(); renderProfile(); renderFountains();
 }
 
+/** Flechitas del sentido sobre el track en modo «Track»: separadas unos 90 px, con cualquier zoom. */
+function drawDir() {
+  if (!dirLayer) return;
+  dirLayer.clearLayers();
+  if (S.mode !== 'track' || !S.track || !map?._loaded) return;
+  const P = S.track.points, total = S.track.distance;
+  const a = map.latLngToLayerPoint([P[0].lat, P[0].lon]), pk = R.pointAt(P, Math.min(total, 1000)), b = map.latLngToLayerPoint([pk.lat, pk.lon]);
+  const pxPerKm = Math.max(1e-3, a.distanceTo(b) / (Math.min(total, 1000) / 1000));
+  const step = [0.5, 1, 2, 5, 10, 20, 50].find((k) => k * pxPerKm >= 90) || 50;
+  for (let d = step * 500; d < total; d += step * 1000) {
+    const q = R.pointAt(P, d), h = R.headingAt(P, d, Math.min(300, step * 250));
+    L.marker([q.lat, q.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7], html: `<div class="trkdir" style="transform:rotate(${h}deg)">▲</div>` }) }).addTo(dirLayer);
+  }
+}
 function drawKm() {
   if (!kmLayer) return;
   kmLayer.clearLayers();
@@ -1401,20 +1420,18 @@ function drawArrows() {
   if (!arrowLayer) return;
   arrowLayer.clearLayers();
   if (!S.along || !S.track || !map?._loaded || !S.mapArrows) return;
-  const P = S.track.points, placed = [];
+  const P = S.track.points, placed = [], col = css('--meteo') || '#00E5FF', hit = 40;
   for (let d = S.arrowsKm * 500; d < S.track.distance; d += S.arrowsKm * 1000) {
     const p = R.pointAt(P, d), w = wxAt(d);
     if (!w || w.wind === undefined) continue;
-    const size = Math.round(26 + Math.min(28, w.wind * 0.95)); // de 26 px (calma) a 54 px (30 km/h o más)
     const px = map.latLngToLayerPoint([p.lat, p.lon]);
-    if (placed.some((q) => q.distanceTo(px) < size + 16)) continue;
+    if (placed.some((q) => q.distanceTo(px) < 64)) continue;
     placed.push(px);
-    const html = `<div class="warrow" style="width:${size}px;height:${size}px">
-      <svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 1.5 21.5 12.5h-5.8V22.5H8.3V12.5H2.5Z" fill="${segColor(w)}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
-      <span class="wspeed">${int(w.wind)}</span></div>`;
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'warrow-wrap', iconSize: [size, size], iconAnchor: [size / 2, size / 2], html }), zIndexOffset: -500, riseOnHover: true, keyboard: false })
+    // todas iguales y finas: el viento es un dato, no un adorno; la fuerza y cómo te pilla salen al tocar
+    const html = `<div class="warrow"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'warrow-wrap', iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2], html }), zIndexOffset: -500, riseOnHover: true, keyboard: false })
       .on('click', () => focusAt(d))
-      .bindPopup(() => windPopup(d, w), { offset: [0, -size / 2 + 4], autoPanPadding: [20, 20] })
+      .bindPopup(() => windPopup(d, w), { offset: [0, -10], autoPanPadding: [20, 20] })
       .addTo(arrowLayer);
   }
 }
