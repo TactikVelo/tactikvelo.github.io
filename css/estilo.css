@@ -322,20 +322,35 @@ details.more > summary, details.sec details > summary:not(.subhead):not(.sechead
 .k-edit .hz-in { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer; background: none; }
 .k-edit:has(.hz-in:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .k-meteo b { color: var(--meteo); }
-.rail { display: flex; margin-top: .6rem; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; }
-.rb { flex: 1 1 auto; min-height: 44px; padding: 0 .5rem; border: 0; border-left: 1px solid var(--line-strong); background: none; color: var(--text); font: 650 .85rem var(--font); cursor: pointer; white-space: nowrap; }
-.rb:first-child { border-left: 0; }
+.rb { min-height: 44px; padding: 0 .7rem; border: 1px solid var(--line-strong); border-radius: var(--r-xs); background: var(--surface); color: var(--text); font: 650 .8rem var(--font); cursor: pointer; white-space: nowrap; }
 .rb:active { background: var(--card-2); }
-.ritmo { margin-top: .5rem; border-bottom: 1px solid var(--line); }
-.ritmo > summary { display: flex; align-items: baseline; gap: .6rem; min-height: 44px; align-items: center; cursor: pointer; list-style: none; }
+/* Salida: una línea compacta con la hora y los ajustes; la sugerencia va debajo */
+.depart { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .75rem; }
+.depart .dp-t { display: flex; align-items: baseline; gap: .45rem; margin-right: auto; }
+.depart .dp-t b { font-size: 1.05rem; }
+.sugst { display: flex; align-items: center; gap: .5rem; margin: .45rem 0 0; padding: .5rem .6rem; border: 1px solid var(--line); border-left: 3px solid var(--meteo); border-radius: var(--r-xs); background: var(--surface); }
+.sugst .sg-t { display: flex; flex-direction: column; gap: .1rem; flex: 1 1 auto; min-width: 0; }
+.sugst .sg-t b { font-size: .95rem; } .sugst small { color: var(--muted); }
+.sugst .sg-b { display: flex; gap: .4rem; flex: none; }
+.sugst .rb.ap { background: var(--navy); border-color: var(--navy); color: #fff; }
+/* Ritmo: bloque propio, abierto por defecto, con la cifra a la vista */
+.ritmo { margin-top: .75rem; border: 1px solid var(--line-strong); border-left: 3px solid var(--navy); border-radius: var(--r-xs); background: var(--surface); }
+.ritmo > summary { display: flex; align-items: center; gap: .7rem; min-height: 52px; padding: 0 .75rem; cursor: pointer; list-style: none; }
 .ritmo > summary::-webkit-details-marker { display: none; }
-.ritmo > summary b { font-size: .9rem; }
+.ritmo > summary b { font-size: .95rem; min-width: 0; }
 .ritmo > summary::after { content: "+"; margin-left: auto; font-family: var(--mono); color: var(--muted); }
+.ritmo[open] > summary { border-bottom: 1px solid var(--line); }
 .ritmo[open] > summary::after { content: "−"; }
+.ritmo-body { padding: .2rem .75rem .75rem; }
+/* Plegar / Abrir: dos botones iguales con chevrón, sin subrayados */
+.foldbtns { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r-xs); overflow: hidden; background: var(--surface); }
+.foldbtns button { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; padding: 0 .7rem; border: 0; border-left: 1px solid var(--line-strong); background: none; color: var(--text); font: 650 .76rem var(--font); cursor: pointer; white-space: nowrap; }
+.foldbtns button:first-child { border-left: 0; }
+.foldbtns button:active { background: var(--card-2); }
+.foldbtns svg.ic { width: 1.05em; height: 1.05em; margin: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .bfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .75rem; margin-top: .6rem; }
 .bfoot .seg { margin: 0; flex: none; } .bfoot .seg button { min-height: 40px; padding: 0 .9rem; font-size: .8rem; }
-.bfoot .secbtns { white-space: nowrap; margin-left: auto; }
-.bfoot .secbtns { margin: 0; font-size: .8rem; color: var(--muted); }
+.bfoot .foldbtns { margin-left: auto; }
 
 /* secciones: «01 // TÍTULO» */
 details.sec { border-top: 1px solid var(--line-strong); }
@@ -796,3 +811,5 @@ details.fsub[open] > summary { background: var(--card-2); box-shadow: inset 3px 
 details.fsub[open] > :not(summary) { border-left: 3px solid var(--navy); padding-left: .7rem; }
 details.sec[open] > summary.sechead .sect small { display: none; } /* abierta, la descripción sobra: así la cabecera pegada ocupa lo justo */
 details.sec[open] > summary.sechead { min-height: 52px; padding-block: .35rem; }
+.sugst .sg-t b { white-space: nowrap; }
+@media (max-width: 359px) { .sugst { flex-wrap: wrap; } .sugst .sg-t { flex: 1 1 100%; } .sugst .sg-b { margin-left: auto; } }

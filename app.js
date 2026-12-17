@@ -66,7 +66,10 @@ const WP_TYPES = [
 const wpType = (id) => WP_TYPES.find((t) => t[0] === id) || WP_TYPES[WP_TYPES.length - 1];
 
 // ---------- Estado ----------
-const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16', hist: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+  chevup: 'M6 15l6-6 6 6',
+  chevdn: 'M6 9l6 6 6-6',
+  hist: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
   route: 'M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7',
   map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14',
   wind: 'M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5',
@@ -580,6 +583,26 @@ function windCands(day) {
   return out;
 }
 const windOf = (st) => ({ st, ...R.windKm(S.samples.map((q) => q.d), st === S.start && S.along ? S.along : R.weatherAlong(S.samples, etasFor(st), S.wx), S.track.distance) });
+
+/** Par de botones «Plegar / Abrir» con chevrón de trazo fino (sin subrayados). */
+const foldBtns = (act, what) => `<span class="foldbtns" role="group" aria-label="Plegar o abrir ${what}"><button type="button" data-act="${act}" data-v="0">${ic('chevup')}<span>Plegar ${what}</span></button><button type="button" data-act="${act}" data-v="1">${ic('chevdn')}<span>Abrir ${what}</span></button></span>`;
+/** Sugerencia de hora de salida: la mejor del día con la previsión ya cargada (sin red). Se guarda por clave para no recalcular 96 salidas en cada repintado. */
+let SUG = { k: '', v: null };
+function startSuggestion() {
+  const first = Array.isArray(S.wx) ? S.wx[0] : S.wx;
+  if (!first?.hourly?.time?.length || !S.samples || !S.tl) return null;
+  const day = startOfDay(S.start), k = [S.id, S.start, S.tl.total, first.hourly.time.length, first.hourly.time[0]].join('|');
+  if (SUG.k === k) return SUG.v;
+  let v = null;
+  try {
+    const best = bestOfDay(day);
+    if (best && Math.abs(best.st - S.start) >= 900000) {
+      const a = windOf(S.start), b = windOf(best.st), save = Math.max(0, (a.head - b.head) / 1000);
+      v = { st: best.st, save };
+    }
+  } catch { v = null; }
+  SUG = { k, v }; return v;
+}
 function windBlock(day) {
   const cands = windCands(day);
   if (!cands.length) return { top: '', table: '' };
@@ -962,12 +985,14 @@ function renderTop() {
       ${verdictHtml()}
       ${riskHtml()}
       <button type="button" class="btn block qv-go" data-act="qv-open">Vista rápida · todo de un vistazo</button>
-      <div class="rail" role="group" aria-label="Ajustar la salida">
-        <button type="button" class="rb" data-act="shift" data-min="-15">−15 min</button><button type="button" class="rb" data-act="shift" data-min="15">+15 min</button><button type="button" class="rb" data-act="best">Mejor hora</button><button type="button" class="rb" data-act="reverse">Invertir</button>${PACING_URL ? `<button type="button" class="rb pacing-go" data-act="to-pacing">Pacing</button>` : ''}
-      </div>
-      <details class="ritmo"><summary><span class="eyebrow">Ritmo</span><b class="num">${paceText()}</b></summary><div style="margin-top:.6rem">${ritmoHtml()}</div></details>
+      <details class="ritmo" data-sec="ritmo" ${S.open.ritmo !== false ? 'open' : ''}><summary><span class="eyebrow">Ritmo</span><b class="num">${paceText()}</b></summary><div class="ritmo-body">${ritmoHtml()}</div></details>
+      ${(() => { const g = startSuggestion(); return `<div class="depart" role="group" aria-label="Ajustar la salida">
+        <span class="dp-t"><span class="eyebrow">Salida</span><b class="num">${hm(S.start)}</b></span>
+        <button type="button" class="rb" data-act="shift" data-min="-15">−15</button><button type="button" class="rb" data-act="shift" data-min="15">+15</button>${g ? '' : '<button type="button" class="rb" data-act="best">Mejor hora</button>'}<button type="button" class="rb" data-act="reverse">Invertir</button>${PACING_URL ? `<button type="button" class="rb pacing-go" data-act="to-pacing">Pacing</button>` : ''}
+      </div>${g ? `
+      <p class="sugst"><span class="sg-t"><span class="eyebrow">Sugerencia</span><b class="num">Salir a las ${hm(g.st)}</b><small>${g.save >= 5 ? `${int(g.save)} km menos de viento de cara` : 'menos viento y lluvia'}</small></span><span class="sg-b"><button type="button" class="rb" data-act="best">Ver horas</button><button type="button" class="rb ap" data-act="best-apply" data-st="${g.st}">Aplicar</button></span></p>` : ''}`; })()}
       <div class="bfoot"><div class="seg" id="view"><button data-view="sencilla" class="${S.view === 'sencilla' ? 'on' : ''}">Sencilla</button><button data-view="rapida" class="${S.view === 'rapida' ? 'on' : ''}">Rápida</button><button data-view="completa" class="${S.view === 'completa' ? 'on' : ''}">Completa</button></div>
-        <span class="secbtns"><button type="button" class="linkbtn" data-act="sec-all" data-v="0">Plegar</button> · <button type="button" class="linkbtn" data-act="sec-all" data-v="1">Abrir</button></span></div>
+        ${foldBtns('sec-all', 'todo')}</div>
     </div>`;
 }
 
@@ -2411,7 +2436,7 @@ function fuelHtml(tomas) {
   return `
     <div class="fuelbar"><button class="btn small go" data-act="smart-all" aria-label="Plan inteligente">${svg('bolt')}<span class="lbl-pi">Plan inteligente</span></button>${undoOk() ? '<button class="btn small ghost" data-act="smart-undo">Deshacer</button>' : ''}<button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh" aria-label="Refrescar el plan">${ic('refresh')}<span class="lbl-rf"> Refrescar el plan</span></button>${fbSt}</div>
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
-    <div class="row fsub-all"><button class="chipbtn" data-act="fsub-all" data-v="0">Plegar los bloques</button><button class="chipbtn" data-act="fsub-all" data-v="1">Abrir los bloques</button></div>
+    <div class="row fsub-all">${foldBtns('fsub-all', 'bloques')}</div>
     ${planHtml}
     ${FA('hidratos', 'Hidratos por hora', true, !planOn, `${S.gph} g/h`, 'Ajustes del plan')}
     <div class="opts">${opts.map(([v, a, b]) => `<button data-gph="${v}" class="${S.gph === v ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}
