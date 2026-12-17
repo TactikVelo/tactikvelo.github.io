@@ -864,7 +864,7 @@ function renderLegend() {
   const ms = document.getElementById('mapsum'); if (ms) ms.textContent = S.mode === 'track' ? 'Track en un color; el viento, en flechas' : `Coloreado por ${({ viento: 'viento', rachas: 'rachas', temp: 'temperatura', superficie: 'firme' })[S.mode] || 'viento'}`;
   const p = pal();
   if (S.mode === 'track') {
-    el.innerHTML = `<b>Track</b>${sw(css('--tick') || '#D2FF00', 'Tu ruta, con flechas de sentido')}<br><b>Flechas</b><span>hacia dónde sopla el viento; toca una para ver cómo te pilla</span>`;
+    el.innerHTML = `<b>Track</b>${sw(css('--tick') || '#D2FF00', 'Tu ruta, con flechas de sentido')}<br><b>Flechas</b><span>hacia dónde sopla el viento, con el color de cómo te pilla; toca una para verlo</span>`;
   } else if (S.mode === 'superficie') {
     el.innerHTML = `<b>Track</b>${['carretera', 'pista', 'sendero', ''].map((k) => sw(surfColor(k), SURF[k])).join('')}`;
   } else if (S.mode === 'temp') {
@@ -893,7 +893,7 @@ function windBadge() {
   el.hidden = false;
   const col = pal()[w.rel.kind], kind = KIND_TXT[w.rel.kind] || '';
   // una línea: flecha hacia dónde sopla (con el norte arriba, como en el mapa), de dónde viene, fuerza y cómo te pilla
-  el.innerHTML = `<svg class="wdir" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${compass(w.windFrom)} ${int(w.wind)}<small> km/h</small></b><span class="wk" style="--k:${col}"><i></i>${kind}</span>`;
+  el.innerHTML = `<svg class="wdir" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${(w.windFrom + 180) % 360}deg);color:${col}"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${compass(w.windFrom)} ${int(w.wind)}<small> km/h</small></b><span class="wk" style="--k:${col}"><i></i>${kind}</span>`;
   el.setAttribute('aria-label', `Viento ${int(w.wind)} km/h ${kind}, del ${compass(w.windFrom)}${w.gust != null ? `, rachas ${int(w.gust)} km/h` : ''}`);
   el.title = S.cursorD === null ? 'Viento al salir' : `Viento en el km ${km(d)}`;
 }
@@ -1421,7 +1421,7 @@ function drawArrows() {
   if (!arrowLayer) return;
   arrowLayer.clearLayers();
   if (!S.along || !S.track || !map?._loaded || !S.mapArrows) return;
-  const P = S.track.points, placed = [], col = css('--meteo') || '#00E5FF', hit = 40;
+  const P = S.track.points, placed = [], hit = 40;
   for (let d = S.arrowsKm * 500; d < S.track.distance; d += S.arrowsKm * 1000) {
     const p = R.pointAt(P, d), w = wxAt(d);
     if (!w || w.wind === undefined) continue;
@@ -1429,7 +1429,8 @@ function drawArrows() {
     if (placed.some((q) => q.distanceTo(px) < 64)) continue;
     placed.push(px);
     // todas iguales y finas: el viento es un dato, no un adorno; la fuerza y cómo te pilla salen al tocar
-    const html = `<div class="warrow"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+    const col = segColor(w);   // el mismo color que el track y la leyenda
+    const html = `<div class="warrow"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${css('--bg') || '#0B111E'}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
     L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'warrow-wrap', iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2], html }), zIndexOffset: -500, riseOnHover: true, keyboard: false })
       .on('click', () => focusAt(d))
       .bindPopup(() => windPopup(d, w), { offset: [0, -10], autoPanPadding: [20, 20] })

@@ -53,7 +53,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .leaflet-container .leaflet-control-attribution a { color: var(--link); }
 /* barra de abajo */
 /* perfil */
-:root { --prof-base: #2c3a52; --prof-line: #e8edf6; }
+:root { --prof-base: #3a4a63; --prof-line: #e8edf6; }
 :root[data-theme="light"] { --prof-base: #d7dde3; --prof-line: #1d2b36; }
 /* avisos y pie */
 .warn { background: var(--warn-bg); }
@@ -462,7 +462,7 @@ body.menuopen { overflow: hidden; }
 .trkdir { width: 14px; height: 14px; font-size: 13px; line-height: 14px; text-align: center; color: var(--bg); }
 /* viento en el punto marcado: una sola línea, abajo a la izquierda (arriba a la izquierda están los botones de zoom) */
 .windbadge { left: 10px; right: auto; bottom: 26px; gap: .5rem; align-items: center; min-height: 34px; padding: .3rem .6rem; background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-s); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; font: 600 .78rem var(--mono); letter-spacing: .04em; white-space: nowrap; }
-.windbadge .wdir { width: 18px; height: 18px; flex: none; color: var(--meteo); }
+.windbadge .wdir { width: 18px; height: 18px; flex: none; }
 .windbadge b { font-weight: 700; }
 .windbadge b small { font: 600 .68rem var(--mono); color: var(--muted); }
 .windbadge .wk { display: flex; align-items: center; gap: .3rem; text-transform: uppercase; }
@@ -480,7 +480,6 @@ body.menuopen { overflow: hidden; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-s); box-shadow: none; }
 .leaflet-popup-tip { border-width: 0 1px 1px 0; }
 .leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
-.cnum { border: 1.5px solid var(--bg); box-shadow: none; }
 .cnum.wp { background: var(--card-2); color: var(--text); border-color: var(--line-strong); }
 .kmmark { color: var(--text); background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid var(--line-strong); border-radius: var(--r-xs); box-shadow: none; text-shadow: none; }
 .kmdir { color: var(--bg); text-shadow: none; }
