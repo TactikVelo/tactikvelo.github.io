@@ -620,7 +620,7 @@ function headHeight() {
 }
 function tabsWatch() {
   headHeight();
-  const ids = ['top', 'mapcard', 'sec-tiempo', 'sec-avit'];
+  const ids = ['top', 'sec-mapa', 'sec-tiempo', 'sec-avit'];
   if (tabsOnScroll) window.removeEventListener('scroll', tabsOnScroll);
   let queued = false;
   const pinta = () => {
@@ -634,16 +634,21 @@ function tabsWatch() {
   window.addEventListener('scroll', tabsOnScroll, { passive: true });
   pinta();
 }
+/** Estado abierto de un plegable; las claves nuevas (resumen, mapa…) arrancan abiertas. */
+const isOpen = (k, def = false) => (S.open[k] === undefined ? def : !!S.open[k]);
+const verTxt = (k, def) => (isOpen(k, def) ? 'Cerrar' : 'Ver');
+const closeBtn = (k) => `<button type="button" class="linkbtn closesec" data-act="sec-close" data-k="${k}">Cerrar esta sección ↑</button>`;
 function renderPlan() {
   document.getElementById('change').hidden = false;
   windAnimStop();
   if (map) { map.remove(); map = null; }
   main.innerHTML = `
     <div id="top"></div>
-    <div id="s1"></div>
-    <div class="step"><b>2</b><h2>Mapa, perfil y subidas</h2></div>
-    <section class="card2" id="mapcard">
-      <div class="cardhead"><h3>El mapa</h3></div>
+    <div class="secbtns"><button type="button" class="linkbtn" data-act="sec-all" data-v="0">Plegar todo</button> · <button type="button" class="linkbtn" data-act="sec-all" data-v="1">Abrir todo</button></div>
+    <details class="sec" id="sec-resumen" data-sec="resumen" ${isOpen('resumen', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">1</span><span class="sect"><b>Salida</b><small><span class="when-open">Hora, viento, temperatura, lluvia, luz y puertos</span><span class="when-closed" id="s1sum"></span></small></span><span class="ver">${verTxt('resumen', true)}</span></summary><div id="s1"></div></details>
+    <details class="sec" id="sec-mapa" data-sec="mapa" ${isOpen('mapa', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">2</span><span class="sect"><b>Mapa, perfil y subidas</b><small><span class="when-open">Colorea por viento, temperatura o firme</span><span class="when-closed" id="s2sum"></span></small></span><span class="ver">${verTxt('mapa', true)}</span></summary>
+    <details class="card2 sub" id="mapcard" data-sec="submapa" ${isOpen('submapa', true) ? 'open' : ''}>
+      <summary class="subhead"><h3>El mapa</h3><span class="ver">${verTxt('submapa', true)}</span></summary>
       <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
@@ -651,23 +656,26 @@ function renderPlan() {
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
       <details class="more"><summary>¿Qué significan los colores?</summary><p class="hint" id="mapexp"></p></details>
       <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button><small class="muted">Qué se ve en el mapa: botón «Capas», arriba a la derecha del mapa.</small></div>
-    </section>
-    <section class="card2" id="profbox">
-      <div class="cardhead"><h3>El perfil</h3><button class="btn small icon-only" data-act="prof-full" aria-label="Perfil a pantalla completa" title="Pantalla completa">${ic('expand')}</button></div>
+    </details>
+    <details class="card2 sub" id="profbox" data-sec="subperfil" ${isOpen('subperfil', true) ? 'open' : ''}>
+      <summary class="subhead"><h3>El perfil</h3><span class="ver">${verTxt('subperfil', true)}</span></summary>
+      <div class="row prof-actions"><button class="btn small icon-only" data-act="prof-full" aria-label="Perfil a pantalla completa" title="Pantalla completa">${ic('expand')}</button></div>
       <div id="rangebar"></div>
       <div class="prof-tools"><div class="tg"><span class="lbl">Eje</span><div class="seg mini" id="profaxis"></div></div><div class="tg"><span class="lbl">Color</span><div class="seg mini" id="profcolor"></div></div></div>
       <p id="pinfo" class="readout">Toca el perfil para ver la hora, el tiempo y el viento en ese punto.</p>
       <div id="profile"></div>
       <div id="pzoom"></div>
       <p class="hint">Toca para ampliar · arrastra los extremos para quedarte con un tramo.</p>
-    </section>
-    <div id="climbs"></div>
+    </details>
+    <details class="card2 sub" id="climbs" data-sec="subclimbs" ${isOpen('subclimbs', true) ? 'open' : ''}></details>
     <div id="fountains"></div>
+    ${closeBtn('mapa')}
+    </details>
     <div id="rest"></div>
     ${foot()}
     <nav class="tabbar" aria-label="Secciones del plan">
       <button type="button" class="tab on" data-act="tab" data-t="top" aria-current="location">${ic('route')}<span>Ruta</span></button>
-      <button type="button" class="tab" data-act="tab" data-t="mapcard">${ic('map')}<span>Mapa</span></button>
+      <button type="button" class="tab" data-act="tab" data-t="sec-mapa">${ic('map')}<span>Mapa</span></button>
       <button type="button" class="tab tab-go" data-act="llevar" aria-label="Llevar y compartir">${ic('share')}<span>Llevar</span></button>
       <button type="button" class="tab" data-act="tab" data-t="sec-tiempo">${ic('cloud')}<span>Tiempo</span></button>
       <button type="button" class="tab" data-act="tab" data-t="sec-avit">${ic('fork')}<span>Comida</span></button>
@@ -688,6 +696,21 @@ function update() {
   document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.mode));
 }
 
+/** Frase que se ve con las secciones 1 y 2 cerradas: hora de llegada y una sola alerta, y el tramo elegido. */
+function secSums(end, total) {
+  const e1 = document.getElementById('s1sum'), e2 = document.getElementById('s2sum');
+  if (e1) {
+    const a = (S.along || []).filter((w) => w.wind !== undefined), sun = S.along ? sunTimes() : null;
+    let alert = '';
+    if (sun && S.start < sun.rise) alert = 'sales de noche';
+    else if (sun && end > sun.set) alert = 'llegas de noche';
+    else if (a.length && Math.max(...a.map((w) => w.rainProb ?? 0)) >= 40) alert = `lluvia ${int(Math.max(...a.map((w) => w.rainProb ?? 0)))} %`;
+    else if (a.length && Math.max(...a.map((w) => w.wind)) >= 25) alert = 'viento fuerte';
+    else alert = R.difficulty(S.track).label.toLowerCase();
+    e1.textContent = `${hm(S.start)} → ${hm(end)} · ${dur(total)} · ${alert}`;
+  }
+  if (e2) e2.textContent = `Mapa, perfil y ${S.climbs.length} subida${S.climbs.length === 1 ? '' : 's'}${S.range ? ` · tramo km ${km(S.range[0])}–${km(S.range[1])}` : ''}`;
+}
 function renderTop() {
   const t = S.track;
   document.getElementById('top').innerHTML = `
@@ -728,8 +751,8 @@ function renderSummary() {
     else light = `con luz de día (se pone el sol a las ${hm(sun.set)})`;
   }
   const h = hardest();
+  secSums(end, total);
   document.getElementById('s1').innerHTML = `
-    <div class="step"><b>1</b><h2>Salida</h2></div>
     <div class="facts">
       <div><small>Salida</small><b>${hm(S.start)}</b></div><div><small>Llegada</small><b><mark>${hm(end)}</mark></b></div><div><small>Duración</small><b>${dur(total)}</b></div>
       <div><small>Distancia</small><b>${km(t.distance)} km</b></div><div><small>Desnivel</small><b>${int(t.gain)} m</b></div><div><small>Media</small><b>${nf1.format(t.distance / 1000 / (moving / 3600000))} km/h</b></div>
@@ -883,7 +906,7 @@ function drawMap() {
   if (!map) return;
   mapLayer.clearLayers();
   const P = S.track.points;
-  if (!fitted) { map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [16, 16] }); fitted = true; }
+  if (!fitted && map.getSize().x > 0) { map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [16, 16] }); fitted = true; }
   const cuts = S.samples.map((s) => s.d);
   const piece = (d0, d1, color) => { const a = R.indexAt(P, d0), b = R.indexAt(P, d1); L.polyline(P.slice(Math.max(0, a - 1), b + 1).map((p) => [p.lat, p.lon]), { color, weight: 6, opacity: .9 }).addTo(mapLayer); };
   if (S.mode === 'superficie' && S.surf) {
@@ -1101,7 +1124,8 @@ function renderZoom() {
 }
 // ---------- Animación del viento (partículas que se mueven con el viento previsto) ----------
 const ANIM = { canvas: null, raf: 0, parts: [], field: [] };
-function windAnimToggle() { if (S.windAnim && S.mapArrows && S.along && map?._loaded) windAnimStart(); else windAnimStop(); }
+const mapShown = () => !!(document.getElementById('sec-mapa')?.open && document.getElementById('mapcard')?.open);
+function windAnimToggle() { if (S.windAnim && S.mapArrows && S.along && map?._loaded && mapShown()) windAnimStart(); else windAnimStop(); }
 function windAnimStop() { cancelAnimationFrame(ANIM.raf); ANIM.raf = 0; ANIM.canvas?.remove(); ANIM.canvas = null; ANIM.parts = []; }
 function windCanvasReset() {
   if (!ANIM.canvas || !map?._loaded) return;
@@ -1351,14 +1375,15 @@ function climbMini(c) {
 const KIND_TXT = { cara: 'de cara', lateral: 'lateral', favor: 'a favor', poco: 'poco viento' };
 function renderClimbs() {
   const el = document.getElementById('climbs');
-  if (!S.climbs.length) { el.innerHTML = '<p class="hint">Sin subidas: nada que suba 20 m o más al 3 % o más.</p>'; return; }
+  const head = (n) => `<summary class="subhead"><h3>Subidas ${n}</h3><span class="ver">${verTxt('subclimbs', true)}</span></summary>`;
+  if (!S.climbs.length) { el.innerHTML = `${head(0)}<div class="subbody"><p class="hint">Sin subidas: nada que suba 20 m o más al 3 % o más.</p></div>`; return; }
   const list = shown();
   const n = (w) => R.climbFilter(S.climbs, w).length;
   if (S.climbSel === null || S.climbSel === undefined || !S.climbs[S.climbSel] || !list.includes(S.climbs[S.climbSel])) {
     const h = list.reduce((b, c) => (!b || c.gain > b.gain ? c : b), null);
     S.climbSel = h ? S.climbs.indexOf(h) : null;
   }
-  el.innerHTML = `<h3>Subidas ${list.length}</h3>
+  el.innerHTML = `${head(list.length)}<div class="subbody">
     <div class="seg tabs3">${[['todas', 'Todas'], ['medianas', 'Medianas y grandes'], ['grandes', 'Solo grandes']].map(([k, l]) => `<button data-climbview="${k}" class="${S.climbView === k ? 'on' : ''}">${l} (${n(k)})</button>`).join('')}</div>
     <details class="more"><summary>Cómo se calculan</summary><p class="hint">Se buscan en dos escalas. <b>Puertos</b>: sobre el perfil suavizado, de un punto bajo a una cima, aunque por el camino haya bajaditas (hasta 35 m o el 30 % de lo subido, como mucho 80 m); así una subida larga que va «a escalones» cuenta entera. <b>Repechos</b>: las subidas cortas que quedan fuera de los puertos.
       El inicio y el final son los que dan más peso a la subida (desnivel × pendiente): un llano largo delante o detrás queda fuera.
@@ -1373,7 +1398,7 @@ function renderClimbs() {
         ${climbMini(c)}
         <span class="cnums"><b>${km(c.length)} km</b><b>${pct(c.avg)}</b><b>${int(c.gain)} m</b></span>
         <small>${hm(at(c.start))} → ${hm(at(c.end))} · cima a ${int(c.top)} m</small>${wind}</button>`;
-    }).join('')}</div>${climbCard()}` : '<p class="hint">Ninguna con este filtro.</p>'}`;
+    }).join('')}</div>${climbCard()}` : '<p class="hint">Ninguna con este filtro.</p>'}</div>`;
 }
 /** Ficha de la subida elegida: datos, tramos más duros y perfil kilómetro a kilómetro con su pendiente. */
 function climbCard() {
@@ -1846,8 +1871,8 @@ function renderRest() {
 
   const name15 = S.name.slice(0, 15);
   el.innerHTML = `
-    <details class="sec" id="sec-tiempo" data-sec="tiempo" ${S.open.tiempo ? 'open' : ''}><summary class="sechead"><span class="stepb">3</span><span class="sect"><b>Tiempo en la ruta</b><small>Viento, temperatura, lluvia, humedad y UV, kilómetro a kilómetro</small></span><span class="ver">${S.open.tiempo ? 'Cerrar' : 'Ver'}</span></summary>${wxHtml}</details>
-    <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">4</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${avit}</details>
+    <details class="sec" id="sec-tiempo" data-sec="tiempo" ${S.open.tiempo ? 'open' : ''}><summary class="sechead"><span class="stepb">3</span><span class="sect"><b>Tiempo en la ruta</b><small>Viento, temperatura, lluvia, humedad y UV, kilómetro a kilómetro</small></span><span class="ver">${S.open.tiempo ? 'Cerrar' : 'Ver'}</span></summary>${wxHtml}${closeBtn('tiempo')}</details>
+    <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">4</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${avit}${closeBtn('avit')}</details>
     <details class="sec" id="sec-export" data-sec="export" ${S.open.export ? 'open' : ''}><summary class="sechead"><span class="stepb">5</span><span class="sect"><b>Al ciclocomputador y compartir</b><small>Con las tomas y tus waypoints como avisos al llegar</small></span><span class="ver">${S.open.export ? 'Cerrar' : 'Ver'}</span></summary>
     <p>Descarga la ruta con tus waypoints para Garmin Connect, Wahoo, Karoo, iGPSport y otros.</p>
     ${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpType(w.type)[1]} ${esc(w.name)}</b><small class="muted">km ${km(w.d)} · ${hm(at(w.d))}</small></div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
@@ -2189,7 +2214,16 @@ function wpDialog(d) {
 // ---------- Eventos ----------
 document.getElementById('change').addEventListener('click', () => { S.stage = 'setup'; saveLast(); render(); window.scrollTo(0, 0); });
 dialog.addEventListener('close', () => { BEST.open = false; });
-document.addEventListener('toggle', (e) => { const k = e.target?.dataset?.sec; if (k) { S.open[k] = e.target.open; const v = e.target.querySelector(':scope > summary .ver'); if (v) v.textContent = e.target.open ? 'Cerrar' : 'Ver'; saveLast(); } }, true);
+document.addEventListener('toggle', (e) => {
+  const d = e.target, k = d?.dataset?.sec;
+  if (!k) return;
+  const v = d.querySelector(':scope > summary .ver'); if (v) v.textContent = d.open ? 'Cerrar' : 'Ver';
+  if (S.open[k] !== d.open) { S.open[k] = d.open; saveLast(); }
+  // al abrir lo que contiene el mapa, Leaflet recalcula su tamaño y encuadra si aún no lo había hecho
+  if (map && (d.contains(document.getElementById('map')))) {
+    if (d.open && mapShown()) { map.invalidateSize(); if (!fitted) drawMap(); windAnimToggle(); windCanvasReset(); } else windAnimToggle();
+  }
+}, true);
 
 document.addEventListener('click', async (e) => {
   const mode = e.target.closest('[data-mode]');
@@ -2244,7 +2278,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'surf-reload') fetchSurface(true);
   else if (act === 'tab') {
     const id = b.dataset.t;
-    if (id.startsWith('sec-')) {
+    if (id === 'sec-mapa' || id === 'sec-resumen') { const el = document.getElementById(id); if (el && !el.open) el.open = true; }
+    else if (id.startsWith('sec-')) {
       const k = id.slice(4);
       if (S.view !== 'completa' || !S.open[k]) { S.view = 'completa'; S.open[k] = true; update(); }
     }
@@ -2280,6 +2315,14 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'cb') { S.cb = !S.cb; try { localStorage.setItem('tv-daltonismo', S.cb ? '1' : '0'); } catch { /* sin almacenamiento */ } S.track ? render() : renderHome(); }
   else if (act === 'prof-axis') { S.profAxis = b.dataset.v; saveLast(); renderProfile(); }
+  else if (act === 'sec-close') { const el = document.getElementById(`sec-${b.dataset.k}`); if (el) { el.open = false; el.scrollIntoView({ block: 'start' }); } }
+  else if (act === 'sec-all') {
+    const open = b.dataset.v === '1';
+    // sale de la pantalla completa antes de plegar, para no dejar la página bloqueada sin nada a la vista
+    document.querySelectorAll('.map-wrap.full, #profbox.full').forEach((x) => x.classList.remove('full')); document.body.classList.remove('noscroll');
+    document.querySelectorAll('details.sec').forEach((d) => { d.open = open; });
+    if (!open) window.scrollTo({ top: 0 });
+  }
   else if (act === 'prof-full') toggleProfFull();
   else if (act === 'map-full') { e.preventDefault(); document.getElementById('mapwrap').classList.toggle('full'); document.body.classList.toggle('noscroll'); setTimeout(() => map.invalidateSize(), 50); }
   else if (act === 'wp-here') { map?.closePopup(); wpDialog(+b.dataset.d); }

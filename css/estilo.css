@@ -105,7 +105,7 @@ body.has-bar { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
 .tab-go svg.ic { width: 28px; height: 28px; padding: 14px; box-sizing: content-box; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: var(--glow-volt), 0 6px 18px rgba(0, 0, 0, .4); stroke-width: 2; }
 .tab-go span { color: var(--text); }
 .tab-go:active svg.ic { transform: scale(.94); }
-#top, #mapcard, details.sec { scroll-margin-top: 70px; }
+#top, #mapcard, #profbox, #climbs, details.sec { scroll-margin-top: calc(var(--head-h, 56px) + 8px); }
 /* hoja «Llevar y compartir» */
 dialog .sheet h3 { display: flex; justify-content: space-between; align-items: center; }
 .sheetgrid { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .4rem; }

@@ -52,7 +52,7 @@ test('los iconos de línea que usa la interfaz existen y la barra apunta a secci
   const claves = new Set([...bloqueSvg.matchAll(/^\s*(?:const SVG = \{)?\s*(\w+):\s*'/gm)].map((m) => m[1]));
   const usados = new Set([...app.matchAll(/\bic\('(\w+)'\)/g)].map((m) => m[1]));
   for (const k of usados) assert.ok(claves.has(k), `falta el icono «${k}» en SVG`);
-  for (const id of ['top', 'mapcard', 'sec-tiempo', 'sec-avit']) {
+  for (const id of ['top', 'sec-mapa', 'sec-tiempo', 'sec-avit']) {
     assert.match(app, new RegExp(`data-t="${id}"`), `la barra no tiene la pestaña ${id}`);
     assert.match(app, new RegExp(`id="${id}"`), `no existe la sección ${id}`);
   }
