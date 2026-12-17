@@ -1316,11 +1316,13 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
   const wItems = [...wr.rows, ...(fine ? [...wr.inner.values()] : [])].filter((w) => inR(w.d)).sort((a, b) => b.avg - a.avg)
     .map((w) => ({ ...w, name: `MURO ${int(w.avg * 100)} %`, wy: y(R.pointAt(P, w.d + (w.length || 0) / 2).es) }));
   const tagW = (n) => n.length * 6.6 + 14;
+  const tagBoxes = [];   // dónde caen las etiquetas de muro: los % de pendiente se apartan de ellas (la etiqueta ya dice la pendiente)
   const wallTags = R.placeTowns(wItems, (d) => x(d), tagW, { gap: 4, x0: L0, x1: L1 }).filter((w) => {
     const ty = Math.max(PAD.t + 20, w.wy - 24);
     return !numBoxes.some((b) => w.cx + w.w / 2 > b.x0 && w.cx - w.w / 2 < b.x1 && Math.abs(b.y - (ty + 8)) < 16);
   }).map((w) => {
     const ty = Math.max(PAD.t + 20, w.wy - 24), lx = (w.cx - w.w / 2).toFixed(1);
+    tagBoxes.push({ x0: w.cx - w.w / 2 - 14, x1: w.cx + w.w / 2 + 14, y0: ty - 14, y1: ty + 20 });
     return `<g class="mtag"><line x1="${w.x.toFixed(1)}" x2="${w.x.toFixed(1)}" y1="${(ty + 15).toFixed(1)}" y2="${(w.wy - 3).toFixed(1)}" stroke="var(--bad)" stroke-width="1.5"/><rect x="${lx}" y="${ty.toFixed(1)}" width="${w.w.toFixed(1)}" height="15" fill="var(--card)" stroke="var(--navy)"/><rect x="${lx}" y="${ty.toFixed(1)}" width="4" height="15" fill="var(--bad)" stroke="var(--navy)"/><text x="${(w.cx + 2).toFixed(1)}" y="${(ty + 11).toFixed(1)}" text-anchor="middle">${w.name}</text></g>`;
   }).join('');
   // en la lupa: el % de cada tramo de 500 m (o de 250 m si es muy corta)
@@ -1332,6 +1334,8 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
       const a = Math.max(d, d0), b = Math.min(d + seg, d1);
       if (b - a < seg * 0.5) continue;
       const g = (R.pointAt(P, b).es - R.pointAt(P, a).es) / (b - a);
+      const px0 = (x(a) + x(b)) / 2, py0 = Math.min(y(R.pointAt(P, a).es), y(R.pointAt(P, b).es)) - 5;
+      if (tagBoxes.some((t) => px0 > t.x0 && px0 < t.x1 && py0 > t.y0 && py0 < t.y1)) continue;
       pcts += `<text x="${(x(a) + x(b)) / 2}" y="${Math.min(y(R.pointAt(P, a).es), y(R.pointAt(P, b).es)) - 5}" text-anchor="middle" class="pc">${nf1.format(g * 100)}</text>`;
     }
   }
@@ -1707,6 +1711,7 @@ function drawKm() {
   if (S.mapWps || S.addingWp) S.wps.forEach((w) => { const q = R.pointAt(P, w.d); others.push(px(q.lat, q.lon)); });
   if (S.feeding && S.mapFood) feeding().forEach((f) => { const q = R.pointAt(P, f.d); others.push(px(q.lat, q.lon)); });
   if (S.showFont) fountains().forEach((f) => others.push(px(f.lat, f.lon)));
+  mapWallItems().forEach((w) => { const q = R.pointAt(P, w.d); others.push(px(q.lat, q.lon)); });   // las etiquetas de muro van por encima del track: el km se aparta
   const free = (c) => !others.some((q) => q.distanceTo(c) < 30) && !placed.some((q) => q.distanceTo(c) < 24);
   for (let d = first; d <= total + 1; d += step * 1000) {
     const p = R.pointAt(P, Math.min(d, total)), kmLabel = Math.round((d + off) / 1000);
@@ -1752,12 +1757,16 @@ function drawArrows() {
   }
 }
 /** Etiquetas «MURO 14 %» sobre el mapa (las mismas filas que la hoja de ruta de la vista rápida): solo con zoom cercano y apartadas de los números de subida y entre sí. Solo datos. */
+function mapWallItems() {
+  if (!S.track || S.wallsWhy || !map?._loaded || map.getZoom() < 12) return [];
+  const wr = R.wallRows(S.walls, S.climbs.map((c) => ({ start: c.start, end: c.end, cat: catOf(c) })));
+  return [...wr.rows, ...(map.getZoom() >= 14 ? [...wr.inner.values()] : [])].sort((a, b) => b.avg - a.avg);
+}
 function drawWallTags() {
   if (!wallLayer) return;
   wallLayer.clearLayers();
-  if (!S.track || S.wallsWhy || !map?._loaded || map.getZoom() < 12) return;
-  const P = S.track.points, wr = R.wallRows(S.walls, S.climbs.map((c) => ({ start: c.start, end: c.end, cat: catOf(c) })));
-  const items = [...wr.rows, ...(map.getZoom() >= 14 ? [...wr.inner.values()] : [])].sort((a, b) => b.avg - a.avg);
+  const items = mapWallItems(), P = S.track?.points;
+  if (!items.length) return;
   const px = (d) => { const q = R.pointAt(P, d); return map.latLngToLayerPoint([q.lat, q.lon]); };
   const others = S.mapClimbs ? shown().map((c) => px(c.start)) : [];
   const placed = [];
@@ -1766,7 +1775,7 @@ function drawWallTags() {
     if (others.some((q) => q.distanceTo(at0) < 30) || placed.some((q) => q.distanceTo(at0) < 64)) continue;
     placed.push(at0);
     const q = R.pointAt(P, w.d), lab = `Muro ${int(w.avg * 100)} % en el km ${km(w.d)}`;
-    L.marker([q.lat, q.lon], { icon: L.divIcon({ className: 'mtag-wrap', iconSize: [0, 0], html: `<div class="mtag-map">MURO ${int(w.avg * 100)} %</div>` }), title: lab, alt: lab, keyboard: true, zIndexOffset: -300 })
+    L.marker([q.lat, q.lon], { icon: L.divIcon({ className: 'mtag-wrap', iconSize: [0, 0], html: `<div class="mtag-map">MURO ${int(w.avg * 100)} %</div>` }), title: lab, keyboard: true, zIndexOffset: -300 })
       .bindPopup(`<div class="wpop"><b>Muro ${pct(w.avg)} · km ${km(w.d)}</b><br>${wallLen(w.length)}${w.max > w.avg + 0.005 ? ` · máx. ${pct(w.max)}` : ''} · ${hm(at(w.d))}</div>`, { offset: [0, -14], autoPanPaddingTopLeft: [70, 20], autoPanPaddingBottomRight: [20, 20] })
       .on('click', () => focusAt(w.d))
       .addTo(wallLayer);

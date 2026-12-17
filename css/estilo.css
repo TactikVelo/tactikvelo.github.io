@@ -868,3 +868,4 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 .mtag-map::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--bad); border-right: 1px solid var(--navy); }
 .mtag-map::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 8px; background: var(--bad); transform: translateX(-50%); }
 .warrow.trk { width: 20px; height: 20px; }
+.mtag-wrap:focus-visible .mtag-map { outline: 2px solid var(--navy); outline-offset: 2px; }
