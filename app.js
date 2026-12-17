@@ -449,7 +449,7 @@ function dayChart(day, h, sel) {
   const lt = [tLo, (tLo + tHi) / 2, tHi].map((v) => `<text x="${DP.l - 4}" y="${yT(v) + 3}" text-anchor="end" style="fill:var(--k-temp-txt)">${int(v)}°</text>`).join('');
   const rt = [0, wHi / 2, wHi].map((v) => `<text x="${DW - DP.r + 4}" y="${yW(v) + 3}" style="fill:var(--k-viento-txt)">${int(v)}</text>`).join('');
   const cur = sel !== null && sel >= day && sel <= day + 86400000 ? `<line x1="${xs(sel)}" x2="${xs(sel)}" y1="${DP.t - 8}" y2="${base}" stroke="var(--text)" stroke-dasharray="4 3"/>` : '';
-  return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día">${ticks}${light}${bars}${line(temps, yT, 'var(--k-temp)')}${line(winds, yW, 'var(--k-viento)')}${lt}${rt}${cur}</svg>`;
+  return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día">${ticks}${light}${bars}${line(temps, yT, 'var(--k-temp)')}${line(winds, yW, 'var(--k-viento-txt)')}${lt}${rt}${cur}</svg>`;
 }
 function dayPick(ev) {
   const svg = ev.target.closest('#daychart'), r = svg.getBoundingClientRect(), day = +svg.dataset.day;
@@ -1587,17 +1587,18 @@ const keepOwn = () => !fuel().tomas || confirm('Esto rehace el plan automático 
 
 // ---------- Gráficas del tiempo en la ruta ----------
 const CHARTS = {
-  viento: { col: ['--k-viento', '--k-viento'], title: 'Viento', series: [['wind', 'Viento', 'km/h'], ['gust', 'Rachas', 'km/h']] },
-  temp: { col: ['--k-temp', '--k-temp'], title: 'Temperatura', series: [['temp', 'Temperatura', '°C'], ['feels', 'Sensación térmica', '°C']] },
+  viento: { col: ['--k-viento-txt', '--k-viento-txt'], title: 'Viento', series: [['wind', 'Viento', 'km/h'], ['gust', 'Rachas', 'km/h']] },
+  temp: { col: ['--k-temp-txt', '--k-temp-txt'], title: 'Temperatura', series: [['temp', 'Temperatura', '°C'], ['feels', 'Sensación térmica', '°C']] },
   lluvia: { col: ['--k-lluvia', '--muted'], title: 'Precipitación y nubes', series: [['rainProb', 'Prob. precipitación', '%'], ['clouds', 'Cobertura de nubes', '%']], range: [0, 100] },
-  humedad: { col: ['--k-lluvia', '--k-temp'], title: 'Humedad y punto de rocío', series: [['hum', 'Humedad', '%'], ['dew', 'Punto de rocío', '°C']] },
-  uv: { col: ['--k-luz'], title: 'Índice UV y luz diurna', series: [['uv', 'Índice UV', '']], daylight: true },
+  humedad: { col: ['--k-lluvia', '--k-temp-txt'], title: 'Humedad y punto de rocío', series: [['hum', 'Humedad', '%'], ['dew', 'Punto de rocío', '°C']] },
+  uv: { col: ['--k-luz-txt'], title: 'Índice UV y luz diurna', series: [['uv', 'Índice UV', '']], daylight: true },
   mm: { col: ['--k-lluvia'], title: 'Lluvia acumulada por hora', series: [['rain', 'Precipitación', 'mm']], min0: true },
 };
 const CW = 360, CH = 190, CP = { l: 34, r: 10, t: 24, b: 8 };
-const KIND_BG_STD = { cara: '#f3b4ae', lateral: '#f8d2ab', favor: '#a9dcb8', poco: '#dfe3e8' };
-const KIND_BG_CB = { cara: '#f2c2a0', lateral: '#f5e3a0', favor: '#a9cbe6', poco: '#dfe3e8' };
-const KIND_BG = new Proxy({}, { get: (_, k) => (S.cb ? KIND_BG_CB : KIND_BG_STD)[k] });
+// Fondo de viento de las gráficas: el color pleno del mapa (pal()) pintado con un tinte suave, así las líneas
+// conservan su contraste en los dos temas. Un solo grupo con opacidad evita costuras entre polígonos.
+const WIND_TINT = 0.2;
+const windTint = (k) => `color-mix(in srgb, ${pal()[k] || pal().poco} ${Math.round(WIND_TINT * 100 + 15)}%, var(--card))`;
 const serCol = (c, si) => `var(${c.col?.[si] || c.col?.[0] || '--k-viento'})`;
 function niceTicks(lo, hi, n = 4) {
   const span = hi - lo || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
@@ -1623,11 +1624,13 @@ function chartSvg(id) {
   if (S.bgProfile) {
     const t = S.track, P = t.points, N = 160, eh = (t.maxEle - t.minEle) || 1;
     const ey = (e) => base - ((e - t.minEle) / eh) * (base - CP.t) * 0.85;
+    g += `<g style="opacity:${WIND_TINT}">`;
     for (let k = 0; k < N; k++) {
       const d1 = (k / N) * t.distance, d2 = ((k + 1) / N) * t.distance, w = wxAt((d1 + d2) / 2);
       const x1 = tx(R.timeAt(P, S.tl.t, d1)), x2 = tx(R.timeAt(P, S.tl.t, d2));
-      g += `<polygon points="${x1.toFixed(1)},${base} ${x1.toFixed(1)},${ey(R.pointAt(P, d1).es).toFixed(1)} ${x2.toFixed(1)},${ey(R.pointAt(P, d2).es).toFixed(1)} ${x2.toFixed(1)},${base}" fill="${KIND_BG[w?.rel?.kind] || '#dde3e8'}" stroke="none" opacity=".75"/>`;
+      g += `<polygon points="${x1.toFixed(1)},${base} ${x1.toFixed(1)},${ey(R.pointAt(P, d1).es).toFixed(1)} ${x2.toFixed(1)},${ey(R.pointAt(P, d2).es).toFixed(1)} ${x2.toFixed(1)},${base}" fill="${pal()[w?.rel?.kind] || pal().poco}" stroke="none"/>`;
     }
+    g += '</g>';
   }
   if (c.daylight) A.forEach((w, i) => { if (i < A.length - 1 && w.isDay) g += `<rect x="${tx(w.eta - S.start)}" y="${CP.t - 9}" width="${tx(A[i + 1].eta - S.start) - tx(w.eta - S.start) + .5}" height="5" fill="var(--k-luz)"/>`; });
   const grid = ticks.map((v) => `<line x1="${CP.l}" x2="${CW - CP.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${CP.l - 4}" y="${y(v) + 3.5}" text-anchor="end">${nf1.format(v).replace(/,0$/, '')}</text>`).join('');
@@ -1670,7 +1673,7 @@ function chartsHtml() {
     return `<div class="wblock">
       <div class="whead"><select data-chart="${ci}" aria-label="Cambiar gráfica">${Object.entries(CHARTS).map(([k, v]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${v.title}</option>`).join('')}</select>
         <button class="linkbtn small" data-act="chart-del" data-i="${ci}">Ocultar</button></div>
-      <div class="legend">${c.series.map(([, l], si) => `<span><i class="${si ? 'dash' : ''}" style="${si ? 'color' : 'background'}:${serCol(c, si)}"></i>${l}</span>`).join('')}${c.daylight ? '<span><i style="background:var(--k-luz)"></i>Luz diurna</span>' : ''}${S.bgProfile ? ['cara', 'lateral', 'poco', 'favor'].map((k) => sw(KIND_BG[k], `Viento: ${KIND[k].toLowerCase()}`)).join('') : ''}</div>
+      <div class="legend">${c.series.map(([, l], si) => `<span><i class="${si ? 'dash' : ''}" style="${si ? 'color' : 'background'}:${serCol(c, si)}"></i>${l}</span>`).join('')}${c.daylight ? '<span><i style="background:var(--k-luz)"></i>Luz diurna</span>' : ''}${S.bgProfile ? ['cara', 'lateral', 'poco', 'favor'].map((k) => sw(windTint(k), `Viento: ${KIND[k].toLowerCase()}`)).join('') : ''}</div>
       ${read}${chartSvg(id)}</div>`;
   }).join('');
   const left = Object.keys(CHARTS).filter((k) => !S.charts.includes(k));
