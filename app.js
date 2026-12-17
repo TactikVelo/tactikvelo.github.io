@@ -2227,12 +2227,12 @@ function hrText(r) {
   return { ttl, det, edit };
 }
 function hojaRutaHtml(tomas) {
-  const P = S.track.points, rows = R.hojaRutaRows(hojaRutaInput(tomas)).map((r) => ({ ...r, ms: R.timeAt(P, S.tl.t, r.d) }));
+  // aquí solo las tomas (y las paradas donde se come): lo demás se ve en el perfil y en la barra de arriba
+  const P = S.track.points, rows = R.hojaRutaRows(hojaRutaInput(tomas)).filter((r) => r.kind === 'toma' || (r.kind === 'station' && r.grams > 0)).map((r) => ({ ...r, ms: R.timeAt(P, S.tl.t, r.d) }));
   const tot = R.fuelTotals(tomas, foodsById(), S.tl.total, { gph: S.gph, drink: drinkObj() });
   const row = (r) => {
     const { ttl, det, edit } = hrText(r), kindTxt = KIND_SHORT;
-    const w = r.kind === 'start' || r.kind === 'finish' ? null : wxAt(r.d);
-    const meteo = w && w.wind !== undefined ? `<span class="hr-w">${int(w.wind)} km/h ${kindTxt(w.rel.kind)}${w.temp !== null && w.temp !== undefined ? ` · ${int(w.temp)} °C` : ''}</span>` : '';
+    const meteo = '';
     return `<li class="hr-row hr-${r.kind}"><button type="button" class="hr-b" data-act="hr-go" data-d="${Math.round(r.d)}"><span class="hr-km num">KM ${km(r.d)} <i>//</i> ${hm(at(r.d))}</span><b class="hr-t">${ttl}</b>${det ? `<small class="hr-d">${det}</small>` : ''}${meteo}</button>${edit !== null && edit !== undefined ? `<button type="button" class="hr-edit" data-act="toma-open" data-i="${edit}">Cambiar</button>` : ''}</li>`;
   };
   const lis = R.hojaRutaHours(rows, tot.hours).map((g) => {
