@@ -69,7 +69,8 @@ const wpType = (id) => WP_TYPES.find((t) => t[0] === id) || WP_TYPES[WP_TYPES.le
 const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   chevup: 'M6 15l6-6 6 6',
   chevdn: 'M6 9l6 6 6-6',
-  hist: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  hist: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
   route: 'M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7',
   map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14',
   wind: 'M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5',
@@ -1995,6 +1996,47 @@ let WMEMO = null;
 let SMART_UNDO = null;
 let SMART_SHOWN = null;   // id de la ruta en la que se ha pulsado «Plan inteligente»: ahí se enseña qué ha decidido
 const undoOk = () => !!SMART_UNDO && SMART_UNDO.id === S.id;
+/** Cuándo se creó la táctica de cada ruta (solo en esta sesión): es lo que enseña la barra de estado. */
+const TAC_AT = {};
+/** Lo que el usuario tiene a mano y la táctica pisaría. */
+function tacticaOwn() {
+  const F = fuel();
+  return [F.tomas ? 'tus tomas' : '', F.hourOn ? 'tu hora tipo (se desactiva)' : '', drinkMode() === 'manual' && F.refills.length ? 'tus rellenos' : '', F.bottlesMode === 'manual' ? 'tus bidones' : '', meanTemp() !== null && F.mlh ? 'tus ml/h' : '', meanTemp() !== null && !F.naAuto && F.naTarget ? 'tu sodio' : ''].filter(Boolean);
+}
+/** «Crear táctica»: si no hay nada tuyo, lo hace todo sin preguntar; si lo hay, deja elegir entre rehacer solo las tomas o todo. */
+function tacticaStart(fromHeader = false) {
+  if (!S.track) return;
+  const own = tacticaOwn(), F = fuel();
+  if (!own.length) return tacticaRun('all', fromHeader);
+  dialog.innerHTML = `<div class="dlg"><h3>Crear táctica <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
+    <p class="hint">Tienes puesto a mano: <b>${esc(own.join(', '))}</b>. La táctica decide con tu ruta y el tiempo las tomas, cuánta agua bebes, los bidones, los rellenos y el sodio, y respeta tu despensa, el tamaño de tus bidones y las fuentes que descartes. Puedes deshacerlo justo después.</p>
+    ${F.tomas ? `<button type="button" class="btn block" data-act="tactica-run" data-m="tomas" data-h="${fromHeader ? 1 : 0}">Solo las tomas<small>Rehace las tomas con tu despensa y mantiene lo demás</small></button>` : ''}
+    <button type="button" class="btn go block" data-act="tactica-run" data-m="all" data-h="${fromHeader ? 1 : 0}" style="margin-top:.5rem">Todo<small>Pierdes ${esc(own.join(', '))}</small></button>
+    <button type="button" class="btn ghost block" data-act="close" style="margin-top:.5rem">Cancelar</button></div>`;
+  dialog.showModal();
+}
+function tacticaRun(mode, fromHeader = false) {
+  const F = fuel();
+  const hadOnly = mode === 'tomas' && !F.tomas && S.feeding;   // nada que rehacer: no se guarda instantánea
+  if (!hadOnly) SMART_UNDO = { id: S.id, fuel: JSON.parse(JSON.stringify(F)), feedMode: S.feedMode, feeding: S.feeding, expTomas: S.exp.tomas, tacAt: TAC_AT[S.id], what: mode === 'tomas' ? 'tomas' : 'táctica' };
+  if (mode === 'tomas') {
+    S.feeding = true; S.exp.tomas = true; F.tomas = null; TAC_AT[S.id] = Date.now();
+    update();
+    return toast(`Tomas rehechas con lo que llevas: ${feeding().length}. Tu hora, rellenos, bidones y sodio siguen como estaban.`);
+  }
+  S.feedMode = 'smart'; S.feeding = true; S.exp.tomas = true;
+  F.tomas = null; F.hourOn = false; F.drinkMode = 'smart'; F.refills = [];
+  if (meanTemp() !== null) { F.mlh = null; F.naTarget = null; }   // sin previsión no hay con qué sustituir lo tuyo
+  F.naAuto = F.naAuto || meanTemp() !== null || !(F.naTarget > 0); F.bottlesMode = 'smart'; BKEY = null;
+  if (F.refillWith === 'igual' || F.refillWith === 'agua') F.refillWith = F.refillPowder ? 'igual' : 'agua';   // por defecto, agua; con polvo si lo marcas
+  SMART_SHOWN = S.id; S.open['f-plan'] = true; S.open.avit = true; TAC_AT[S.id] = Date.now();
+  if (!S.fountains) fetchFountains();
+  update();
+  const tk = feeding(), mv = tk.filter((x) => x.moved).length, w = refillsNow().length, na = naTargetNow(), nb = R.bottleSpans(drinkObj(), S.tl.total).filter((x) => !x.dry).length;
+  toast(`Táctica creada: ${tk.length} tomas${mv ? ` (${mv} movida${mv > 1 ? 's' : ''} para esquivar rampas y bajadas)` : ''}, ${nb ? `${nb > 1 ? `${nb} bidones` : '1 bidón'} (${F.bottles.length} al salir)` : 'sin bidones'}${w ? `, ${w} relleno${w > 1 ? 's' : ''} de agua` : ''}${na ? `, sodio hacia ${na} mg/h` : ''}.`);
+  if (!tk.length) { toast('Táctica creada sin tomas: no hay nada marcado en tu despensa. Marca lo que llevas.', true); goTo('f-despensa'); return; }
+  if (fromHeader) goTo('f-plan');   // desde la cabecera no se ve la sección 4: se enseña qué ha decidido
+}
 /** Rellenos propuestos por la app (memorizados): no pueden llamar a refillsNow, que los usa. */
 function smartWaterNow() {
   const F = fuel(), P = S.track.points, tl = S.tl.t, T = S.tl.total;
@@ -2435,12 +2477,14 @@ function fuelHtml(tomas) {
       ${hp.slots.some((x) => x.min < 10) ? '<p class="hint">En la primera hora no se pone ninguna toma antes del minuto 10 (acabas de salir); a partir de la segunda hora sí salen. Tampoco se pone ninguna en los últimos 10 minutos.</p>' : ''}
       ${hp.slots.length ? `<p class="hint">Cada hora: <b>${int(hpHc)} g</b> de comida${hcPerH ? ` + unos ${int(hcPerH)} g/h de bebida` : ''} = <b>${int(hpHc + hcPerH)} g</b> de tu objetivo de ${S.gph} g/h.</p>` : '<p class="hint">Añade una toma y los alimentos que sueles tomar a ese minuto de cada hora (por ejemplo, a los 15 min, 2 dátiles).</p>'}
       ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
-      ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Refrescar el plan».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
+      ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Crear táctica».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
       <label class="check"><input type="checkbox" data-hour="terrain" ${hp.terrain ? 'checked' : ''}> Mover cada toma hasta 8 min para no caer en una bajada ni en una rampa dura</label>` : '<p class="hint">Si solo llevas dos o tres alimentos, defines una hora y se repite: así sabes qué toca a cada minuto.</p>'}`;
   const repartoFA = `${FA('reparto', 'Reparto de las tomas', true, false, F.tomas ? 'a mano' : hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'reparto inteligente' : `cada ${S.every} min`)}`;
-  const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano</span>` : `<span class="fb-st">Plan al día · ${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g</span>`;
+  const nT = `${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g`;
+  const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano: tus cambios de despensa y de objetivo no llegan a las tomas hasta que crees la táctica.</span>`
+    : TAC_AT[S.id] ? `<span class="fb-st">Táctica creada ${hm(TAC_AT[S.id])} · ${nT}</span>` : `<span class="fb-st">Plan al día · ${nT}</span>`;
   return `
-    <div class="fuelbar"><button class="btn small go" data-act="smart-all" aria-label="Plan inteligente">${svg('bolt')}<span class="lbl-pi">Plan inteligente</span></button>${undoOk() ? '<button class="btn small ghost" data-act="smart-undo">Deshacer</button>' : ''}<button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh" aria-label="Refrescar el plan">${ic('refresh')}<span class="lbl-rf"> Refrescar el plan</span></button>${fbSt}</div>
+    <div class="fuelbar"><button class="btn small go" data-act="tactica">${svg('bolt')}<span>Crear táctica</span></button>${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'táctica'}</button>` : ''}${fbSt}</div>
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
     <div class="row fsub-all">${foldBtns('fsub-all', 'bloques')}</div>
     ${planHtml}
@@ -2466,7 +2510,7 @@ function fuelHtml(tomas) {
     <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`}
     ${hpUse ? '' : `<details class="more"><summary>Cómo hace el plan</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.feedMode === 'smart' && S.fuelCad ? S.fuelCad : S.every} minutos${S.feedMode === 'smart' ? (S.fuelCad && S.fuelCad !== S.every ? ` (ajustado a lo que llevas, para repartir unidades enteras; tú tienes puesto ${S.every})` : '') + '. Cada toma va donde mejor sienta: rodando en llano o en una bajada suave, y unos 5 a 30 minutos antes de un puerto largo, para llegar con energía. Se mueve (hasta unos 20 minutos) para no caer en una bajada rápida ni en una rampa dura, y los huecos quedan parejos' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; si marcas pastillas de sales, las reparte para llegar a tu objetivo de sodio (o, sin objetivo, una cada hora con calor y cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>`}
     ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
-    ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Refrescar el plan», arriba, para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
+    ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Crear táctica» para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
 
     ${FA('paradas', 'Paradas y avituallamientos', sts.length > 0, false, sts.length ? `${sts.length} parada${sts.length === 1 ? '' : 's'}` : 'ninguna', 'En la ruta')}
@@ -2627,7 +2671,8 @@ function renderRest() {
   const tomas = S.feeding ? feeding() : [];
   const avit = S.feeding ? fuelHtml(tomas) : `<div class="avit-empty"><span class="eyebrow">Tu salida dura</span><b class="num">${dur(S.tl.total)}</b>
       <ol class="steps"><li><span class="num">01</span>Objetivo de hidratos por hora</li><li><span class="num">02</span>Lo que llevas: despensa y bidones</li><li><span class="num">03</span>Qué tomar y cuándo, en la hoja de ruta</li></ol>
-      <button class="btn go block" data-act="feed-on">Calcular el plan</button></div>`;
+      <button class="btn go block" data-act="tactica">${svg('bolt')}<span>Crear táctica</span></button>
+      <button class="btn ghost block" data-act="feed-on" style="margin-top:.5rem">Ajustarlo yo primero</button></div>`;
 
   const name15 = S.name.slice(0, 15), usedF = usedFountains();
   const keepList = document.getElementById('fpick')?.scrollTop;
@@ -3123,6 +3168,7 @@ function closeMenu() {
 function planChrome(on) {
   document.getElementById('menubtn').hidden = !on; document.querySelector('.brandstatic').hidden = on;
   const c = document.getElementById('change'); c.hidden = !on; if (!c.firstChild) c.innerHTML = ic('share');
+  const t = document.getElementById('tacbtn'); t.hidden = !on; if (!t.firstChild) t.innerHTML = `${ic('bolt')}<span>Táctica</span>`;
   if (!on) closeMenu();
 }
 /** Va a una sección o a uno de sus bloques, abriéndolos antes y sin dejarlos tapados por la cabecera. */
@@ -3607,29 +3653,16 @@ document.addEventListener('click', async (e) => {
   else if (act === 'hour-add-slot') hourEdit((h) => { const used = new Set(h.slots.map((x) => x.min)); h.slots.push({ min: [15, 45, 0, 30, 5, 10, 20, 25, 35, 40, 50, 55].find((m) => !used.has(m)) ?? 0, items: [] }); h.slots.sort((x, y) => x.min - y.min); });
   else if (act === 'hour-del-slot') hourEdit((h) => { h.slots.splice(+b.dataset.s, 1); });
   else if (act === 'hour-step') hourEdit((h) => { const sl = h.slots[+b.dataset.s], it = sl?.items[+b.dataset.i]; if (!it) return; it.n += +b.dataset.d; if (it.n < 1) sl.items.splice(+b.dataset.i, 1); else it.n = Math.min(6, it.n); });
-  else if (act === 'smart-all') {
-    const F = fuel();
-    const own = [F.tomas ? 'tus tomas' : '', F.hourOn ? 'tu hora tipo (se desactiva)' : '', drinkMode() === 'manual' && F.refills.length ? 'tus rellenos' : '', F.bottlesMode === 'manual' ? 'tus bidones' : '', meanTemp() !== null && F.mlh ? 'tus ml/h' : '', meanTemp() !== null && !F.naAuto && F.naTarget ? 'tu sodio' : ''].filter(Boolean);
-    if (own.length && !confirm(`El plan inteligente decide con tu ruta y el tiempo las tomas, cuánta agua bebes, los bidones, los rellenos y el sodio, y se pierde ${own.join(', ')}. Respeta tu despensa, el tamaño de tus bidones, los sitios de la bici y las fuentes que descartes. Puedes deshacerlo justo después. ¿Seguir?`)) return;
-    SMART_UNDO = { id: S.id, fuel: JSON.parse(JSON.stringify(F)), feedMode: S.feedMode, feeding: S.feeding, expTomas: S.exp.tomas };
-    S.feedMode = 'smart'; S.feeding = true; S.exp.tomas = true;
-    F.tomas = null; F.hourOn = false; F.drinkMode = 'smart'; F.refills = [];
-    if (meanTemp() !== null) { F.mlh = null; F.naTarget = null; }   // sin previsión no hay con qué sustituir lo tuyo
-    F.naAuto = F.naAuto || meanTemp() !== null || !(F.naTarget > 0); F.bottlesMode = 'smart'; BKEY = null;
-    if (F.refillWith === 'igual' || F.refillWith === 'agua') F.refillWith = F.refillPowder ? 'igual' : 'agua';   // por defecto, agua; con polvo si lo marcas
-    SMART_SHOWN = S.id; S.open['f-plan'] = true; S.open.avit = true;
-    if (!S.fountains) fetchFountains();
-    update();
-    const tk = feeding(), mv = tk.filter((x) => x.moved).length, w = refillsNow().length, na = naTargetNow(), nb = R.bottleSpans(drinkObj(), S.tl.total).filter((x) => !x.dry).length;
-    toast(`Plan inteligente: ${tk.length} tomas${mv ? ` (${mv} movida${mv > 1 ? 's' : ''} para esquivar rampas y bajadas)` : ''}, ${nb ? `${nb > 1 ? `${nb} bidones` : '1 bidón'} (${F.bottles.length} al salir)` : 'sin bidones'}${w ? `, ${w} relleno${w > 1 ? 's' : ''} de agua` : ''}${na ? `, sodio hacia ${na} mg/h` : ''}.`);
-  }
+  else if (act === 'smart-all' || act === 'tactica') tacticaStart(b.id === 'tacbtn');
+  else if (act === 'tactica-run') { dialog.close(); tacticaRun(b.dataset.m, b.dataset.h === '1'); }
   else if (act === 'smart-undo') {
     if (!undoOk()) { SMART_UNDO = null; return update(); }
     SMART_SHOWN = null;
-    S.fuel = SMART_UNDO.fuel; S.feedMode = SMART_UNDO.feedMode; S.feeding = SMART_UNDO.feeding; S.exp.tomas = SMART_UNDO.expTomas; SMART_UNDO = null;
-    update(); toast('Plan inteligente deshecho');
+    S.fuel = SMART_UNDO.fuel; S.feedMode = SMART_UNDO.feedMode; S.feeding = SMART_UNDO.feeding; S.exp.tomas = SMART_UNDO.expTomas;
+    if (SMART_UNDO.tacAt) TAC_AT[S.id] = SMART_UNDO.tacAt; else delete TAC_AT[S.id];
+    const what = SMART_UNDO.what; SMART_UNDO = null;
+    update(); toast(what === 'tomas' ? 'Tomas deshechas' : 'Táctica deshecha');
   }
-  else if (act === 'fuel-refresh') { const F = fuel(); if (!F.tomas) return toast('El plan ya está al día con tu despensa'); if (!confirm('Se rehace el plan con los alimentos que llevas y se pierden los cambios que hayas hecho en las tomas. ¿Seguir?')) return; F.tomas = null; update(); toast('Plan rehecho con tu despensa'); }
   else if (act === 'refill-add') {
     const undo = manualTry();
     if (!addRefillAt(+b.dataset.d, b.dataset.name || '')) { undo(); return toast('Ahí ya tienes un relleno o un bidón', true); }
