@@ -2228,7 +2228,6 @@ function fuelHtml(tomas) {
       <div class="tg"><span class="lbl">Sudas</span><div class="seg mini">${[['low', 'Poco'], ['normal', 'Normal'], ['high', 'Mucho']].map(([k, l]) => `<button type="button" data-act="sweatml" data-v="${k}" class="${fluidSweat() === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <p class="hint">${fl ? `Referencia general con ${int(tC)} °C de media prevista: <b>${fl.lo}–${fl.hi} ml/h</b>. Bebe según la sed, dentro del rango, y no acabes pesando más que al salir.` : 'Sin previsión de temperatura: pon tú cuánto bebes.'}</p>
       ${F.mlh ? `<button class="chipbtn" data-act="fluid-auto">Usar el orientativo (${fl ? fl.mid : 500} ml/h)</button>` : ''}
-      ${F.mlh > 1000 ? '<p class="warn-inline">Más de 1.000 ml/h solo si te has pesado antes y después y sudas tanto, y con sodio: beber de más con agua sola puede causar hiponatremia.</p>' : ''}
       <p class="hint">Para ${nf1.format(hrs)} h necesitas unos <b>${nf1.format(drink.need / 1000)} l</b>. ${nB ? `Entre los que llevas y los que coges, ${nB === 1 ? '1 bidón' : `${nB} bidones`} (${nf1.format(drink.capacity / 1000)} l${drink.over > 0 ? `; en la bici caben ${holders}` : ''})${drink.runOut === null ? (nRef ? `; con ${nRef === 1 ? 'el relleno' : `los ${nRef} rellenos`} de abajo te llega` : ', te llega sin rellenar') : ', y aun así no llega: mira abajo dónde te quedas sin agua'}.` : 'Añade al menos un bidón.'}</p>
     </div>
     <p class="${drink.runOut !== null ? 'bad' : ''}">${drink.runOut !== null
