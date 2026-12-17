@@ -769,3 +769,84 @@ test('avituallamiento con «solo lo que llevo»: no se gasta todo en las primera
   assert.ok(units[0] <= 2, `primera toma ${units}`);
   assert.ok(units.reduce((a, b) => a + b, 0) <= 5);
 });
+
+test('paradas concretas: el rato parado se suma a lo que viene después y no mueve la llegada a la parada', () => {
+  const t = R.buildTrack(perfil(60, () => 100).points);
+  const base = R.timeline(t.points, { flatKmh: 27 });
+  const con = R.timeline(t.points, { flatKmh: 27, dwells: [{ d: 20000, min: 30 }] });
+  assert.ok(Math.abs(con.total - base.total - 30 * 60000) < 1000, `total ${con.total - base.total}`);
+  assert.ok(Math.abs(R.timeAt(t.points, con.t, 20000) - R.timeAt(t.points, base.t, 20000)) < 30000, 'llegada a la parada');
+  assert.ok(R.timeAt(t.points, con.t, 40000) - R.timeAt(t.points, base.t, 40000) > 29 * 60000);
+});
+
+test('una parada donde te traen comida entra en el plan en su km y el resto se ajusta', () => {
+  const t = R.buildTrack(perfil(100, () => 100).points);
+  const tl = R.timeline(t.points, { flatKmh: 26 });
+  const foods = R.FOODS_DEFAULT.filter((f) => ['gel', 'barrita', 'platano'].includes(f.id));
+  const st = { d: 50000, ms: R.timeAt(t.points, tl.t, 50000), name: 'Casa', food: 'trae', bring: [{ name: 'Arroz y pollo', g: 150, hc: 45, na: 400 }] };
+  const sin = R.fuelPlan(t.points, tl.t, { gph: 60, everyMin: 30, foods });
+  const con = R.fuelPlan(t.points, tl.t, { gph: 60, everyMin: 30, foods, stations: [st] });
+  const tk = con.find((x) => x.station);
+  assert.ok(tk && Math.abs(tk.ms - st.ms) < 1000);
+  assert.equal(tk.items[0].hc, 45);
+  assert.equal(tk.items[0].name, 'Arroz y pollo');
+  const hc = (pl) => pl.reduce((a, x) => a + x.items.reduce((b, i) => b + (i.hc ?? R.FOODS_DEFAULT.find((f) => f.id === i.id).hc * i.n), 0), 0);
+  assert.ok(hc(con) < hc(sin) + 40, `con ${hc(con)} sin ${hc(sin)}`); // lo que te traen sustituye comida tuya
+  // sin hidratos escritos no cuenta: se comporta como «lo mío»
+  const vacio = R.fuelPlan(t.points, tl.t, { gph: 60, everyMin: 30, foods, stations: [{ ...st, bring: [{ name: 'Nada', hc: 0 }] }] });
+  assert.ok(!vacio.some((x) => x.items.some((i) => i.id === R.AVIT_FOOD.id)));
+  // un enlace ajeno: acota lo que trae
+  const lim = R.cleanBring([{ name: '<b>x</b>'.repeat(10), hc: 9999, na: -5, g: 'a' }])[0];
+  assert.ok(lim.name.length <= 20 && !/[<>]/.test(lim.name));
+  assert.deepEqual([lim.g, lim.hc, lim.na], [0, 300, 0]);
+});
+
+test('enlace del plan: lo que te traen en una parada y el rato parado viajan en el enlace y se acotan', async () => {
+  const t = R.buildTrack(perfil(60, () => 100).points);
+  const plan = { name: 'Fondo', start: Date.UTC(2031, 5, 1, 7), wps: [
+    { d: 30000, type: 'oficial', name: 'Bar', food: 'trae', stop: 15, water: true, bring: [{ name: 'Arroz y pollo', g: 150, hc: 45, na: 400 }] },
+    { d: 40000, type: 'oficial', name: 'Raro', food: 'trae', stop: 99999, bring: [{ name: 'x', hc: 9999 }] },
+  ] };
+  const back = await R.decodePlan(await R.encodePlan(plan, t.points, { max: 200 }));
+  const [a, b] = back.wps.filter((w) => w.type === 'oficial');
+  assert.equal(a.food, 'trae');
+  assert.equal(a.stop, 15);
+  assert.deepEqual(a.bring[0], { name: 'Arroz y pollo', g: 150, hc: 45, na: 400 });
+  assert.ok(!b.stop || b.stop <= 180);
+  assert.ok(b.bring.every((i) => i.hc <= 300));
+});
+
+test('paradas entre dos puntos: se llega a su hora, la posición no avanza mientras dura y luego sigue', () => {
+  // puntos cada 1 km y una parada de 30 min en el km 40,4 (entre dos puntos)
+  const t = R.buildTrack(perfil(60, () => 100).points);
+  const base = R.timeline(t.points, { flatKmh: 27 });
+  const con = R.timeline(t.points, { flatKmh: 27, dwells: [{ d: 40400, min: 30 }] });
+  const llega = R.timeAt(t.points, con.t, 40400), antes = R.timeAt(t.points, base.t, 40400);
+  assert.ok(Math.abs(llega - antes) < 1000, `llegada ${(llega - antes) / 60000} min de más`);
+  assert.ok(Math.abs(R.distAtTime(t.points, con.t, llega + 10 * 60000) - 40400) < 1, 'parado');
+  assert.ok(Math.abs(R.distAtTime(t.points, con.t, llega + 30 * 60000) - 40400) < 5, 'al terminar');
+  assert.ok(R.distAtTime(t.points, con.t, llega + 35 * 60000) > 40400);
+  assert.ok(Math.abs(R.timeAt(t.points, con.t, 41000) - R.timeAt(t.points, base.t, 41000) - 30 * 60000) < 1000);
+  // las tomas automáticas dentro del rato parado se quitan
+  const tomas = [{ ms: 100 }, { ms: 1000 }, { ms: 1200 + 20 * 60000 }, { ms: 1200 + 60 * 60000 }];
+  const st = { ms: 1200, d: 1, food: 'mio', name: 'Bar', stop: 45 };
+  const out = R.stationTomas(tomas, [st]);
+  assert.ok(!out.some((x) => !x.station && x.ms > 1200 && x.ms < 1200 + 45 * 60000), JSON.stringify(out.map((x) => x.ms)));
+});
+
+test('chuleta: solo salen los puntos de agua que usas, sin duplicados, y la parada gana al relleno', () => {
+  const w = R.usedWater({ refills: [{ d: 30000, ms: 1, name: 'Fuente de X' }, { d: 30100, ms: 1, name: 'otra' }, { d: 60000, ms: 2, name: 'Rellenar bidones' }], stations: [{ d: 60100, ms: 2, name: 'Avit 1' }] });
+  assert.deepEqual(w.map((x) => [x.d, x.name, x.src]), [[30000, 'Fuente de X', 'relleno'], [60100, 'Avit 1', 'parada']]);
+  assert.deepEqual(R.usedWater({}), []);
+});
+
+test('chuleta de tubo: filas por km, la toma de una parada es una sola fila y el agua de la parada no se repite', () => {
+  const stops = [{ d: 50000, ms: 5, name: 'Bar', stop: 15, water: true }, { d: 80000, ms: 8, name: 'Meta volante', stop: 0, water: false }];
+  const tomas = [{ d: 20000, ms: 2, text: 'Gel + Barrita', grams: 45 }, { d: 50000, ms: 5, text: 'Arroz y pollo', grams: 45, station: 'Bar' }];
+  const water = R.usedWater({ refills: [{ d: 35000, ms: 3, name: 'Fuente de X' }], stations: [stops[0]] });
+  const rows = R.tubeRows({ tomas, stops, water, puertos: [{ d: 20000, ms: 2, n: 1, name: 'Subida 1', len: 4000, avg: 0.06 }] });
+  assert.deepEqual(rows.map((r) => [r.kind, r.d]), [['puerto', 20000], ['toma', 20000], ['agua', 35000], ['parada', 50000], ['parada', 80000]]);
+  const bar = rows.find((r) => r.title === 'Bar');
+  assert.equal(bar.eat, 'Arroz y pollo'); assert.equal(bar.stop, 15); assert.ok(bar.water);
+  assert.equal(R.tubeRows({}).length, 0);
+});

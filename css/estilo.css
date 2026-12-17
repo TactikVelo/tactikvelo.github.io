@@ -244,3 +244,19 @@ dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: in
 .chipsrow { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .6rem; }
 .chipbtn svg.ic { width: 1em; height: 1em; margin-right: .3rem; vertical-align: -.12em; }
 @media (max-width: 380px) { .bottle { grid-template-columns: 28px 1fr 1fr; } .bottle label:nth-of-type(3) { grid-column: 2 / -1; } }
+
+/* ---------- lo que te traen en un avituallamiento ---------- */
+.bring { margin-top: .5rem; padding: .6rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.bring .brow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .3rem .5rem; margin: .4rem 0 .7rem; align-items: end; }
+.bring .brow > input[type=text] { grid-column: 1 / -1; min-height: 44px; }
+.bring .brow label { display: flex; flex-direction: column; gap: .15rem; font-size: .72rem; color: var(--muted); min-width: 0; }
+.bring .unit { display: flex; align-items: center; gap: .25rem; color: var(--text); font-size: .85rem; }
+.bring .brow input, .bring select { min-height: 44px; width: 100%; }
+.bring .brow .chipbtn { grid-column: 1 / -1; justify-self: start; }
+.bring .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.bring .row select { flex: 1 1 10rem; min-width: 0; }
+.mini-list.stations > li { flex-wrap: wrap; }
+.mini-list.stations > li > .bring, .mini-list.stations .bring { flex-basis: 100%; }
+@media (max-width: 380px) { .bring .brow { grid-template-columns: 1fr 1fr; } }
+.mini-list.fuentes > li { flex-wrap: wrap; row-gap: .3rem; }
+.mini-list.fuentes > li .btn.small { margin-left: auto; min-height: 44px; }

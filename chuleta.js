@@ -5,17 +5,19 @@ import { BRAND, drawMark } from './brand.js';
 
 const W = 900, M = 40;
 const C = { ink: '#17181b', muted: '#5c6068', line: '#e4e2dc', accent: '#0B111E', sil: '#e7e5df', red: '#c1121f', blue: '#1e88e5', band: '#f3f2ee' };
-const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const hm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+export const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+export const hm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const nf1 = (v) => v.toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-const kmf = (m) => nf1(m / 1000);
+export const kmf = (m) => nf1(m / 1000);
 
-function wrap(ctx, text, maxW, maxLines = 3) {
+export function wrap(ctx, text, maxW, maxLines = 3) {
   const words = String(text).split(/\s+/), lines = [];
   let cur = '';
   for (const w of words) {
     const t = cur ? `${cur} ${w}` : w;
     if (ctx.measureText(t).width <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; }
+    // una palabra sola más ancha que la columna se parte por letras para que no se salga
+    while (ctx.measureText(cur).width > maxW && cur.length > 1) { let k = cur.length - 1; while (k > 1 && ctx.measureText(cur.slice(0, k)).width > maxW) k--; lines.push(cur.slice(0, k)); cur = cur.slice(k); }
   }
   if (cur) lines.push(cur);
   if (lines.length > maxLines) { lines.length = maxLines; let l = lines[maxLines - 1]; while (ctx.measureText(`${l}…`).width > maxW && l.length > 1) l = l.slice(0, -1); lines[maxLines - 1] = `${l}…`; }

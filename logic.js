@@ -509,23 +509,37 @@ export const makeBottles = (n, ml, food) => Array.from({ length: n }, () => ({ m
 
 // ---------- Avituallamientos de la carrera ----------
 /** «Alimento» de una toma que se come en el avituallamiento: no sale de lo que llevas; sus gramos van en cada toma (`hc`). */
+/** Lo que te traen en un avituallamiento: [{ name, g (peso), hc, na, p (hidratos por 100 g, si salen del peso) }], acotado (viene también de enlaces ajenos). */
+export function cleanBring(list) {
+  const num = (v, a, b) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, Math.round(v))) : 0);
+  return (Array.isArray(list) ? list : []).slice(0, 6).filter((x) => x && typeof x === 'object').map((x) => ({
+    name: String(x.name ?? '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 20), g: num(x.g, 0, 2000), hc: num(x.hc, 0, 300), na: num(x.na, 0, 3000),
+    ...(typeof x.p === 'number' && Number.isFinite(x.p) && x.p >= 0 && x.p <= 100 ? { p: x.p } : {}) }));
+}
+/** Hidratos aproximados por 100 g de algunos alimentos cocinados, para calcular lo que te traen a partir del peso (orientativo). */
+export const BRING_PRESETS = [
+  { id: 'arroz', name: 'Arroz cocido', p: 28 }, { id: 'pasta', name: 'Pasta cocida', p: 25 }, { id: 'patata', name: 'Patata cocida', p: 17 },
+  { id: 'pan', name: 'Pan', p: 50 }, { id: 'platano', name: 'Plátano', p: 23 }, { id: 'pollo', name: 'Pollo, huevo o jamón (sin hidratos)', p: 0 },
+];
 export const AVIT_FOOD = { id: 'avit', name: 'Del avituallamiento', abbr: 'Avit', icon: '🏁', kind: 'solido', hc: 0, na: 0, caf: 0 };
 /**
- * Tomas encajadas en los avituallamientos donde se para a comer (`food` 'mio': lo tuyo; 'suyo': lo que dan):
+ * Tomas encajadas en los avituallamientos donde se para a comer (`food` 'mio': lo tuyo; 'suyo': lo que dan; 'trae': lo que te traen, en `bring`):
  * la toma más cercana (a menos de `winMin` min) se mueve allí; si no hay ninguna, se añade una. Las demás tomas
  * que quedan a menos de `gapMin` min de un avituallamiento se quitan (ya se come allí).
  * `stations`: [{ ms, d, food, name }]. Devuelve las tomas ordenadas, con `station` en las del avituallamiento.
  */
 export function stationTomas(times, stations = [], { winMin = 15, gapMin = 10 } = {}) {
   const out = times.map((x) => ({ ...x }));
-  for (const st of [...stations].filter((x) => x.food === 'mio' || x.food === 'suyo').sort((a, b) => a.ms - b.ms)) {
+  for (const st of [...stations].filter((x) => x.food === 'mio' || x.food === 'suyo' || x.food === 'trae').sort((a, b) => a.ms - b.ms)) {
     let k = -1, best = winMin * 60000;
     out.forEach((x, i) => { const dt = Math.abs(x.ms - st.ms); if (!x.station && dt <= best) { best = dt; k = i; } });
     if (k >= 0) Object.assign(out[k], { ms: st.ms, d: st.d, moved: '', station: st });
     else out.push({ ms: st.ms, d: st.d, grams: 0, moved: '', station: st });
   }
   const at = out.filter((x) => x.station);
-  return out.filter((x) => x.station || !at.some((s) => Math.abs(s.ms - x.ms) < gapMin * 60000)).sort((a, b) => a.ms - b.ms);
+  // se quita lo que cae en el rato de la parada y a menos de gapMin minutos antes o después de ella
+  const gap = gapMin * 60000;
+  return out.filter((x) => x.station || !at.some((s) => x.ms > s.ms - gap && x.ms < s.ms + Math.max(0, +s.station.stop || 0) * 60000 + gap)).sort((a, b) => a.ms - b.ms);
 }
 /** ¿Parece un avituallamiento? Por el nombre, el tipo o el símbolo del waypoint (castellano, catalán, francés, inglés). */
 const AVIT_RE = /avit|vitual|ravit|refresc|abastec|\baid\b|feed|food|\bagua\b|aigua|\beau\b|water|drink|bebida|beguda/i;
@@ -584,6 +598,15 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
     const preferGel = g > 0.04 || phase >= 2 / 3;
     const items = [];
     let need = want;
+    // en un avituallamiento donde te traen algo: va tal cual (nombre, hidratos y sodio) y el resto del plan se ajusta
+    const bring = tm.station?.food === 'trae' ? cleanBring(tm.station.bring).filter((b) => b.name || b.hc || b.g) : [];
+    if (bring.length && bring.reduce((a, b) => a + b.hc, 0) > 0) {
+      const hc = bring.reduce((a, b) => a + b.hc, 0), na = bring.reduce((a, b) => a + b.na, 0);
+      items.push({ id: AVIT_FOOD.id, n: 1, hc, na, name: (bring.map((b) => b.name).filter(Boolean).join(' + ') || 'Te lo traen').slice(0, 40) });
+      eaten += hc; prev = new Set();
+      out.push({ ms: tm.ms, d: tm.d, moved: '', items, station: tm.station.name || '' });
+      return;
+    }
     // en un avituallamiento donde se come de lo que dan: lo que toca hasta la siguiente toma, sin tirar de lo que llevas
     if (tm.station?.food === 'suyo') {
       const hc = Math.max(20, Math.min(150, Math.round(want / 5) * 5));
@@ -995,7 +1018,7 @@ export async function decodePlan(code) {
   const range = Array.isArray(head.range) && head.range.length === 2 && head.range.every((x) => typeof x === 'number' && Number.isFinite(x)) && head.range[0] >= 0 && head.range[1] > head.range[0] && head.range[1] * sc <= total * 1.05 + 100 ? [head.range[0] * sc, Math.min(head.range[1] * sc, total)] : null;
   const wps = (Array.isArray(head.wps) ? head.wps : []).slice(0, 40).filter((w) => w && typeof w.d === 'number' && Number.isFinite(w.d) && w.d >= 0 && w.d * sc <= total * 1.05 + 100)
     .map((w) => ({ d: Math.min(w.d * sc, total), type: str(w.type, 12) || 'otro', name: str(w.name, 15) || 'Aviso',
-      ...(['no', 'mio', 'suyo'].includes(w.food) ? { food: w.food } : {}), ...(w.water === false ? { water: false } : {}) }));
+      ...(['no', 'mio', 'suyo', 'trae'].includes(w.food) ? { food: w.food } : {}), ...(w.food === 'trae' ? { bring: cleanBring(w.bring) } : {}), ...(typeof w.stop === 'number' && w.stop > 0 && w.stop <= 180 ? { stop: Math.round(w.stop) } : {}), ...(w.water === false ? { water: false } : {}) }));
   const cnames = {};
   for (const [k, v] of Object.entries(head.cnames && typeof head.cnames === 'object' ? head.cnames : {}).slice(0, 12)) if (/^-?\d{1,3}\.\d{1,6},-?\d{1,3}\.\d{1,6}$/.test(k) && typeof v === 'string') cnames[k] = str(v, 40);
   return { name: str(head.name, 60) || 'Ruta compartida', start: num(head.start, 0, 4e12, Date.now() + 86400000), pace, range, wps, cnames, points: pts, km: total / 1000 };
@@ -1166,4 +1189,36 @@ export function fitPace(points, dA, dB, targetMs, pace) {
 export function medianOf(vals, n = 5) {
   const v = vals.filter(Number.isFinite).slice(-n).sort((a, b) => a - b);
   return v.length ? (v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null;
+}
+
+// ---------- Chuletas: puntos de agua que vas a usar y filas de la chuleta de tubo ----------
+/**
+ * Los puntos de agua que el corredor ha marcado como suyos: sus rellenos y las paradas con agua. Si dos caen a menos de
+ * `tol` m, cuenta uno solo y gana la parada (tiene nombre). `refills`/`stations`: [{ d, ms, name }]. Ordenados por km.
+ */
+export function usedWater({ refills = [], stations = [], tol = 300 } = {}) {
+  const out = [];
+  for (const s of [...stations].sort((a, b) => a.d - b.d)) if (!out.some((x) => Math.abs(x.d - s.d) < tol)) out.push({ ...s, src: 'parada' });
+  for (const r of [...refills].sort((a, b) => a.d - b.d)) if (!out.some((x) => Math.abs(x.d - r.d) < tol)) out.push({ ...r, src: 'relleno' });
+  return out.sort((a, b) => a.d - b.d);
+}
+
+/**
+ * Filas de la chuleta de tubo, por km: tomas (qué tomar), paradas (con lo que se toma allí, si algo), puntos de agua
+ * usados y el inicio de cada puerto. Una toma de una parada es una sola fila con su bandera.
+ * tomas: [{ d, ms, text, grams, station? (nombre de la parada) }]; stops: [{ d, ms, name, stop, water }];
+ * water: [{ d, ms, name, src }]; puertos: [{ d, ms, n, name, len, avg }].
+ */
+export function tubeRows({ tomas = [], stops = [], water = [], puertos = [] } = {}) {
+  const rows = [], taken = new Set();
+  for (const t of tomas) {
+    const st = t.station !== undefined ? stops.find((s) => !taken.has(s) && s.name === t.station) : null;
+    if (st) { taken.add(st); rows.push({ kind: 'parada', d: st.d, ms: st.ms, title: st.name, eat: t.text || '', grams: t.grams || 0, stop: st.stop || 0, water: !!st.water }); }
+    else rows.push({ kind: 'toma', d: t.d, ms: t.ms, eat: t.text || '', grams: t.grams || 0 });
+  }
+  for (const s of stops) if (!taken.has(s)) rows.push({ kind: 'parada', d: s.d, ms: s.ms, title: s.name, eat: '', grams: 0, stop: s.stop || 0, water: !!s.water });
+  for (const w of water) if (w.src !== 'parada') rows.push({ kind: 'agua', d: w.d, ms: w.ms, title: w.name || 'Rellenar bidones' });
+  for (const p of puertos) rows.push({ kind: 'puerto', d: p.d, ms: p.ms, title: p.name, n: p.n, len: p.len, avg: p.avg });
+  const order = { puerto: 0, agua: 1, parada: 2, toma: 3 };
+  return rows.sort((a, b) => a.d - b.d || order[a.kind] - order[b.kind]);
 }
