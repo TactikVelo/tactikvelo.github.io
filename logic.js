@@ -1385,3 +1385,20 @@ export function profileByTime(points, t, total, n = 160) {
   }
   return out;
 }
+
+
+// ---------- Salida y puesta de sol sin previsión ----------
+/**
+ * Orto y ocaso del día que contiene `ms` (ecuación del orto de la NOAA, error de pocos minutos).
+ * Devuelve { rise, set } en ms (UTC) o null si ese día no sale o no se pone el sol (latitudes polares).
+ */
+export function solarTimes(lat, lon, ms) {
+  const rad = Math.PI / 180, J = ms / 86400000 + 2440587.5;
+  const n = Math.ceil(J - 2451545.0 + 0.0008), js = n - lon / 360;
+  const M = (357.5291 + 0.98560028 * js) % 360, C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const lam = (M + C + 180 + 102.9372) % 360, tr = 2451545.0 + js + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lam * rad);
+  const dec = Math.asin(Math.sin(lam * rad) * Math.sin(23.4397 * rad)), c = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
+  if (!(c >= -1 && c <= 1)) return null;
+  const w = Math.acos(c) / rad / 360, toMs = (j) => (j - 2440587.5) * 86400000;
+  return { rise: toMs(tr - w), set: toMs(tr + w) };
+}

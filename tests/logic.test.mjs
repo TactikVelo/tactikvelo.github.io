@@ -1009,3 +1009,12 @@ test('profileByTime: muestras en tiempo, pendiente por distancia y paradas marca
 test('slopeKind usa los umbrales del plan', () => {
   assert.equal(R.slopeKind(-0.04), 'bajada'); assert.equal(R.slopeKind(0), 'llano'); assert.equal(R.slopeKind(0.03), 'subida'); assert.equal(R.slopeKind(0.08), 'rampa');
 });
+
+test('solarTimes: duración del día en Monzón (junio y diciembre) y polos', () => {
+  const h = (a) => (a.set - a.rise) / 3600000;
+  const jun = R.solarTimes(41.91, 0.19, Date.UTC(2026, 5, 21, 10)), dic = R.solarTimes(41.91, 0.19, Date.UTC(2026, 11, 21, 10));
+  assert.ok(Math.abs(h(jun) - 15.3) < 0.25, `junio ${h(jun)}`); assert.ok(Math.abs(h(dic) - 9.2) < 0.25, `diciembre ${h(dic)}`);
+  // orto de junio en Monzón: sobre las 04:20 UTC (06:20 hora de verano), con margen de 15 min
+  assert.ok(Math.abs(new Date(jun.rise).getUTCHours() * 60 + new Date(jun.rise).getUTCMinutes() - 260) < 15, new Date(jun.rise).toISOString());
+  assert.equal(R.solarTimes(80, 0, Date.UTC(2026, 5, 21, 10)), null);
+});

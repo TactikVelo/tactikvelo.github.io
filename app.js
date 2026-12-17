@@ -342,10 +342,11 @@ function towns() {
 /** Salida y puesta del sol del día de salida (en el primer punto), si la previsión las trae. */
 function sunTimes(startMs = S.start) {
   const first = Array.isArray(S.wx) ? S.wx[0] : S.wx;
-  const d = first?.daily;
-  if (!d) return null;
-  const i = d.time.findIndex((t) => t * 1000 <= startMs && startMs < t * 1000 + 86400000);
-  return i < 0 ? null : { rise: d.sunrise[i] * 1000, set: d.sunset[i] * 1000 };
+  const d = first?.daily, p0 = S.track?.points?.[0];
+  const i = d ? d.time.findIndex((t) => t * 1000 <= startMs && startMs < t * 1000 + 86400000) : -1;
+  if (i >= 0) return { rise: d.sunrise[i] * 1000, set: d.sunset[i] * 1000 };
+  // sin previsión (o fuera de su alcance): se calcula con la posición y la fecha
+  return p0 ? R.solarTimes(p0.lat, p0.lon, startMs) : null;
 }
 const darkMinutes = (start, end) => { const s = sunTimes(start); return s ? Math.max(0, s.rise - start) / 60000 + Math.max(0, end - s.set) / 60000 : 0; };
 
@@ -1933,6 +1934,7 @@ function fuelHtml(tomas) {
         <label>Añadir alimento<select data-hadd="${k}"><option value="">Elige…</option>${onFoods.map((f) => `<option value="${esc(f.id)}">${f.icon} ${esc(f.name)}</option>`).join('')}</select></label></div>`).join('')}</div>
       <button class="chipbtn" data-act="hour-add-slot">+ Añadir una toma a la hora</button>
       ${(() => { const m = hp.slots.map((x) => x.min).sort((a, b) => a - b); let best = 60; for (let q = 0; q < m.length; q++) { const nx = m[(q + 1) % m.length], d = m.length > 1 ? (q + 1 < m.length ? nx - m[q] : nx + 60 - m[q]) : 60; if (d < best) best = d; } return m.length > 1 && best < 5 ? `<p class="warn-inline">Tienes dos tomas a menos de 5 minutos: en la barra de tomas quedan casi juntas. Sepáralas si quieres comer una detrás de otra con calma.</p>` : ''; })()}
+      ${hp.slots.some((x) => x.min < 10) ? '<p class="hint">En la primera hora no se pone ninguna toma antes del minuto 10 (acabas de salir); a partir de la segunda hora sí salen. Tampoco se pone ninguna en los últimos 10 minutos.</p>' : ''}
       ${hp.slots.length ? `<p class="hint">Cada hora: <b>${int(hpHc)} g</b> de comida${hcPerH ? ` + unos ${int(hcPerH)} g/h de bebida` : ''} = <b>${int(hpHc + hcPerH)} g</b> de tu objetivo de ${S.gph} g/h.</p>` : '<p class="hint">Añade una toma y los alimentos que sueles tomar a ese minuto de cada hora (por ejemplo, a los 15 min, 2 dátiles).</p>'}
       ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
       ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Refrescar el plan».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
@@ -2615,7 +2617,7 @@ document.addEventListener('click', async (e) => {
     try { localStorage.setItem('pacing-route', JSON.stringify({ name: S.name || 'Mi ruta', pts: R.decimate(S.track.points, 3500) })); } catch { return toast('No se pudo pasar la ruta a Pacing'); }
     location.href = `${PACING_URL}?de=ruta`;
   }
-  else if (act === 'reverse') { S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.reversed = !S.reversed; for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, S.track.distance - bb.pick.d) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: S.track.distance - r.d, ...(r.font ? { font: waterNameAt(S.track.distance - r.d) || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: S.track.distance - w.d })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
+  else if (act === 'reverse') { const off = S.range ? S.range[0] : 0, flip = (d) => S.full.distance - (d + off); S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.reversed = !S.reversed; for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: flip(w.d) })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
   else if (act === 'addwp') setAdding(true);
   else if (act === 'cancelwp') setAdding(false);
   else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Rellenarás en ese avituallamiento'); } }
