@@ -306,7 +306,8 @@ details[open] > summary .when-closed { display: none; }
 details.sub > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 details.sub > summary::-webkit-details-marker { display: none; }
 details.sub > summary h3 { margin: 0; }
-.subhead .ver, .sechead .ver { font-size: .85rem; color: var(--muted); }
+.subhead .ver { font-size: .85rem; color: var(--muted); }
+#profbox.full > summary { display: none; }
 .secbtns { text-align: right; font-size: .85rem; margin-top: .4rem; }
 .closesec { display: block; margin: .8rem 0 .2rem auto; }
 .prof-actions { justify-content: flex-end; margin: .2rem 0; }

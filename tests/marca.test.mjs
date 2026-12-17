@@ -57,3 +57,12 @@ test('los iconos de línea que usa la interfaz existen y la barra apunta a secci
     assert.match(app, new RegExp(`id="${id}"`), `no existe la sección ${id}`);
   }
 });
+
+test('plegables: cada «Cerrar esta sección» tiene su sección y el mapa arranca aunque esté cerrado', () => {
+  const app = read('app.js');
+  for (const m of app.matchAll(/closeBtn\('(\w+)'\)/g)) assert.match(app, new RegExp(`id="sec-${m[1]}"`), `closeBtn('${m[1]}') no tiene sección`);
+  const initMap = app.slice(app.indexOf('function initMap()'), app.indexOf('function initMap()') + 600);
+  assert.match(initMap, /map\.setView\(/, 'initMap necesita una vista inicial para que invalidateSize funcione');
+  assert.match(app.slice(app.indexOf('function renderPlan()'), app.indexOf('function renderPlan()') + 120), /fitted = false/);
+  assert.match(app.slice(app.indexOf('function drawMap()')), /getContainer\(\)\.clientWidth > 0/);
+});

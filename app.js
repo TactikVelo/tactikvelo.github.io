@@ -523,7 +523,7 @@ async function readFile(file) {
 function openRoute(name, points, settings = null) {
   const pts = Array.isArray(points[0]) ? points : R.decimate(points, 4000);
   const id = settings?.id || `r${Date.now().toString(36)}`;
-  Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', cursorD: null, tCursor: null, cmp: null });
+  Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: {}, stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', cursorD: null, tCursor: null, cmp: null });
   if (settings) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'bgProfile', 'profAxis', 'showFont', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames']) if (settings[k] !== undefined) S[k] = settings[k];
     migrateFuel();
@@ -637,8 +637,10 @@ function tabsWatch() {
 /** Estado abierto de un plegable; las claves nuevas (resumen, mapa…) arrancan abiertas. */
 const isOpen = (k, def = false) => (S.open[k] === undefined ? def : !!S.open[k]);
 const verTxt = (k, def) => (isOpen(k, def) ? 'Cerrar' : 'Ver');
+const openProfile = () => { for (const id of ['sec-mapa', 'profbox']) { const d = document.getElementById(id); if (d && !d.open) d.open = true; } };
 const closeBtn = (k) => `<button type="button" class="linkbtn closesec" data-act="sec-close" data-k="${k}">Cerrar esta sección ↑</button>`;
 function renderPlan() {
+  fitted = false;
   document.getElementById('change').hidden = false;
   windAnimStop();
   if (map) { map.remove(); map = null; }
@@ -700,7 +702,7 @@ function update() {
 function secSums(end, total) {
   const e1 = document.getElementById('s1sum'), e2 = document.getElementById('s2sum');
   if (e1) {
-    const a = (S.along || []).filter((w) => w.wind !== undefined), sun = S.along ? sunTimes() : null;
+    const a = (S.along || []).filter((w) => w.wind !== undefined), sun = sunTimes();
     let alert = '';
     if (sun && S.start < sun.rise) alert = 'sales de noche';
     else if (sun && end > sun.set) alert = 'llegas de noche';
@@ -709,7 +711,7 @@ function secSums(end, total) {
     else alert = R.difficulty(S.track).label.toLowerCase();
     e1.textContent = `${hm(S.start)} → ${hm(end)} · ${dur(total)} · ${alert}`;
   }
-  if (e2) e2.textContent = `Mapa, perfil y ${S.climbs.length} subida${S.climbs.length === 1 ? '' : 's'}${S.range ? ` · tramo km ${km(S.range[0])}–${km(S.range[1])}` : ''}`;
+  if (e2) e2.textContent = `Mapa, perfil y ${shown().length} subida${shown().length === 1 ? '' : 's'}${S.range ? ` · tramo km ${km(S.range[0])}–${km(S.range[1])}` : ''}`;
 }
 function renderTop() {
   const t = S.track;
@@ -784,6 +786,8 @@ function renderSummary() {
 // ---------- Mapa ----------
 function initMap() {
   map = L.map('map', { zoomControl: true, attributionControl: true });
+  // vista inicial para que el mapa esté «cargado» aunque arranque dentro de una sección cerrada (si no, invalidateSize no hace nada)
+  { const P0 = S.track.points[0]; map.setView([P0.lat, P0.lon], 12); }
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
   mapLayer = L.layerGroup().addTo(map);
   arrowLayer = L.layerGroup().addTo(map);
@@ -906,7 +910,7 @@ function drawMap() {
   if (!map) return;
   mapLayer.clearLayers();
   const P = S.track.points;
-  if (!fitted && map.getSize().x > 0) { map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [16, 16] }); fitted = true; }
+  if (!fitted && map.getContainer().clientWidth > 0) { map.invalidateSize(); map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [16, 16] }); fitted = true; }
   const cuts = S.samples.map((s) => s.d);
   const piece = (d0, d1, color) => { const a = R.indexAt(P, d0), b = R.indexAt(P, d1); L.polyline(P.slice(Math.max(0, a - 1), b + 1).map((p) => [p.lat, p.lon]), { color, weight: 6, opacity: .9 }).addTo(mapLayer); };
   if (S.mode === 'superficie' && S.surf) {
@@ -2280,17 +2284,17 @@ document.addEventListener('click', async (e) => {
   else if (act === 'home') { S.track = null; S.id = null; renderHome(); window.scrollTo(0, 0); }
   else if (act === 'range-off') { setRange(null); }
   else if (act === 'fuentes-reload') fetchFountains(true);
-  else if (act === 'fuente-go') { focusAt(+b.dataset.d); document.getElementById('profile').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  else if (act === 'fuente-go') { openProfile(); focusAt(+b.dataset.d); document.getElementById('profile').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (act === 'surf-reload') fetchSurface(true);
   else if (act === 'tab') {
     const id = b.dataset.t;
-    if (id === 'sec-mapa' || id === 'sec-resumen') { const el = document.getElementById(id); if (el && !el.open) el.open = true; }
+    if (id === 'sec-mapa' || id === 'sec-resumen') { const el = document.getElementById(id); if (el && !el.open) el.open = true; if (id === 'sec-mapa') { const m = document.getElementById('mapcard'); if (m && !m.open) m.open = true; } }
     else if (id.startsWith('sec-')) {
       const k = id.slice(4);
       if (S.view !== 'completa' || !S.open[k]) { S.view = 'completa'; S.open[k] = true; update(); }
     }
     if (id === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
-    else document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else document.getElementById(id === 'sec-mapa' ? 'mapcard' : id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   else if (act === 'llevar') {
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
@@ -2321,12 +2325,13 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'cb') { S.cb = !S.cb; try { localStorage.setItem('tv-daltonismo', S.cb ? '1' : '0'); } catch { /* sin almacenamiento */ } S.track ? render() : renderHome(); }
   else if (act === 'prof-axis') { S.profAxis = b.dataset.v; saveLast(); renderProfile(); }
-  else if (act === 'sec-close') { const el = document.getElementById(`sec-${b.dataset.k}`); if (el) { el.open = false; el.scrollIntoView({ block: 'start' }); } }
+  else if (act === 'sec-close') { const el = document.getElementById(`sec-${b.dataset.k}`); if (el) { el.open = false; el.scrollIntoView({ block: 'start' }); el.querySelector(':scope > summary')?.focus({ preventScroll: true }); } }
   else if (act === 'sec-all') {
     const open = b.dataset.v === '1';
     // sale de la pantalla completa antes de plegar, para no dejar la página bloqueada sin nada a la vista
-    document.querySelectorAll('.map-wrap.full, #profbox.full').forEach((x) => x.classList.remove('full')); document.body.classList.remove('noscroll');
-    document.querySelectorAll('details.sec').forEach((d) => { d.open = open; });
+    if (document.getElementById('profbox')?.classList.contains('full')) toggleProfFull();
+    document.querySelector('.map-wrap.full')?.classList.remove('full'); document.body.classList.remove('noscroll');
+    document.querySelectorAll(open ? 'details.sec, details.sub' : 'details.sec').forEach((d) => { d.open = open; });
     if (!open) window.scrollTo({ top: 0 });
   }
   else if (act === 'prof-full') toggleProfFull();
