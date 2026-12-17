@@ -26,7 +26,7 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 /* cabecera: lisa, con el nombre como logotipo */
 header.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .6rem; padding: calc(.55rem + env(safe-area-inset-top)) 16px .55rem; background: var(--card); border-bottom: 1px solid var(--line); }
 header.top h1 { font-size: var(--fs-6); margin: 0; flex: 1; min-width: 0; font-weight: 800; letter-spacing: -.02em; display: flex; align-items: center; gap: .5rem; }
-header.top .mark { width: 30px; height: 30px; flex: none; border-radius: 9px; }
+header.top .mark { width: 30px; height: 30px; flex: none; border-radius: var(--r); }
 header.top .btn { flex: none; }
 
 label { display: flex; flex-direction: column; gap: .25rem; font-size: var(--fs-3); font-weight: 600; color: var(--muted); }
@@ -79,7 +79,7 @@ dialog::backdrop { background: rgb(10 10 16 / .5); }
 .mini-list li.tappable:active { background: var(--accent-2); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--mc); margin-right: .4rem; vertical-align: middle; }
 .muted.small { font-size: var(--fs-2); }
-.pill { background: var(--accent-2); color: var(--accent-ink); border-radius: 999px; padding: .2rem .65rem; font-size: var(--fs-2); }
+.pill { background: var(--accent-2); color: var(--accent-ink); border-radius: var(--r-xs); padding: .2rem .65rem; font-size: var(--fs-2); }
 .pill .dot { margin-right: .3rem; }
 details.tip { margin: .25rem 0; display: flex; flex-direction: column; align-items: flex-end; }
 details.tip > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer; font-weight: 700; color: var(--muted); }

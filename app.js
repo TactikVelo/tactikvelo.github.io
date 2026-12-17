@@ -654,9 +654,8 @@ function renderPlan() {
   if (map) { map.remove(); map = null; }
   main.innerHTML = `
     <div id="top"></div>
-    <div class="secbtns"><button type="button" class="linkbtn" data-act="sec-all" data-v="0">Plegar todo</button> · <button type="button" class="linkbtn" data-act="sec-all" data-v="1">Abrir todo</button></div>
-    <details class="sec" id="sec-resumen" data-sec="resumen" ${isOpen('resumen', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">1</span><span class="sect"><b>Salida</b><small><span class="when-open">Hora, viento, temperatura, lluvia, luz y puertos</span><span class="when-closed" id="s1sum"></span></small></span><span class="ver">${verTxt('resumen', true)}</span></summary><div id="s1"></div></details>
-    <details class="sec" id="sec-mapa" data-sec="mapa" ${isOpen('mapa', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">2</span><span class="sect"><b>Mapa, perfil y subidas</b><small><span class="when-open">Colorea por viento, temperatura o firme</span><span class="when-closed" id="s2sum"></span></small></span><span class="ver">${verTxt('mapa', true)}</span></summary>
+    <details class="sec" id="sec-resumen" data-sec="resumen" ${isOpen('resumen', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">01</span><span class="sect"><b>Salida</b><small><span class="when-open">Hora, viento, temperatura, lluvia, luz y puertos</span><span class="when-closed" id="s1sum"></span></small></span><span class="ver">${verTxt('resumen', true)}</span></summary><div id="s1"></div></details>
+    <details class="sec" id="sec-mapa" data-sec="mapa" ${isOpen('mapa', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">02</span><span class="sect"><b>Mapa, perfil y subidas</b><small><span class="when-open">Colorea por viento, temperatura o firme</span><span class="when-closed" id="s2sum"></span></small></span><span class="ver">${verTxt('mapa', true)}</span></summary>
     <details class="card2 sub" id="mapcard" data-sec="submapa" ${isOpen('submapa', true) ? 'open' : ''}>
       <summary class="subhead"><h3>El mapa</h3><span class="ver">${verTxt('submapa', true)}</span></summary>
       <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
@@ -721,17 +720,33 @@ function secSums(end, total) {
   if (e2) e2.textContent = `Mapa, perfil y ${shown().length} subida${shown().length === 1 ? '' : 's'}${S.range ? ` · tramo km ${km(S.range[0])}–${km(S.range[1])}` : ''}`;
 }
 function renderTop() {
-  const t = S.track;
+  const t = S.track, end = S.start + S.tl.total, moving = S.tl.moving;
+  let wind = '…', windSub = 'cargando', wcls = '';
+  if (S.wxErr) { wind = '—'; windSub = 'sin previsión'; }
+  else if (S.along) {
+    const a = S.along.filter((w) => w.wind !== undefined);
+    if (a.length) { const head = headShare(); wind = `${int(Math.max(...a.map((w) => w.wind)))} km/h`; windSub = head >= 0.005 ? `de cara el ${int(head * 100)} %` : 'sin viento de cara'; wcls = ' k-meteo'; }
+  }
   document.getElementById('top').innerHTML = `
-    <div class="title-row"><h2>${esc(S.name)}</h2><p class="muted">${dayShort(S.start)} · ${km(t.distance)} km · ${int(t.gain)} m+ · ${R.TERRAIN[S.pace.terrain].label.toLowerCase()}</p>
-      ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}</div>
-    <div class="panel">
-      ${salidaHtml()}
-      <details><summary>Ritmo: <b>${paceText()}</b></summary><div style="margin-top:.6rem">${ritmoHtml()}</div></details>
-      <div class="row" style="margin-top:.6rem"><button class="btn" data-act="reverse">Invertir sentido</button>${PACING_URL ? `<button class="btn pacing-go" data-act="to-pacing">${svg('bolt')}Pacing</button>` : ''}</div>
-    </div>
-    <div class="seg" id="view"><button data-view="sencilla" class="${S.view === 'sencilla' ? 'on' : ''}">Sencilla</button><button data-view="completa" class="${S.view === 'completa' ? 'on' : ''}">Completa</button></div>
-    <p class="hint">${S.view === 'completa' ? 'Todo: tiempo detallado, avituallamiento y exportar.' : 'Solo el resumen, el mapa y las subidas.'}</p>`;
+    <div class="brief">
+      <p class="eyebrow">${dayShort(S.start)} · ${R.TERRAIN[S.pace.terrain].label}</p>
+      <h2 class="bt"><span class="bt-n">${esc(S.name)}</span><span class="bt-s">// ${km(t.distance)} km</span></h2>
+      ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
+      <div class="kgrid" role="group" aria-label="Resumen de la salida">
+        <label class="k k-big k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
+        <div class="k k-big"><span class="eyebrow">Llegada</span><b class="num">${hm(end)}</b></div>
+        <div class="k"><span class="eyebrow">Duración</span><b class="num">${dur(S.tl.total)}</b></div>
+        <div class="k"><span class="eyebrow">Desnivel</span><b class="num">${int(t.gain)} m</b></div>
+        <div class="k${wcls}"><span class="eyebrow">Viento máx.</span><b class="num">${wind}</b><small>${windSub}</small></div>
+        <div class="k"><span class="eyebrow">Media</span><b class="num">${nf1.format(t.distance / 1000 / (moving / 3600000))} km/h</b><small>sin viento</small></div>
+      </div>
+      <div class="rail" role="group" aria-label="Ajustar la salida">
+        <button type="button" class="rb" data-act="shift" data-min="-15">−15 min</button><button type="button" class="rb" data-act="shift" data-min="15">+15 min</button><button type="button" class="rb" data-act="best">Mejor hora</button><button type="button" class="rb" data-act="reverse">Invertir</button>${PACING_URL ? `<button type="button" class="rb pacing-go" data-act="to-pacing">Pacing</button>` : ''}
+      </div>
+      <details class="ritmo"><summary><span class="eyebrow">Ritmo</span><b class="num">${paceText()}</b></summary><div style="margin-top:.6rem">${ritmoHtml()}</div></details>
+      <div class="bfoot"><div class="seg" id="view"><button data-view="sencilla" class="${S.view === 'sencilla' ? 'on' : ''}">Sencilla</button><button data-view="completa" class="${S.view === 'completa' ? 'on' : ''}">Completa</button></div>
+        <span class="secbtns"><button type="button" class="linkbtn" data-act="sec-all" data-v="0">Plegar</button> · <button type="button" class="linkbtn" data-act="sec-all" data-v="1">Abrir</button></span></div>
+    </div>`;
 }
 
 function hardest() {
@@ -762,10 +777,6 @@ function renderSummary() {
   const h = hardest();
   secSums(end, total);
   document.getElementById('s1').innerHTML = `
-    <div class="facts">
-      <div><small>Salida</small><b>${hm(S.start)}</b></div><div><small>Llegada</small><b><mark>${hm(end)}</mark></b></div><div><small>Duración</small><b>${dur(total)}</b></div>
-      <div><small>Distancia</small><b>${km(t.distance)} km</b></div><div><small>Desnivel</small><b>${int(t.gain)} m</b></div><div><small>Media</small><b>${nf1.format(t.distance / 1000 / (moving / 3600000))} km/h</b></div>
-    </div>
     ${S.wxLoading ? '<p class="hint">Cargando la previsión…</p>' : ''}
     ${t.hasEle ? '' : '<p class="warn">Este track no trae altitud: los tiempos son como si fuera llano.</p>'}
     ${(() => { const df = R.difficulty(t); return `<details class="fact" data-k="dureza"><summary><b>Dureza</b> ${df.label}, ${df.points} puntos</summary><p>1 punto por cada 10 m de desnivel, 1 por cada 2 km y 5 más por cada km de rampa por encima del 8 % (aquí ${nf1.format(df.steepKm)} km). Muy suave hasta 40, suave hasta 80, moderada hasta 130, exigente hasta 200, muy exigente hasta 300 y extrema por encima.</p></details>`; })()}
@@ -2177,9 +2188,9 @@ function renderRest() {
 
   const name15 = S.name.slice(0, 15);
   el.innerHTML = `
-    <details class="sec" id="sec-tiempo" data-sec="tiempo" ${S.open.tiempo ? 'open' : ''}><summary class="sechead"><span class="stepb">3</span><span class="sect"><b>Tiempo en la ruta</b><small>Viento, temperatura, lluvia, humedad y UV, kilómetro a kilómetro</small></span><span class="ver">${S.open.tiempo ? 'Cerrar' : 'Ver'}</span></summary>${wxHtml}${closeBtn('tiempo')}</details>
-    <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">4</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${avit}${closeBtn('avit')}</details>
-    <details class="sec" id="sec-export" data-sec="export" ${S.open.export ? 'open' : ''}><summary class="sechead"><span class="stepb">5</span><span class="sect"><b>Al ciclocomputador y compartir</b><small>Con las tomas y tus waypoints como avisos al llegar</small></span><span class="ver">${S.open.export ? 'Cerrar' : 'Ver'}</span></summary>
+    <details class="sec" id="sec-tiempo" data-sec="tiempo" ${S.open.tiempo ? 'open' : ''}><summary class="sechead"><span class="stepb">03</span><span class="sect"><b>Tiempo en la ruta</b><small>Viento, temperatura, lluvia, humedad y UV, kilómetro a kilómetro</small></span><span class="ver">${S.open.tiempo ? 'Cerrar' : 'Ver'}</span></summary>${wxHtml}${closeBtn('tiempo')}</details>
+    <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${avit}${closeBtn('avit')}</details>
+    <details class="sec" id="sec-export" data-sec="export" ${S.open.export ? 'open' : ''}><summary class="sechead"><span class="stepb">05</span><span class="sect"><b>Al ciclocomputador y compartir</b><small>Con las tomas y tus waypoints como avisos al llegar</small></span><span class="ver">${S.open.export ? 'Cerrar' : 'Ver'}</span></summary>
     <p>Descarga la ruta con tus waypoints para Garmin Connect, Wahoo, Karoo, iGPSport y otros.</p>
     ${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpType(w.type)[1]} ${esc(w.name)}</b><small class="muted">km ${km(w.d)} · ${hm(at(w.d))}</small></div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
     <button class="btn small" data-act="addwp">+ Añadir waypoint</button>
@@ -2205,7 +2216,7 @@ function renderRest() {
       <div class="row"><button class="btn" data-act="link-copy">${ic('link')} Copiar enlace</button><button class="btn" data-act="link-share">Compartir enlace</button></div>
       ${FZ}
     </div></details>
-    <details class="sec" id="sec-compare" data-sec="compare" ${S.open.compare ? 'open' : ''}><summary class="sechead"><span class="stepb">6</span><span class="sect"><b>Después de la salida</b><small>Compara lo previsto con lo que has hecho y afina tu ritmo</small></span><span class="ver">${S.open.compare ? 'Cerrar' : 'Ver'}</span></summary>
+    <details class="sec" id="sec-compare" data-sec="compare" ${S.open.compare ? 'open' : ''}><summary class="sechead"><span class="stepb">06</span><span class="sect"><b>Después de la salida</b><small>Compara lo previsto con lo que has hecho y afina tu ritmo</small></span><span class="ver">${S.open.compare ? 'Cerrar' : 'Ver'}</span></summary>
       <p class="hint">Sube la actividad que grabó tu ciclocomputador (.fit o .gpx con horas). La app la sitúa sobre esta ruta, te dice cuánto te has desviado de lo previsto y, si quieres, ajusta tu ritmo para la próxima.</p>
       <button class="btn" data-act="ride-pick">Subir mi salida (.fit o .gpx)</button>
       <input type="file" id="ridefile" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>

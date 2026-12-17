@@ -41,6 +41,19 @@ test('contraste de los colores de datos: textos 4,5:1 y gráficos 3:1 sobre el f
   }
 });
 
+test('lenguaje «hoja de ruta»: volt y cian como dato (4,5:1) y línea de control 3:1, en los dos temas', () => {
+  const oscuro = bloque(':root {');
+  // en oscuro --tick y --meteo apuntan a la marca (var(--volt) / var(--cyan)); en sol llevan su propio hexadecimal
+  const dato = (b, n, marca) => (new RegExp(`--${n}:\\s*var\\(--${marca}\\)`).test(b) ? variable(oscuro, marca) : variable(b, n));
+  for (const [nombre, b] of [['oscuro', oscuro], ['sol', bloque(':root[data-theme="light"] {')]]) {
+    for (const f of ['bg', 'card']) {
+      const fondo = variable(b, f);
+      for (const [t, marca] of [['tick', 'volt'], ['meteo', 'cyan']]) { const c = contraste(dato(b, t, marca), fondo); assert.ok(c >= 4.5, `${nombre}: --${t} sobre --${f} = ${c.toFixed(2)}:1`); }
+      const c = contraste(variable(b, 'line-strong'), fondo); assert.ok(c >= 3, `${nombre}: --line-strong sobre --${f} = ${c.toFixed(2)}:1`);
+    }
+  }
+});
+
 test('sin fuentes ni recursos de estilo externos: todo se sirve desde el proyecto', () => {
   for (const f of ['index.html', 'css/base.css', 'css/app.css', 'css/estilo.css', 'css/tokens.css']) {
     const s = read(f);
