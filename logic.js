@@ -466,7 +466,7 @@ export const drinkPerHour = (tempC) => (tempC === null || tempC === undefined ? 
 export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null } = {}) {
   const rate = mlh / 3600000; // ml por ms
   // bidón fresco: lleno, con lo suyo por ml (así se puede dejar a medias y seguir luego)
-  const fresh = (b, f = null) => (f ? { ml: b.ml0, ml0: b.ml0, kh: f.hc / (f.ml || 500), kn: f.na / (f.ml || 500) } : { ml: b.ml0, ml0: b.ml0, kh: b.ml0 ? b.hc / b.ml0 : 0, kn: b.ml0 ? b.na / b.ml0 : 0 });
+  const fresh = (b) => { const kh = b.ml0 ? b.hc / b.ml0 : 0, kn = b.ml0 ? b.na / b.ml0 : 0; return { ml: b.ml0, ml0: b.ml0, kh, kn, bkh: kh, bkn: kn }; };   // bkh/bkn: lo que lleva el hueco «al salir»
   const start = bottles.filter((b) => !(b.pickMs > 0)), picks = bottles.filter((b) => b.pickMs > 0 && b.pickMs < total);
   const holders = start.length || picks.length;          // sitios en la bici: un bidón que coges con todos llenos sustituye al más vacío
   const legs = [];
@@ -484,8 +484,8 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
     if (ms < left && runOut === null) runOut = ms;
     ms = left;
     if (ev) {
-      if (ev.k === 0) stock = stock.map((b) => ({ ...fresh({ ml0: b.ml0, hc: b.kh * b.ml0, na: b.kn * b.ml0 }, refill), ...(refill ? {} : { kh: b.kh, kn: b.kn }) }));
-      else { const nb = fresh(ev.b); if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); stock.splice(k, 1); } stock.push(nb); }
+      if (ev.k === 0) stock = stock.map((b) => ({ ml: b.ml0, ml0: b.ml0, bkh: b.bkh, bkn: b.bkn, kh: refill ? refill.hc / (refill.ml || 500) : b.bkh, kn: refill ? refill.na / (refill.ml || 500) : b.bkn }));
+      else { const nb = fresh(ev.b); if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); nb.bkh = stock[k].bkh; nb.bkn = stock[k].bkn; stock.splice(k, 1); } stock.push(nb); }
       next++;
     }
   }

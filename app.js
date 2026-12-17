@@ -1454,7 +1454,7 @@ function picksNow() {
   return fuel().bottles.map((b, k) => ({ b, k })).filter(({ b }) => b.pick && b.pick.d > 0).map(({ b, k }) => {
     const d = Math.min(b.pick.d, S.track.distance), st = sts.find((x) => Math.abs(x.d - d) < 300);
     return { k, ml: b.ml, d, ms: R.timeAt(S.track.points, S.tl.t, d), name: st ? st.name : '', late: b.pick.d >= S.track.distance };
-  });
+  }).filter((x) => !x.late);   // lo que se coge después de la meta no cuenta
 }
 const refillName = () => { const F = fuel(); return F.refillWith === 'igual' ? 'lo mismo que al salir' : (foodsById()[F.refillWith]?.name || 'agua').toLowerCase(); };
 /** Tomas guardadas con el formato anterior ({ms, grams, what}): se pasan al nuevo sin perderlas. */
@@ -1670,7 +1670,7 @@ function fuelHtml(tomas) {
   const opts = [[60, '60 g/h', 'Hasta 2,5 h o ritmo suave'], [90, '90 g/h', 'Marchas y tiradas largas'], [120, '120 g/h', 'Solo con el intestino entrenado']];
   const drinks = P.filter((f) => f.kind === 'bebida'), eatable = P.filter((f) => f.kind !== 'bebida');
   const onFoods = eatable.filter((f) => f.on);
-  const bottleHc = F.bottles.reduce((a, b) => a + b.hc, 0), hDrink = mlh > 0 ? drink.capacity / mlh : 0, hcPerH = hDrink > 0 ? bottleHc / hDrink : 0;
+  const bottleHc = F.bottles.filter((b) => !(b.pick && b.pick.d >= S.track.distance)).reduce((a, b) => a + b.hc, 0), hDrink = mlh > 0 ? drink.capacity / mlh : 0, hcPerH = hDrink > 0 ? bottleHc / hDrink : 0;
   const naH = tot.na / hrs, naT = F.naTarget;
   // tomas propias que aún llevan alimentos que ya no marcas en la despensa
   const stale = F.tomas ? [...new Set(F.tomas.flatMap((x) => x.items).filter((it) => it.id !== R.AVIT_FOOD.id && it.id !== 'gen' && !byId[it.id]?.on).map((it) => it.food?.name || byId[it.id]?.name || 'un alimento'))] : [];
@@ -2305,7 +2305,7 @@ document.addEventListener('click', async (e) => {
     try { localStorage.setItem('pacing-route', JSON.stringify({ name: S.name || 'Mi ruta', pts: R.decimate(S.track.points, 3500) })); } catch { return toast('No se pudo pasar la ruta a Pacing'); }
     location.href = `${PACING_URL}?de=ruta`;
   }
-  else if (act === 'reverse') { S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.reversed = !S.reversed; for (const bb of S.fuel?.bottles || []) if (bb.pick) bb.pick = { d: Math.max(1, S.track.distance - bb.pick.d) }; if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ ms: r.ms, d: S.track.distance - r.d })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: S.track.distance - w.d })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
+  else if (act === 'reverse') { S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.reversed = !S.reversed; for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, S.track.distance - bb.pick.d) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ ms: r.ms, d: S.track.distance - r.d })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: S.track.distance - w.d })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
   else if (act === 'addwp') setAdding(true);
   else if (act === 'cancelwp') setAdding(false);
   else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Rellenarás en ese avituallamiento'); } }
@@ -2436,7 +2436,7 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.bpickkm !== undefined) {
     const b = fuel().bottles[+t.dataset.bpickkm]; if (!b) return;
     const v = +String(t.value).replace(',', '.');
-    if (Number.isFinite(v) && v > 0) b.pick = { d: Math.round(Math.min(v * 1000, S.track.distance)) };
+    if (Number.isFinite(v) && v > 0) b.pick = { d: v * 1000 >= S.track.distance ? S.track.distance : Math.round(v * 1000) };   // en la meta o más allá: no cuenta
     update();
   }
   else if (t.dataset.bottle) {

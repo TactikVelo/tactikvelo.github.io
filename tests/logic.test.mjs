@@ -910,3 +910,11 @@ test('mi hora tipo: se repite cada hora, la última hora sale parcial y no se cu
   const short = R.timeline(R.buildTrack(perfil(6, () => 100).points).points, { flatKmh: 25 });
   assert.deepEqual(R.fuelPlan(t.points.slice(0, 5), short.t.slice(0, 5), { foods, pattern: { slots: [{ min: 0, items: [{ id: dat.id, n: 1 }] }] } }).length, 0);
 });
+
+test('un relleno «igual» tras coger un bidón vuelve a lo que llevabas al salir en ese hueco', () => {
+  const H = 3600000, bot = (hc, extra = {}) => ({ ml: 600, ml0: 600, hc, na: 0, pickMs: null, ...extra });
+  // 1 hueco de 40 g; coges uno de 80 g en la hora 1,5 y rellenas en la hora 3: la hora 4 se bebe de lo de 40 g
+  const pl = R.drinkPlan(5 * H, { mlh: 600, bottles: [bot(40), bot(80, { pickMs: 1.5 * H })], refills: [3 * H] });
+  const hcHour4 = pl.hcAt(4 * H) - pl.hcAt(3 * H);
+  assert.ok(Math.abs(hcHour4 - 40) < 0.5, `${hcHour4}`);
+});

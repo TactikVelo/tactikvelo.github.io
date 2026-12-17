@@ -274,3 +274,4 @@ dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: in
 .hitems li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 44px; }
 .hstep { display: inline-flex; align-items: center; gap: .5rem; }
 .hstep .chipbtn { min-width: 44px; min-height: 44px; }
+.bottle .bpick, .bottle .warn-inline { grid-column: 1 / -1; }
