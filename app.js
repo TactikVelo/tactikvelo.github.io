@@ -323,7 +323,14 @@ function climbName(c) {
   return NAMES.list[S.climbs.indexOf(c)]?.name || '';
 }
 
-const fountains = () => (S.fountains ? R.parseFountains({ elements: S.fountains.elements }, S.track.points) : []);
+let fMemo = null;
+const fountains = () => {
+  if (!S.fountains) return [];
+  if (fMemo && fMemo.src === S.fountains && fMemo.pts === S.track.points) return fMemo.list;
+  const list = R.parseFountains({ elements: S.fountains.elements }, S.track.points);
+  fMemo = { src: S.fountains, pts: S.track.points, list };
+  return list;
+};
 /** Poblaciones por las que pasa la ruta (de la misma consulta de OpenStreetMap), por orden de importancia. */
 let TOWNS = { key: null, at: null, list: [] };
 function towns() {
@@ -523,7 +530,7 @@ async function readFile(file) {
 function openRoute(name, points, settings = null) {
   const pts = Array.isArray(points[0]) ? points : R.decimate(points, 4000);
   const id = settings?.id || `r${Date.now().toString(36)}`;
-  Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: {}, stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', cursorD: null, tCursor: null, cmp: null });
+  Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', cursorD: null, tCursor: null, cmp: null });
   if (settings) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'bgProfile', 'profAxis', 'showFont', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames']) if (settings[k] !== undefined) S[k] = settings[k];
     migrateFuel();
@@ -965,19 +972,22 @@ const px = (d) => PAD.l + frac(d) * (PW - PAD.l - PAD.r);
  * Dibujo del perfil entre d0 y d1 (todo el track, o el tramo de la lupa). `zoom`: vista ampliada, con su
  * propia escala de altitud, el % cada 500 m y sin tiradores ni horas arriba.
  */
-function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = PH } = {}) {
+function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = PH, axis = S.profAxis, id = null, handles = !zoom, detail = zoom, full = false, yr = null, scaleOut = null, feeds: feedsIn = null } = {}) {
   const t = S.track, P = t.points, total = t.distance, span = d1 - d0 || 1;
+  const fine = zoom || detail;   // vista de detalle: ventana pequeña (lupa o perfil a pantalla completa ampliado)
   let mn = Infinity, mx = -Infinity;
   for (let d = d0; d <= d1; d += Math.max(20, span / 400)) { const e = R.pointAt(P, d).es; if (e < mn) mn = e; if (e > mx) mx = e; }
-  const unit = zoom ? (mx - mn > 200 ? 50 : 20) : 50;
-  const lo = Math.floor((mn - (zoom ? 10 : 20)) / unit) * unit, hi = Math.ceil((mx + (zoom ? 25 : 20)) / unit) * unit;
+  const unit = fine ? (mx - mn > 200 ? 50 : 20) : 50;
+  let lo = Math.floor((mn - (fine ? 10 : 20)) / unit) * unit, hi = Math.ceil((mx + (fine ? 25 : 20)) / unit) * unit;
+  if (yr) { lo = yr[0]; hi = yr[1]; }   // escala vertical fija mientras dura un gesto
+  if (scaleOut) { scaleOut.lo = lo; scaleOut.hi = hi; }
   const L0 = PAD.l, L1 = W - PAD.r;
   const t0 = R.timeAt(P, S.tl.t, d0), t1 = R.timeAt(P, S.tl.t, d1);
-  const f = (d) => (S.profAxis === 'horas' ? (R.timeAt(P, S.tl.t, d) - t0) / ((t1 - t0) || 1) : (d - d0) / span);
+  const f = (d) => (axis === 'horas' ? (R.timeAt(P, S.tl.t, d) - t0) / ((t1 - t0) || 1) : (d - d0) / span);
   const x = (d) => L0 + f(d) * (L1 - L0);
   const y = (e) => PAD.t + (1 - (e - lo) / (hi - lo || 1)) * (H - PAD.t - PAD.b);
   const base = H - PAD.b, inR = (d) => d >= d0 - 1 && d <= d1 + 1;
-  const step = Math.max(zoom ? 15 : 60, span / 360);
+  const step = Math.max(fine ? 15 : 60, span / 360);
   const area = (a, b, fill) => {
     a = Math.max(a, d0); b = Math.min(b, d1); if (b <= a) return '';
     const pts = [`${x(a).toFixed(1)},${base}`];
@@ -1003,7 +1013,7 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
   for (const w of S.walls) {
     if (w.end < d0 || w.start > d1) continue;
     const pts = []; for (let d = Math.max(w.start, d0); d <= Math.min(w.end, d1); d += 10) pts.push(`${x(d).toFixed(1)},${y(R.pointAt(P, d).es).toFixed(1)}`);
-    if (pts.length > 1) wallLines += `<polyline points="${pts.join(' ')}" fill="none" stroke="#c1121f" stroke-width="${zoom ? 5 : 4}" stroke-linecap="round"/>`;
+    if (pts.length > 1) wallLines += `<polyline points="${pts.join(' ')}" fill="none" stroke="#c1121f" stroke-width="${fine ? 5 : 4}" stroke-linecap="round"/>`;
   }
   const yTicks = []; const ys = Math.max(unit, Math.ceil((hi - lo) / 4 / unit) * unit);
   for (let e = lo; e <= hi; e += ys) yTicks.push(`<line x1="${L0}" x2="${L1}" y1="${y(e)}" y2="${y(e)}" stroke="var(--line)"/><text x="${L0 - 5}" y="${y(e) + 4}" text-anchor="end">${e}</text>`);
@@ -1011,27 +1021,28 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
   const xTicks = []; for (let d = Math.ceil(d0 / xs) * xs; d <= d1; d += xs) xTicks.push(`<text x="${x(d)}" y="${base + 13}" text-anchor="middle">${xs < 1000 ? km(d) : d / 1000}</text>`);
   let hl = '';
   if (!zoom) {
-    // horas de paso arriba: salida, horas en punto con sitio y llegada
+    // horas de paso arriba: las de los extremos de lo que se ve y las horas en punto con sitio entre medias
     const tAt = (ms) => R.distAtTime(P, S.tl.t, ms);
-    const hours = [[0, hm(S.start), 'start']];
-    for (let h = Math.ceil(S.start / 3600000) * 3600000; h < S.start + S.tl.total; h += 3600000) {
-      const xx = x(tAt(h - S.start));
-      if (xx - x(0) > 50 && x(total) - xx > 50) hours.push([tAt(h - S.start), hm(h), 'middle']);
+    const hours = [[d0, hm(at(d0)), 'start']];
+    for (let h = Math.ceil((S.start + t0) / 3600000) * 3600000; h < S.start + t1; h += 3600000) {
+      const dd = tAt(h - S.start), xx = x(dd);
+      if (xx - L0 > 50 && L1 - xx > 50) hours.push([dd, hm(h), 'middle']);
     }
-    hours.push([total, hm(S.start + S.tl.total), 'end']);
+    hours.push([d1, hm(at(d1)), 'end']);
     hl = hours.map(([d, l, a]) => `<text x="${x(d)}" y="${PAD.t - 10}" text-anchor="${a}" class="hr">${l}</text>`).join('');
   } else {
     hl = `<text x="${L0}" y="${PAD.t - 10}" class="hr">${hm(at(d0))}</text><text x="${L1}" y="${PAD.t - 10}" text-anchor="end" class="hr">${hm(at(d1))}</text>`;
   }
   const nums = shown().filter((c) => c.end > d0 && c.start < d1).map((c) => {
-    const mid = (Math.max(c.start, d0) + Math.min(c.end, d1)) / 2, nm = zoom ? climbName(c) : '';
+    const mid = (Math.max(c.start, d0) + Math.min(c.end, d1)) / 2, nm = fine && (!full || x(Math.min(c.end, d1)) - x(Math.max(c.start, d0)) > 70) ? climbName(c) : '';
     return `<text x="${x(mid)}" y="${y(Math.min(c.top, R.pointAt(P, Math.min(c.end, d1)).es + 30)) - 6}" text-anchor="middle" style="font-weight:700;fill:var(--text)">${climbNo(c)}${nm ? ` · ${esc(nm)}` : ''}</text>`;
   }).join('');
   // en la lupa: el % de cada tramo de 500 m (o de 250 m si es muy corta)
   let pcts = '';
-  if (zoom) {
-    const seg = span > 6000 ? 1000 : span > 2500 ? 500 : 250;
-    for (let d = Math.floor(d0 / seg) * seg; d < d1; d += seg) {
+  if (fine) {
+    // en pantalla completa el paso depende de los píxeles: un número cada 34 px como mínimo
+    const seg = full ? ([250, 500, 1000, 2000, 5000].find((sg) => (sg / span) * (L1 - L0) >= 34) || 0) : (span > 6000 ? 1000 : span > 2500 ? 500 : 250);
+    for (let d = Math.floor(d0 / (seg || 1)) * (seg || 1); seg && d < d1; d += seg) {
       const a = Math.max(d, d0), b = Math.min(d + seg, d1);
       if (b - a < seg * 0.5) continue;
       const g = (R.pointAt(P, b).es - R.pointAt(P, a).es) / (b - a);
@@ -1047,13 +1058,13 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
     for (let k = 0; k < cuts.length - 1; k++) if (cuts[k + 1] > d0 && cuts[k] < d1) strip += `<rect x="${x(Math.max(cuts[k], d0))}" y="${base + 20}" width="${x(Math.min(cuts[k + 1], d1)) - x(Math.max(cuts[k], d0)) + .5}" height="9" fill="${segColor(S.along[k])}"/>`;
     strip += `<text x="${L0 - 5}" y="${base + 28}" text-anchor="end">${S.mode === 'temp' ? 'Temp.' : S.mode === 'rachas' ? 'Rachas' : 'Viento'}</text>`;
   }
-  const feeds = S.feeding && S.feedOnMap ? feeding().map((fd, i) => (inR(fd.d) ? `<g class="ptoma" data-act="toma-open" data-i="${i}"><circle cx="${x(fd.d)}" cy="${base - 10}" r="9" fill="#fff4c2" stroke="#e6b300" stroke-width="1.5"/><text x="${x(fd.d)}" y="${base - 5.5}" text-anchor="middle" style="font-size:11px">${[...tomaIcons(fd)][0]}</text></g>` : '')).join('') : '';
+  const feeds = S.feeding && S.feedOnMap ? (feedsIn || feeding()).map((fd, i) => (inR(fd.d) ? `<g class="ptoma" data-act="toma-open" data-i="${i}"><circle cx="${x(fd.d)}" cy="${base - 10}" r="9" fill="#fff4c2" stroke="#e6b300" stroke-width="1.5"/><text x="${x(fd.d)}" y="${base - 5.5}" text-anchor="middle" style="font-size:11px">${[...tomaIcons(fd)][0]}</text></g>` : '')).join('') : '';
   const drops = (S.showFont ? fountains() : []).filter((fo) => inR(fo.d)).map((fo) => `<text x="${x(fo.d)}" y="${base - 2}" text-anchor="middle" style="font-size:13px">💧</text>`).join('');
   const flags = zoom ? '' : stations().filter((st) => inR(st.d)).map((st) => `<text x="${x(st.d)}" y="${base - 2}" text-anchor="middle" style="font-size:13px">🏁</text>`).join('');
-  const pins = zoom ? S.wps.filter((w) => inR(w.d)).map((w) => `<text x="${x(w.d)}" y="${PAD.t + 14}" text-anchor="middle" style="font-size:13px">${wpType(w.type)[1]}</text><line x1="${x(w.d)}" x2="${x(w.d)}" y1="${PAD.t + 18}" y2="${base}" stroke="var(--accent)" stroke-dasharray="2 3"/>`).join('') : '';
+  const pins = fine ? S.wps.filter((w) => inR(w.d)).map((w) => `<text x="${x(w.d)}" y="${PAD.t + 14}" text-anchor="middle" style="font-size:13px">${wpType(w.type)[1]}</text><line x1="${x(w.d)}" x2="${x(w.d)}" y1="${PAD.t + 18}" y2="${base}" stroke="var(--accent)" stroke-dasharray="2 3"/>`).join('') : '';
   // poblaciones arriba, para orientarse: de la más a la menos importante, mientras quepan sin pisarse
   // (en el perfil entero sin aldeas; en la lupa, todas)
-  const tw = towns().filter((tn) => inR(tn.d) && (zoom || tn.place !== 'hamlet'));
+  const tw = towns().filter((tn) => inR(tn.d) && (zoom || (detail && span <= 15000) || tn.place !== 'hamlet'));
   const townLbl = R.placeTowns(tw, x, (n) => n.length * 6.3 + 4, { x0: L0, x1: L1 }).map((tn) => {
     const ty = PAD.t + 11, ey = y(R.pointAt(P, tn.d).es);
     return `<g class="town"><line x1="${tn.x.toFixed(1)}" x2="${tn.x.toFixed(1)}" y1="${ty + 4}" y2="${ey.toFixed(1)}" stroke="var(--muted)" stroke-dasharray="1.5 2.5" opacity=".8"/><text x="${tn.cx.toFixed(1)}" y="${ty}" text-anchor="middle">${esc(tn.name)}</text></g>`;
@@ -1064,7 +1075,7 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
     cur = `<line x1="${x(S.cursorD)}" x2="${x(S.cursorD)}" y1="${PAD.t}" y2="${base}" stroke="var(--text)" stroke-dasharray="3 3"/><circle cx="${x(S.cursorD)}" cy="${cy}" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>`;
   }
   let extra = '';
-  if (!zoom) {
+  if (handles) {
     // tiradores para planificar solo un tramo
     const da = DRAG.side === 'a' && DRAG.d !== null ? DRAG.d : 0, db = DRAG.side === 'b' && DRAG.d !== null ? DRAG.d : total;
     const dim = `${da > 0 ? `<rect x="${L0}" y="${PAD.t}" width="${x(da) - L0}" height="${base - PAD.t}" fill="var(--bg)" opacity=".7"/>` : ''}${db < total ? `<rect x="${x(db)}" y="${PAD.t}" width="${x(total) - x(db)}" height="${base - PAD.t}" fill="var(--bg)" opacity=".7"/>` : ''}`;
@@ -1074,9 +1085,9 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
     extra = `${dim}${handle('a', da)}${handle('b', db)}${dragLbl}`;
   }
   // un rectángulo de la zona que muestra la lupa, en el perfil completo
-  const zbox = !zoom && S.zoomOn && S.cursorD !== null ? (() => { const [a, b] = zoomRange(); return `<rect x="${x(a)}" y="${PAD.t}" width="${Math.max(2, x(b) - x(a))}" height="${base - PAD.t}" fill="var(--accent)" opacity=".1" stroke="var(--accent)" stroke-opacity=".5"/>`; })() : '';
-  return `<svg class="profile${zoom ? ' zoomsvg' : ''}" id="${zoom ? 'zsvg' : 'psvg'}" data-d0="${d0}" data-d1="${d1}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${zoom ? 'Detalle ampliado del perfil' : 'Perfil de elevación'}">
-    ${yTicks.join('')}${zbox}${fills}<polyline points="${outline}" fill="none" stroke="var(--prof-line)" stroke-width="${zoom ? 2.2 : 1.6}"/>${wallLines}${townLbl}${pcts}${nums}${xTicks.join('')}${hl}<text x="${L1}" y="${base + 13}" text-anchor="end">${zoom ? '' : 'km'}</text>${strip}${pins}${flags}${feeds}${drops}${cur}${extra}</svg>`;
+  const zbox = !zoom && !full && S.zoomOn && S.cursorD !== null ? (() => { const [a, b] = zoomRange(); return `<rect x="${x(a)}" y="${PAD.t}" width="${Math.max(2, x(b) - x(a))}" height="${base - PAD.t}" fill="var(--accent)" opacity=".1" stroke="var(--accent)" stroke-opacity=".5"/>`; })() : '';
+  return `<svg class="profile${zoom ? ' zoomsvg' : ''}" id="${id || (zoom ? 'zsvg' : 'psvg')}" data-d0="${d0}" data-d1="${d1}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${zoom ? 'Detalle ampliado del perfil' : 'Perfil de elevación'}">
+    ${yTicks.join('')}${zbox}${fills}<polyline points="${outline}" fill="none" stroke="var(--prof-line)" stroke-width="${zoom ? 2.2 : 1.6}"/>${wallLines}${townLbl}${pcts}${nums}${xTicks.join('')}${hl}<text x="${L1}" y="${base + 13}" text-anchor="end">${zoom || full ? '' : 'km'}</text>${strip}${pins}${flags}${feeds}${drops}${cur}${extra}</svg>`;
 }
 /** Tramo de la lupa: el ancho elegido centrado en el punto marcado, sin salirse del track. */
 function zoomRange() {
@@ -1109,6 +1120,7 @@ function renderProfile() {
   if (pa) pa.innerHTML = [['km', 'Km'], ['horas', 'Horas']].map(([k, l]) => `<button data-act="prof-axis" data-v="${k}" class="${S.profAxis === k ? 'on' : ''}">${l}</button>`).join('');
   renderRangeBar();
   renderZoom();
+  if (pfOpen()) drawPfull();
 }
 /** Lupa: el detalle ampliado de la zona tocada en el perfil. */
 function renderZoom() {
@@ -1171,12 +1183,111 @@ function windAnimStart() {
   ANIM.raf = requestAnimationFrame(step);
 }
 
-function toggleProfFull() {
-  const box = document.getElementById('profbox');
-  const on = !box.classList.contains('full');
-  box.classList.toggle('full', on); document.body.classList.toggle('noscroll', on);
-  const btn = box.querySelector('[data-act=prof-full]'); if (btn) btn.innerHTML = on ? ic('close') : ic('expand');
+// ---------- Perfil a pantalla completa: ventana que se amplía con los dedos ----------
+const PF = { ptrs: new Map(), g: null, yr: null, lastScale: null, feeds: null, raf: 0, tapAt: 0, tapX: 0, tapY: 0, ro: null, back: null };
+const pfOpen = () => !!(S.pfv && document.getElementById('pfull')?.open);
+const PF_MIN = 400;
+const pfClamp = (d0, d1) => {
+  const total = S.track.distance, span = Math.max(PF_MIN, Math.min(total, d1 - d0));
+  const a = Math.max(0, Math.min(total - span, d0));
+  return [a, a + span];
+};
+function ensurePfull() {
+  let dlg = document.getElementById('pfull');
+  if (dlg) return dlg;
+  dlg = document.createElement('dialog'); dlg.id = 'pfull'; dlg.className = 'pfull'; dlg.setAttribute('aria-label', 'Perfil de la ruta a pantalla completa');
+  dlg.innerHTML = `<div class="pf-head"><b id="pf-title">Perfil</b><span class="pf-tools">
+      <button type="button" data-pf="out" aria-label="Alejar">−</button><button type="button" data-pf="in" aria-label="Acercar">+</button>
+      <button type="button" data-pf="all">Toda la ruta</button><button type="button" data-pf="close" aria-label="Cerrar el perfil">✕</button></span></div>
+    <div id="pfull-info" class="readout" aria-live="polite">Toca el perfil para ver la hora, el tiempo y el viento en ese punto.</div>
+    <div id="pfplot" tabindex="0" role="group" aria-label="Perfil de la ruta. Pellizca para acercar y arrastra para moverte; con teclado, flechas, más y menos"></div>
+    <p class="pf-hint">Pellizca para acercar, arrastra para moverte, toca para ver un punto.</p><p class="pf-rot">Gira el móvil para verlo más ancho.</p>`;
+  document.body.appendChild(dlg);
+  const plot = dlg.querySelector('#pfplot');
+  dlg.addEventListener('close', () => { document.body.classList.remove('noscroll'); S.pfv = null; PF.ptrs.clear(); PF.g = null; PF.yr = null; PF.feeds = null; PF.ro?.disconnect(); document.querySelector('[data-act=prof-full]')?.focus(); });
+  dlg.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pf]'); if (!b) return;
+    const v = b.dataset.pf, mid = S.cursorD !== null && S.cursorD >= S.pfv[0] && S.cursorD <= S.pfv[1] ? S.cursorD : (S.pfv[0] + S.pfv[1]) / 2;
+    if (v === 'close') dlg.close(); else if (v === 'all') { S.pfv = [0, S.track.distance]; drawPfull(); } else pfZoomAt(mid, v === 'in' ? 1.6 : 1 / 1.6);
+  });
+  // gestos: todo sobre el contenedor fijo, porque el SVG se sustituye en cada fotograma
+  plot.addEventListener('pointerdown', (e) => { e.preventDefault(); try { plot.setPointerCapture(e.pointerId); } catch {} PF.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); pfGestureStart(); });
+  plot.addEventListener('pointermove', (e) => { if (!PF.ptrs.has(e.pointerId)) return; PF.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); pfGestureMove(); });
+  const up = (e) => { if (!PF.ptrs.has(e.pointerId)) return; const tap = e.type === 'pointerup' && PF.ptrs.size === 1 && PF.g?.mode === 'one' && !PF.g.moved; PF.ptrs.delete(e.pointerId); pfGestureStart(); if (tap) pfTap(e); if (!PF.ptrs.size) { PF.yr = null; PF.feeds = null; drawPfull(); } };
+  plot.addEventListener('pointerup', up); plot.addEventListener('pointercancel', up); plot.addEventListener('lostpointercapture', (e) => { if (PF.ptrs.has(e.pointerId)) up({ ...e, type: 'pointercancel', pointerId: e.pointerId }); });
+  plot.addEventListener('wheel', (e) => { e.preventDefault(); const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)); pfZoomAt(pfDistAt(e.clientX), f); }, { passive: false });
+  plot.addEventListener('keydown', (e) => {
+    const [a, b] = S.pfv, span = b - a, k = e.key;
+    if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); const dir = k === 'ArrowLeft' ? -1 : 1; if (e.shiftKey) { S.pfv = pfClamp(a + dir * span / 5, b + dir * span / 5); drawPfull(); } else focusAt(Math.max(0, Math.min(S.track.distance, (S.cursorD ?? (a + b) / 2) + dir * span / 50))); }
+    else if (k === '+' || k === '=') { e.preventDefault(); pfZoomAt((a + b) / 2, 1.6); } else if (k === '-') { e.preventDefault(); pfZoomAt((a + b) / 2, 1 / 1.6); }
+    else if (k === 'Home') { e.preventDefault(); S.pfv = [0, S.track.distance]; drawPfull(); }
+  });
+  PF.ro = new ResizeObserver(() => { if (pfOpen()) drawPfull(); });
+  document.addEventListener('gesturestart', (e) => { if (pfOpen()) e.preventDefault(); }, { passive: false });
+  return dlg;
 }
+/** Distancia (m) bajo un punto de pantalla, dentro de la ventana que se ve. */
+function pfDistAt(clientX) {
+  const el = document.getElementById('pfplot'), r = el.getBoundingClientRect(), W = el.clientWidth, [a, b] = S.pfv;
+  const x = ((clientX - r.left) / (r.width || 1)) * W, f = Math.max(0, Math.min(1, (x - PAD.l) / (W - PAD.l - PAD.r)));
+  return a + f * (b - a);
+}
+function pfZoomAt(dc, factor) {
+  const [a, b] = S.pfv, span = b - a, ns = Math.max(PF_MIN, Math.min(S.track.distance, span / factor)), f = (dc - a) / (span || 1);
+  S.pfv = pfClamp(dc - f * ns, dc - f * ns + ns); schedulePf();
+}
+function schedulePf() { cancelAnimationFrame(PF.raf); PF.raf = requestAnimationFrame(() => drawPfull()); }
+/** Empieza (o reempieza, al cambiar el número de dedos) un gesto con la ventana de ahora. */
+function pfGestureStart() {
+  if (!PF.yr) PF.yr = PF.lastScale;
+  if (!PF.feeds && S.feeding && S.feedOnMap) PF.feeds = feeding();
+  const pts = [...PF.ptrs.values()], [a, b] = S.pfv, wasTwo = PF.g?.mode === 'two';
+  if (pts.length === 1) PF.g = { mode: 'one', x0: pts[0].x, y0: pts[0].y, a, b, moved: wasTwo };   // al soltar un dedo del pellizco no cuenta como toque
+  else if (pts.length >= 2) {
+    const [p, q] = pts, cx = (p.x + q.x) / 2;
+    PF.g = { mode: 'two', dist0: Math.max(10, Math.hypot(p.x - q.x, p.y - q.y)), a, b, dAnchor: pfDistAt(cx) };
+  } else PF.g = null;
+}
+function pfGestureMove() {
+  const g = PF.g; if (!g) return;
+  const el = document.getElementById('pfplot'), W = el.clientWidth, usable = W - PAD.l - PAD.r, pts = [...PF.ptrs.values()];
+  if (g.mode === 'one' && pts[0]) {
+    const dx = pts[0].x - g.x0;
+    if (!g.moved && Math.abs(dx) < 6 && Math.abs(pts[0].y - g.y0) < 6) return;
+    g.moved = true;
+    const shift = -(dx / (el.getBoundingClientRect().width || 1)) * W / usable * (g.b - g.a);
+    S.pfv = pfClamp(g.a + shift, g.b + shift); schedulePf();
+  } else if (g.mode === 'two' && pts.length >= 2) {
+    const [p, q] = pts, ratio = Math.hypot(p.x - q.x, p.y - q.y) / g.dist0, ns = Math.max(PF_MIN, Math.min(S.track.distance, (g.b - g.a) / ratio));
+    const r = el.getBoundingClientRect(), cx = (((p.x + q.x) / 2 - r.left) / (r.width || 1)) * W, f = Math.max(0, Math.min(1, (cx - PAD.l) / usable));
+    S.pfv = pfClamp(g.dAnchor - f * ns, g.dAnchor - f * ns + ns); schedulePf();
+  }
+}
+/** Toque: marca ese punto; si es el segundo toque seguido en el mismo sitio, acerca. */
+function pfTap(e) {
+  const d = pfDistAt(e.clientX), now = performance.now();
+  if (now - PF.tapAt < 300 && Math.hypot(e.clientX - PF.tapX, e.clientY - PF.tapY) < 24) { PF.tapAt = 0; pfZoomAt(d, 2); return; }
+  PF.tapAt = now; PF.tapX = e.clientX; PF.tapY = e.clientY;
+  focusAt(Math.max(0, Math.min(S.track.distance, d)));
+}
+function drawPfull() {
+  const el = document.getElementById('pfplot'); if (!el || !S.pfv || !S.track) return;
+  const W = Math.max(280, el.clientWidth), H = Math.max(160, el.clientHeight), [d0, d1] = S.pfv, out = {};
+  el.innerHTML = profileSvg({ d0, d1, W, H, axis: 'km', id: 'pfsvg', handles: false, detail: d1 - d0 <= 30000, full: true, yr: PF.yr, scaleOut: out, feeds: PF.feeds });
+  PF.lastScale = [out.lo, out.hi];
+  const t = document.getElementById('pf-title'); if (t) t.textContent = `Perfil · km ${km(d0)} a ${km(d1)}`;
+  el.setAttribute('aria-label', `Perfil de la ruta del km ${km(d0)} al ${km(d1)}. Pellizca para acercar y arrastra para moverte; con teclado, flechas, más y menos`);
+}
+function openPfull() {
+  if (!S.track) return;
+  const dlg = ensurePfull();
+  S.pfv = [0, S.track.distance]; PF.yr = null; PF.feeds = null;
+  document.body.classList.add('noscroll');
+  if (!dlg.open) dlg.showModal();
+  PF.ro?.observe(document.getElementById('pfplot'));
+  requestAnimationFrame(() => { drawPfull(); document.getElementById('pfplot')?.focus({ preventScroll: true }); });
+}
+const closePfull = () => { const d = document.getElementById('pfull'); if (d?.open) d.close(); };
 function catLegend() {
   const cats = [...new Set(shown().map(catOf))].sort((a, b) => ['', '4', '3', '2', '1', 'HC'].indexOf(a) - ['', '4', '3', '2', '1', 'HC'].indexOf(b));
   return cats.length ? `<div class="legend">${cats.map((k) => `<span><i style="background:${(S.cb ? R.CAT_COLOR_CB : R.CAT_COLOR)[k]}"></i>${R.catLabel(k)}</span>`).join('')}</div>` : '';
@@ -1201,6 +1312,7 @@ function handleUp() {
 }
 /** Planifica solo el tramo [a, b] (en km de la ruta entera), o toda la ruta con null. */
 function setRange(r) {
+  closePfull();
   const oldOff = S.range ? S.range[0] : 0, newOff = r ? r[0] : 0, newLen = r ? r[1] - r[0] : S.full.distance;
   S.wps = S.wps.map((w) => ({ ...w, d: w.d + oldOff - newOff })).filter((w) => w.d >= 0 && w.d <= newLen);
   const lost = [];
@@ -1326,10 +1438,8 @@ function windPopup(d, w) {
     <small class="muted">${int(w.temp)} °C · lluvia ${int(w.rainProb ?? 0)} %</small></div>`;
 }
 /** Marca un punto de la ruta en el perfil, en el mapa y en las gráficas del tiempo. */
-function focusAt(d) {
-  S.cursorD = d;
-  windBadge();
-  S.tCursor = at(d) - S.start;
+/** Texto de lectura de un punto de la ruta: km, hora, elevación, pendiente y tiempo. */
+function cursorInfoHtml(d) {
   const p = R.pointAt(S.track.points, d), w = wxAt(d);
   const g = R.gradeAt(S.track.points, d, 100);
   let txt = `<b>${km(d)} km, ${hm(at(d))}</b> · Elevación: <b>${int(p.es)} m</b><br>Pendiente: ${pct(g)}`;
@@ -1338,7 +1448,16 @@ function focusAt(d) {
     const comp = Math.abs(w.rel.head) >= 0.5 ? ` (${int(Math.abs(w.rel.head))} km/h de componente)` : '';
     txt += `<br>Viento: ${int(w.wind)} km/h del ${compass(w.windFrom)}, ${w.rel.kind === 'cara' ? 'de cara' : w.rel.kind === 'favor' ? 'favorable' : w.rel.kind === 'poco' ? 'poco viento' : 'lateral'}${comp} · rachas ${int(w.gust)} km/h`;
   }
+  return txt;
+}
+function focusAt(d) {
+  S.cursorD = d;
+  windBadge();
+  S.tCursor = at(d) - S.start;
+  const p = R.pointAt(S.track.points, d);
+  const txt = cursorInfoHtml(d);
   document.getElementById('pinfo').innerHTML = txt;
+  const pfi = document.getElementById('pfull-info'); if (pfi) pfi.innerHTML = txt;
   renderProfile();
   if (map) {
     if (!cursorMarker) cursorMarker = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#fff', weight: 3, fillColor: css('--link') || '#00E5FF', fillOpacity: 1 }).addTo(mapLayer);
@@ -2275,7 +2394,7 @@ document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
   if (!k) return;
   const v = d.querySelector(':scope > summary .ver'); if (v) v.textContent = d.open ? 'Cerrar' : 'Ver';
-  if (S.open[k] !== d.open) { S.open[k] = d.open; saveLast(); }
+  if (S.open[k] !== d.open) { S.open[k] = d.open; saveLast(); store.set('tv-open', S.open); }   // y se recuerda para las próximas rutas
   // al abrir lo que contiene el mapa, Leaflet recalcula su tamaño y encuadra si aún no lo había hecho
   if (map && (d.contains(document.getElementById('map')))) {
     if (d.open && mapShown()) { map.invalidateSize(); if (!fitted) drawMap(); windAnimToggle(); windCanvasReset(); } else windAnimToggle();
@@ -2328,7 +2447,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'best-day') { S.start += +b.dataset.n * 86400000; BEST.sel = null; retime(); update(); fetchWeather(); }
   else if (act === 'best-apply') { S.start = +b.dataset.st; dialog.close(); retime(); update(); fetchWeather(); toast(`Salida a las ${hm(S.start)}`); }
   else if (act === 'go') { S.stage = 'plan'; saveLast(); render(); window.scrollTo(0, 0); }
-  else if (act === 'home') { S.track = null; S.id = null; renderHome(); window.scrollTo(0, 0); }
+  else if (act === 'home') { closePfull(); S.track = null; S.id = null; renderHome(); window.scrollTo(0, 0); }
   else if (act === 'range-off') { setRange(null); }
   else if (act === 'fuentes-reload') fetchFountains(true);
   else if (act === 'fuente-go') { openProfile(); focusAt(+b.dataset.d); document.getElementById('profile').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
@@ -2376,12 +2495,12 @@ document.addEventListener('click', async (e) => {
   else if (act === 'sec-all') {
     const open = b.dataset.v === '1';
     // sale de la pantalla completa antes de plegar, para no dejar la página bloqueada sin nada a la vista
-    if (document.getElementById('profbox')?.classList.contains('full')) toggleProfFull();
+    closePfull();
     document.querySelector('.map-wrap.full')?.classList.remove('full'); document.body.classList.remove('noscroll');
     document.querySelectorAll(open ? 'details.sec, details.sub' : 'details.sec').forEach((d) => { d.open = open; });
     if (!open) window.scrollTo({ top: 0 });
   }
-  else if (act === 'prof-full') toggleProfFull();
+  else if (act === 'prof-full') openPfull();
   else if (act === 'map-full') { e.preventDefault(); document.getElementById('mapwrap').classList.toggle('full'); document.body.classList.toggle('noscroll'); setTimeout(() => map.invalidateSize(), 50); }
   else if (act === 'wp-here') { map?.closePopup(); wpDialog(+b.dataset.d); }
   else if (act === 'map-me') { e.preventDefault(); map.locate({ enableHighAccuracy: true, timeout: 10000 }); }

@@ -162,8 +162,6 @@ body.noscroll { overflow: hidden; }
 .prof-tools { gap: .5rem; margin: .4rem 0; }
 .prof-tools .seg.mini { margin-left: auto; }
 .btn.icon-only { width: 40px; padding: 0; font-size: 1.1rem; }
-#profbox.full { position: fixed; inset: 0; z-index: 1000; background: var(--bg); padding: 12px 16px; overflow: auto; }
-#profbox.full .profile { max-height: 80vh; }
 details.sec { border-top: 2px solid var(--line); margin-top: .8rem; }
 details.sec > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: .75rem; padding: .9rem 0; }
 details.sec > summary::-webkit-details-marker { display: none; }
@@ -255,7 +253,6 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .layerpanel .sub.off { opacity: .45; }
 .layerpanel .lpbtns { gap: .4rem; margin-top: .5rem; }
 .layerpanel .lpbtns .btn { flex: 1; min-height: 36px; padding: .2rem .4rem; font-size: .8rem; }
-#profbox.full { border-radius: 0; margin: 0; box-shadow: none; }
 /* Mejor día de los próximos 7 */
 .weekbox { margin: .3rem 0 .8rem; }
 .weekstrip { display: flex; gap: .45rem; overflow-x: auto; padding: .4rem 0 .5rem; scroll-snap-type: x proximity; }
@@ -306,7 +303,6 @@ details.sub > summary { list-style: none; cursor: pointer; min-height: 44px; dis
 details.sub > summary::-webkit-details-marker { display: none; }
 details.sub > summary h3 { margin: 0; }
 .subhead .ver { font-size: .85rem; color: var(--muted); }
-#profbox.full > summary { display: none; }
 .secbtns { text-align: right; font-size: .85rem; margin-top: .4rem; }
 .closesec { display: block; margin: .8rem 0 .2rem auto; }
 .prof-actions { justify-content: flex-end; margin: .2rem 0; }
@@ -314,3 +310,18 @@ details.sub > summary h3 { margin: 0; }
 /* Agua: botones y segmentos con área táctil de 44 px, y el alta de rellenos en columna */
 .refadd { display: flex; flex-direction: column; gap: .5rem; margin-top: .5rem; }
 .refadd .btn.small, .mini-list .btn.small, .sodio .seg.mini button, details.fsub .row .btn.small { min-height: 44px; }
+
+/* Perfil a pantalla completa: ventana que se amplía con los dedos */
+dialog.pfull { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); border: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: contain; }
+dialog.pfull[open] { display: flex; flex-direction: column; gap: .4rem; }
+dialog.pfull::backdrop { background: var(--bg); }
+.pf-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.pf-head b { font-size: 1rem; }
+.pf-tools { display: flex; gap: .35rem; }
+.pf-tools button { min-height: 44px; min-width: 44px; padding: 0 .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-weight: 700; touch-action: manipulation; }
+#pfplot { flex: 1 1 auto; min-height: 160px; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; cursor: grab; border-radius: 12px; outline-offset: 2px; }
+#pfplot .profile { height: 100%; width: 100%; touch-action: none; }
+#pfull-info { min-height: 6.6em; }
+.pf-hint { margin: 0; font-size: .8rem; color: var(--muted); }
+.pf-rot { display: none; margin: 0; font-size: .8rem; color: var(--muted); }
+@media (orientation: portrait) and (max-width: 600px) { .pf-rot { display: block; } }
