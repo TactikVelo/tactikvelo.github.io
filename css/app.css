@@ -317,3 +317,7 @@ dialog.pfull::backdrop { background: var(--bg); }
 .pf-hint { margin: 0; font-size: .8rem; color: var(--muted); }
 .pf-rot { display: none; margin: 0; font-size: .8rem; color: var(--muted); }
 @media (orientation: portrait) and (max-width: 600px) { .pf-rot { display: block; } }
+
+dialog.qv { padding: 0; border: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; background: var(--bg); color: var(--text); }
+dialog.qv::backdrop { background: var(--bg); }
+dialog.qv[open] { display: flex; flex-direction: column; }

@@ -535,7 +535,7 @@ function openRoute(name, points, settings = null) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'bgProfile', 'profAxis', 'showFont', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames']) if (settings[k] !== undefined) S[k] = settings[k];
     migrateFuel();
     if (settings.flat && !settings.pace) S.pace = { ...S.pace, kmh: settings.flat }; // ajustes guardados por la versión anterior
-    if (S.start < Date.now() - 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
+    if (S.start < Date.now() - 8 * 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
   }
   saveRecent(id, name, pts);
   fitted = false;
@@ -674,6 +674,7 @@ function update() {
   if (!S.track) return;
   saveLast();
   if (BEST.open && dialog.open) renderBest();
+  if (qvOpen()) renderQuick();
   if (S.stage !== 'plan') return renderSetup();
   renderTop(); renderSummary(); renderLegend(); drawMap(); windBadge(); if (S.windAnim) { windAnimToggle(); windCanvasReset(); } renderProfile(); renderClimbs(); renderFountains(); renderRest();
   document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.mode));
@@ -683,13 +684,7 @@ function update() {
 function secSums(end, total) {
   const e1 = document.getElementById('s1sum'), e2 = document.getElementById('s2sum');
   if (e1) {
-    const a = (S.along || []).filter((w) => w.wind !== undefined), sun = sunTimes();
-    let alert = '';
-    if (sun && S.start < sun.rise) alert = 'sales de noche';
-    else if (sun && end > sun.set) alert = 'llegas de noche';
-    else if (a.length && Math.max(...a.map((w) => w.rainProb ?? 0)) >= 40) alert = `lluvia ${int(Math.max(...a.map((w) => w.rainProb ?? 0)))} %`;
-    else if (a.length && Math.max(...a.map((w) => w.wind)) >= 25) alert = 'viento fuerte';
-    else alert = R.difficulty(S.track).label.toLowerCase();
+    const alert = R.rideAlerts({ start: S.start, end, sun: sunTimes(), along: S.along || [] })[0] || R.difficulty(S.track).label.toLowerCase();
     e1.textContent = `${hm(S.start)} → ${hm(end)} · ${dur(total)} · ${alert}`;
   }
   if (e2) e2.textContent = `Mapa, perfil y ${shown().length} subida${shown().length === 1 ? '' : 's'}${S.range ? ` · tramo km ${km(S.range[0])}–${km(S.range[1])}` : ''}`;
@@ -706,6 +701,7 @@ function renderTop() {
     <div class="brief">
       <p class="eyebrow">${dayShort(S.start)} · ${R.TERRAIN[S.pace.terrain].label}</p>
       <h2 class="bt"><span class="bt-n">${esc(S.name)}</span><span class="bt-s">// ${km(t.distance)} km</span></h2>
+      <button type="button" class="btn block qv-go" data-act="qv-open">Vista rápida · todo de un vistazo</button>
       ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
       <div class="kgrid" role="group" aria-label="Resumen de la salida">
         <label class="k k-big k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
@@ -1961,31 +1957,41 @@ function chartPick(ev) {
 const FA = (k, t, def, first = false, sum = '') => `${first ? '' : FZ}<details class="card2 sub fsub" data-sec="f-${k}" ${isOpen(`f-${k}`, def) ? 'open' : ''}><summary class="subhead"><h3>${t}${sum ? `<small class="fsum">${sum}</small>` : ''}</h3><span class="ver">${verTxt(`f-${k}`, def)}</span></summary><div class="subbody">`;
 const FZ = '</div></details>';
 /** Hoja de ruta vertical: subidas, tomas, rellenos, paradas y meta en el orden en que los encuentras, con la hora y el tiempo de cada punto. */
-function hojaRutaHtml(tomas) {
-  const T = S.tl.total, kindTxt = (k) => (k === 'cara' ? 'de cara' : k === 'favor' ? 'a favor' : k === 'poco' ? 'poco viento' : 'lateral');
-  const rows = R.hojaRutaRows({
+/** Datos de la hoja de ruta, los mismos para la sección 4 y la vista rápida. */
+function hojaRutaInput(tomas) {
+  const T = S.tl.total;
+  return {
     distance: S.track.distance,
     climbs: S.climbs.map((c) => ({ start: c.start, end: c.end, len: c.length, gain: c.gain, avg: c.avg, cat: catOf(c), name: climbName(c) })),
     tomas: tomas.map((f) => ({ d: f.d, grams: f.grams, station: f.station, items: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`) })),
     refills: refillsNow().filter((r) => r.ms > 0 && r.ms < T).map((r) => ({ d: r.d, name: r.font || waterNameAt(r.d) })),
     stations: stations(), picks: picksNow(), wps: S.wps.map((w) => ({ d: w.d, name: w.name, type: w.type })),
     ele: (d) => R.pointAt(S.track.points, d).es,
-  });
+  };
+}
+const KIND_SHORT = (k) => (k === 'cara' ? 'de cara' : k === 'favor' ? 'a favor' : k === 'poco' ? 'poco viento' : 'lateral');
+/** Título y detalle de una fila de la hoja de ruta (texto ya escapado) y la toma que edita, si la hay. */
+function hrText(r) {
+  const climb = r.ref !== undefined && r.kind.startsWith('climb') ? S.climbs[r.ref] : null, no = climb ? climbNo(climb) : '', nm = r.name ? ` · ${esc(r.name)}` : '';
+  let ttl = '', det = '', edit = null;
+  if (r.kind === 'start') { ttl = 'Salida'; det = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'Sin bidones'; }
+  else if (r.kind === 'climb-start') { ttl = `Subida ${no} · ${R.catLabel(r.cat)}${nm}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`; }
+  else if (r.kind === 'climb-top') { ttl = `Cima de la subida ${no}`; det = r.ele !== null && r.ele !== undefined ? `${int(r.ele)} m` : ''; }
+  else if (r.kind === 'climb') { ttl = `Repecho ${no}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`; }
+  else if (r.kind === 'toma') { ttl = r.items.map(esc).join(' + ') || 'Nada'; det = `${int(r.grams)} g de hidratos`; edit = r.ref; }
+  else if (r.kind === 'station') {
+    ttl = `Avituallamiento${r.name ? ` · ${esc(r.name)}` : ''}`;
+    det = [r.stop > 0 ? `parada de ${r.stop} min` : '', r.water ? 'agua' : '', r.items.length ? `${r.items.map(esc).join(' + ')} · ${int(r.grams)} g` : ''].filter(Boolean).join(' · '); edit = r.tomaRef;
+  } else if (r.kind === 'refill') { ttl = 'Rellenar bidones'; det = esc(r.name); }
+  else if (r.kind === 'pick') { ttl = 'Coges un bidón'; det = `${r.ml} ml${r.name ? ` en ${esc(r.name)}` : ''}`; }
+  else if (r.kind === 'wp') { ttl = esc(r.name || 'Waypoint'); }
+  else if (r.kind === 'finish') { ttl = 'Meta'; det = `${km(S.track.distance)} km`; }
+  return { ttl, det, edit };
+}
+function hojaRutaHtml(tomas) {
+  const rows = R.hojaRutaRows(hojaRutaInput(tomas));
   const lis = rows.map((r) => {
-    const climb = r.ref !== undefined && r.kind.startsWith('climb') ? S.climbs[r.ref] : null, no = climb ? climbNo(climb) : '', nm = r.name ? ` · ${esc(r.name)}` : '';
-    let ttl = '', det = '', edit = null;
-    if (r.kind === 'start') { ttl = 'Salida'; det = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'Sin bidones'; }
-    else if (r.kind === 'climb-start') { ttl = `Subida ${no} · ${R.catLabel(r.cat)}${nm}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`; }
-    else if (r.kind === 'climb-top') { ttl = `Cima de la subida ${no}`; det = r.ele !== null && r.ele !== undefined ? `${int(r.ele)} m` : ''; }
-    else if (r.kind === 'climb') { ttl = `Repecho ${no}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`; }
-    else if (r.kind === 'toma') { ttl = r.items.map(esc).join(' + ') || 'Nada'; det = `${int(r.grams)} g de hidratos`; edit = r.ref; }
-    else if (r.kind === 'station') {
-      ttl = `Avituallamiento${r.name ? ` · ${esc(r.name)}` : ''}`;
-      det = [r.stop > 0 ? `parada de ${r.stop} min` : '', r.water ? 'agua' : '', r.items.length ? `${r.items.map(esc).join(' + ')} · ${int(r.grams)} g` : ''].filter(Boolean).join(' · '); edit = r.tomaRef;
-    } else if (r.kind === 'refill') { ttl = 'Rellenar bidones'; det = esc(r.name); }
-    else if (r.kind === 'pick') { ttl = 'Coges un bidón'; det = `${r.ml} ml${r.name ? ` en ${esc(r.name)}` : ''}`; }
-    else if (r.kind === 'wp') { ttl = esc(r.name || 'Waypoint'); }
-    else if (r.kind === 'finish') { ttl = 'Meta'; det = `${km(S.track.distance)} km`; }
+    const { ttl, det, edit } = hrText(r), kindTxt = KIND_SHORT;
     const w = r.kind === 'start' || r.kind === 'finish' ? null : wxAt(r.d);
     const meteo = w && w.wind !== undefined ? `<span class="hr-w">${int(w.wind)} km/h ${kindTxt(w.rel.kind)}${w.temp !== null && w.temp !== undefined ? ` · ${int(w.temp)} °C` : ''}</span>` : '';
     return `<li class="hr-row hr-${r.kind}"><button type="button" class="hr-b" data-act="hr-go" data-d="${Math.round(r.d)}"><span class="hr-km num">KM ${km(r.d)} <i>//</i> ${hm(at(r.d))}</span><b class="hr-t">${ttl}</b>${det ? `<small class="hr-d">${det}</small>` : ''}${meteo}</button>${edit !== null && edit !== undefined ? `<button type="button" class="hr-edit" data-act="toma-open" data-i="${edit}">Cambiar</button>` : ''}</li>`;
@@ -2576,6 +2582,7 @@ function menuHtml() {
   const st = (on) => `<small>${on ? 'SÍ' : 'NO'}</small>`;
   const hasClimbs = !!document.getElementById('climbs')?.childElementCount;
   return `<div class="mh">Acciones</div>
+    ${act('qv-open', '<span>Vista rápida</span>')}
     ${act('llevar', '<span>Llevar y compartir</span>', '', 'mi-main')}
     ${act('best', '<span>Mejor hora de salida</span>')}
     ${act('reverse', '<span>Invertir el sentido</span>')}
@@ -2627,6 +2634,83 @@ function goTo(id) {
   for (let d = el; d; d = d.parentElement?.closest('details')) d.open = true;
   requestAnimationFrame(() => requestAnimationFrame(() => { (find() || el).scrollIntoView({ block: 'start' }); (find() || el).querySelector(':scope > summary')?.focus({ preventScroll: true }); }));
 }
+
+
+// ---------- Vista rápida ----------
+const QV = { open: false, all: false, timer: null, lock: null, from: null };
+const qvOpen = () => QV.open && !!document.getElementById('qv')?.open;
+const WAKE_OK = () => 'wakeLock' in navigator;
+async function qvWake() {
+  if (!WAKE_OK() || !store.get('tv-wake', false) || QV.lock) return;
+  try { QV.lock = await navigator.wakeLock.request('screen'); QV.lock.addEventListener('release', () => { QV.lock = null; }); }
+  catch { toast('El móvil no deja mantener la pantalla encendida ahora', true); store.set('tv-wake', false); renderQuick(); }
+}
+function qvRelease() { try { QV.lock?.release(); } catch { /* ya liberada */ } QV.lock = null; }
+function ensureQuick() {
+  let dlg = document.getElementById('qv');
+  if (dlg) return dlg;
+  dlg = document.createElement('dialog'); dlg.id = 'qv'; dlg.className = 'qv'; dlg.setAttribute('aria-labelledby', 'qv-title');
+  document.body.appendChild(dlg);
+  dlg.addEventListener('close', () => {
+    QV.open = false; clearInterval(QV.timer); QV.timer = null; qvRelease();
+    if (!document.querySelector('dialog.pfull[open], .map-wrap.full')) document.body.classList.remove('noscroll');
+    (QV.from && document.contains(QV.from) ? QV.from : document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
+  });
+  return dlg;
+}
+function openQuick(from) {
+  if (!S.track || !S.tl) return;
+  closeMenu();
+  const dlg = ensureQuick(); QV.from = from || null; QV.open = true; QV.all = false;
+  renderQuick();
+  if (!dlg.open) dlg.showModal();
+  document.body.classList.add('noscroll');
+  dlg.querySelector('#qv-title')?.focus({ preventScroll: true });
+  clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvOpen() && document.visibilityState === 'visible') renderQuick(); }, 60000);
+  qvWake();
+}
+function renderQuick() {
+  const dlg = ensureQuick();
+  if (!S.track || !S.tl) return;
+  const T = S.tl.total, end = S.start + T, now = Date.now();
+  const tomas = S.feeding ? feeding() : [];
+  const rows = R.hojaRutaRows(hojaRutaInput(tomas)).map((r) => ({ ...r, ms: at(r.d) - S.start }));
+  const qv = R.quickView({ rows, now, start: S.start, total: T });
+  const alerts = R.rideAlerts({ start: S.start, end, sun: sunTimes(), along: S.along || [] });
+  const MAXR = 8, shown = QV.all ? qv.rest : qv.rest.slice(0, MAXR), hidden = qv.rest.length - shown.length;
+  const edit = (to, label) => `<button type="button" class="linkbtn qv-edit" data-act="qv-edit" data-to="${to}" aria-label="Editar ${label}">Editar</button>`;
+  const rowHtml = (r) => { const { ttl, det } = hrText(r); return `<li class="qv-row${r.next ? ' next' : ''} qv-${r.kind}"><span class="qv-km num">${km(r.d)}<small> km</small></span><span class="qv-h num">${hm(at(r.d))}</span><div class="qv-t"><b>${ttl}</b>${det ? `<small>${det}</small>` : ''}${r.next ? '<em class="qv-nx">Siguiente</em>' : ''}</div></li>`; };
+  const banner = qv.mode === 'during' ? '<p class="qv-ban">En marcha · según el plan, no por GPS</p>' : qv.mode === 'after' ? '<p class="qv-ban">La salida ya ha terminado</p>' : '';
+  let food = '';
+  if (S.feeding) {
+    const tot = R.fuelTotals(tomas, foodsById(), T, { gph: S.gph, drink: drinkObj() }), bg = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'sin bidones', ua = usedWaterNow();
+    food = `<div class="qv-head"><h3>Comida y agua</h3>${edit('f-totales', 'la comida y el agua')}</div>
+      <div class="qv-nums"><div><span>Objetivo</span><b class="num">${int(S.gph)}<small> g/h</small></b></div><div><span>Total</span><b class="num">${int(tot.hc)}<small> g</small></b></div><div><span>Sodio</span><b class="num">${int(tot.na)}<small> mg</small></b></div></div>
+      <p class="qv-line">${esc(bg)}${ua.length ? ` · agua en ${ua.length} punto${ua.length === 1 ? '' : 's'}: ${ua.slice(0, 4).map((u) => `km ${km(u.d)}`).join(', ')}${ua.length > 4 ? '…' : ''}` : ''}</p>`;
+  } else food = `<div class="qv-head"><h3>Comida y agua</h3></div><p class="qv-line">Plan de comida apagado. <button type="button" class="linkbtn" data-act="qv-edit" data-to="sec-avit">Configurar</button></p>`;
+  const hh = R.hourlyRows(S.along), wx = hh.length
+    ? `<div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${int(w.temp)}°</td><td><span class="num">${int(w.wind)}</span> <small class="k-${w.kind}">${KIND_SHORT(w.kind)}</small></td><td class="num">${int(w.rainProb)} %</td></tr>`).join('')}</tbody></table></div>`
+    : `<p class="qv-line">${S.wxErr ? esc(S.wxErr) : 'Sin previsión todavía.'}</p>`;
+  const keep = dlg.querySelector('.qv-body')?.scrollTop || 0;
+  dlg.innerHTML = `<div class="qv-bar"><h2 id="qv-title" tabindex="-1">Vista rápida</h2><button type="button" class="iconbtn" data-act="qv-close" aria-label="Cerrar la vista rápida">${ic('close')}</button></div>
+    <div class="qv-body">
+      <p class="qv-name"><b>${esc(S.name)}</b></p>
+      <div class="qv-nums"><div><span>Salida</span><b class="num">${hm(S.start)}</b></div><div><span>Llegada</span><b class="num">${hm(end)}</b></div><div><span>Duración</span><b class="num">${dur(T)}</b></div></div>
+      <p class="qv-line num">${km(S.track.distance)} km · ${int(S.track.gain)} m de desnivel</p>
+      ${alerts.length ? `<ul class="qv-alerts">${alerts.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+      ${banner}
+      <div class="qv-head"><h3>${qv.mode === 'during' ? 'Lo que queda' : 'Hoja de ruta'}</h3>${edit(S.feeding ? 'f-tomas' : 'sec-avit', 'las tomas')}</div>
+      ${qv.done ? `<p class="qv-done">${qv.done} ya pasad${qv.done === 1 ? 'a' : 'as'}</p>` : ''}
+      <ol class="qv-rows" aria-label="Hoja de ruta">${shown.map(rowHtml).join('') || '<li class="qv-none">Nada pendiente</li>'}</ol>
+      ${hidden > 0 ? `<button type="button" class="btn small" data-act="qv-all">Ver las ${hidden} que quedan</button>` : QV.all && qv.rest.length > MAXR ? '<button type="button" class="btn small" data-act="qv-all">Ver menos</button>' : ''}
+      ${food}
+      <div class="qv-head"><h3>Tiempo, hora a hora</h3>${edit('sec-tiempo', 'el tiempo')}</div>
+      ${wx}
+      ${WAKE_OK() ? `<button type="button" class="btn block qv-wake" data-act="qv-wake" aria-pressed="${store.get('tv-wake', false)}">Mantener la pantalla encendida: ${store.get('tv-wake', false) ? 'sí' : 'no'}</button>` : ''}
+    </div>`;
+  const nb = dlg.querySelector('.qv-body'); if (nb) nb.scrollTop = keep;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && qvOpen()) { renderQuick(); qvWake(); } });
 
 // ---------- Eventos ----------
 document.getElementById('menubtn').addEventListener('click', () => (menuOpen() ? closeMenu() : openMenu()));
@@ -2698,6 +2782,11 @@ document.addEventListener('click', async (e) => {
   else if (act === 'fuente-go') { openProfile(); focusAt(+b.dataset.d); document.getElementById('profile').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (act === 'surf-reload') fetchSurface(true);
   else if (act === 'goto') goTo(b.dataset.to);
+  else if (act === 'qv-open') openQuick(b);
+  else if (act === 'qv-close') document.getElementById('qv')?.close();
+  else if (act === 'qv-all') { QV.all = !QV.all; renderQuick(); }
+  else if (act === 'qv-edit') { document.getElementById('qv')?.close(); goTo(b.dataset.to); }
+  else if (act === 'qv-wake') { const on = !store.get('tv-wake', false); store.set('tv-wake', on); if (on) await qvWake(); else qvRelease(); renderQuick(); }
   else if (act === 'change-route') { S.stage = 'setup'; saveLast(); render(); window.scrollTo(0, 0); }
   else if (act === 'llevar') {
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>

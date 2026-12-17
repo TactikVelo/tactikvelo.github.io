@@ -4,7 +4,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 
 ## Imagen (lo único que cambia respecto a la versión anterior)
 - Nombre y logotipo: TactikVelo. El signo está en `icons/mark.svg` (y `brand.js` lo dibuja en el lienzo con los mismos trazos). Los PNG se generan con `NODE_PATH=<node_modules globales> node tools/iconos.mjs` (necesita Playwright; solo para desarrollo).
-- Paleta de marca (`css/tokens.css`): Peloton Navy `#0B111E`, Tactical Volt `#D2FF00`, Aero Cyan `#00E5FF`, Topo Slate `#233044`. **El volt y el cian son solo de controles y logotipo**: los datos (viento, temperatura, lluvia, subidas) tienen sus propios colores (`--k-*`, `--w-*`).
+- Paleta de marca (`css/tokens.css`): Peloton Navy `#0B111E`, Tactical Volt `#D2FF00`, Aero Cyan `#00E5FF`, Topo Slate `#233044`. **El color es siempre un dato; los controles van en blanco o neutros.** El volt marca el track, los avituallamientos críticos y el objetivo de comida; el cian, la meteorología; el rojo, el error. El viento, la temperatura, la lluvia y las subidas conservan sus colores (`--k-*`, `--w-*`, y las categorías en `R.CAT_COLOR`), y las flechas del mapa usan el mismo color que la leyenda. En Modo sol se usan `--tick` y `--meteo`, porque el volt sobre blanco no se lee.
 - Oscura por defecto. «Modo sol» (claro) se activa desde el pie de la página y se guarda en `tv-theme`. El volt sobre blanco no se lee (1,2:1): en claro, el botón principal es navy con texto volt.
 - Tipografía local, sin servicios externos: Inter (texto) y Saira (logotipo y cifras grandes), en `fonts/` con sus licencias.
 - Mapa nocturno: las mismas teselas de OpenStreetMap con un filtro CSS (en la ficha, `ctx.filter`; si el navegador no lo admite, el mapa sale claro).
@@ -12,7 +12,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - Las claves de `localStorage` son `tv-*`. La primera vez se copian las antiguas `ruta-*` sin borrarlas.
 
 ## Lo que falta (ideas ya pensadas)
-Menú desplegable en la cabecera (la marca abre acciones, secciones, bloques y ajustes; «Llevar y compartir» va a la derecha; `goTo()` abre y lleva a cada entrada), iconos de línea en vez de emojis en pantalla, avituallamiento como línea de tiempo, tarjetas de subida con minigráfico y brújula de viento. Sin tocar la lógica.
+**Vista rápida** (`openQuick`/`renderQuick`, un `<dialog>` propio con id `qv`): consulta de solo lectura con salida y llegada, alertas, la hoja de ruta sin repechos (con «siguiente» si la salida está en marcha, según el plan y no por GPS), comida y agua, y el tiempo hora a hora. Las funciones puras son `rideAlerts`, `hourlyRows` y `quickView` (`logic.js`). Mantener la pantalla encendida usa Wake Lock y se guarda en `tv-wake`. No guarda una copia sin conexión: si se recarga sin red, no hay previsión. Al reabrir una ruta con la salida de hace menos de 8 h, no se mueve a mañana. Menú desplegable en la cabecera (la marca abre acciones, secciones, bloques y ajustes; «Llevar y compartir» va a la derecha; `goTo()` abre y lleva a cada entrada), iconos de línea en vez de emojis en pantalla, avituallamiento como línea de tiempo, tarjetas de subida con minigráfico y brújula de viento. Sin tocar la lógica.
 
 ## Notas técnicas heredadas
 
