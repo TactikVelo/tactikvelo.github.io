@@ -277,5 +277,6 @@ dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: in
 .bottle .bpick, .bottle .warn-inline { grid-column: 1 / -1; }
 
 .sodio { display: grid; gap: .5rem; margin-top: .4rem; }
-.sodio .seg.mini { flex-wrap: wrap; }
+.sodio .seg.mini button { min-height: 44px; }
+.sodio label.inline { flex-wrap: wrap; }
 .sodio .btn { justify-self: start; }

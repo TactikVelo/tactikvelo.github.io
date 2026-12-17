@@ -939,8 +939,8 @@ test('sodio orientativo: interpola sin saltos, respeta el sudor y la duración',
   assert.equal(R.sodiumRange(NaN), null);
   const a = R.sodiumRange(19.9), b = R.sodiumRange(20.1);
   assert.ok(Math.abs(b.mid - a.mid) <= 50, 'sin salto de 150 mg/h a los 20 °C');
-  let prev = 0;
-  for (let t = -5; t <= 45; t += 0.5) { const r = R.sodiumRange(t); assert.ok(r.lo <= r.mid && r.mid <= r.hi); assert.ok(r.mid >= prev); assert.equal(r.mid % 50, 0); prev = r.mid; }
+  let prev = null;
+  for (let t = -5; t <= 45; t += 0.5) { const r = R.sodiumRange(t); assert.ok(r.lo <= r.mid && r.mid <= r.hi); assert.ok(prev === null || (r.mid >= prev && r.mid - prev <= 50)); assert.equal(r.mid % 50, 0); prev = r.mid; }
   assert.deepEqual([R.sodiumRange(31.5).lo, R.sodiumRange(31.5).hi], [650, 850]);
   const n = R.sodiumRange(24), lo = R.sodiumRange(24, 'low'), hi = R.sodiumRange(24, 'high');
   assert.ok(lo.hi < n.hi && hi.hi > n.hi);
@@ -948,4 +948,15 @@ test('sodio orientativo: interpola sin saltos, respeta el sudor y la duración',
   assert.ok(R.sodiumRange(30, 'normal', 60).skip);
   const m = R.sodiumRange(30, 'normal', 120), f = R.sodiumRange(30, 'normal', 300);
   assert.equal(m.part, 'baja'); assert.ok(m.hi < f.hi && !f.skip);
+});
+
+test('sodio orientativo: límites de duración y multiplicadores', () => {
+  assert.ok(R.sodiumRange(30, 'normal', 89).skip && !R.sodiumRange(30, 'normal', 90).skip);
+  assert.equal(R.sodiumRange(30, 'normal', 179).part, 'baja');
+  assert.equal(R.sodiumRange(30, 'normal', 180).part, '');
+  assert.equal(R.sodiumRange(30, 'normal', null).part, '');
+  const m = R.sodiumRange(30, 'normal', 120), f = R.sodiumRange(30, 'normal', 300);
+  assert.equal(m.lo, f.lo); assert.ok(m.lo <= m.mid && m.mid <= m.hi);
+  assert.deepEqual([R.sodiumRange(5, 'low').lo, R.sodiumRange(5, 'low').hi], [150, 200]);
+  assert.deepEqual([R.sodiumRange(38, 'high').lo, R.sodiumRange(38, 'high').hi], [1100, 1400]);
 });
