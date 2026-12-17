@@ -668,9 +668,8 @@ function renderPlan() {
     </details>
     <details class="card2 sub" id="profbox" data-sec="subperfil" ${isOpen('subperfil', true) ? 'open' : ''}>
       <summary class="subhead"><h3>El perfil</h3><span class="ver">${verTxt('subperfil', true)}</span></summary>
-      <div class="row prof-actions"><button class="btn small icon-only" data-act="prof-full" aria-label="Perfil a pantalla completa" title="Pantalla completa">${ic('expand')}</button></div>
       <div id="rangebar"></div>
-      <div class="prof-tools"><div class="tg"><span class="lbl">Eje</span><div class="seg mini" id="profaxis"></div></div><div class="tg"><span class="lbl">Color</span><div class="seg mini" id="profcolor"></div></div></div>
+      <div class="prof-tools"><div class="tg"><span class="lbl">Eje</span><div class="seg mini" id="profaxis"></div></div><div class="tg"><span class="lbl">Color</span><div class="seg mini" id="profcolor"></div></div><button class="btn small icon-only prof-full" data-act="prof-full" aria-label="Perfil a pantalla completa" title="Pantalla completa">${ic('expand')}</button></div>
       <p id="pinfo" class="readout">Toca el perfil para ver la hora, el tiempo y el viento en ese punto.</p>
       <div id="profile"></div>
       <div id="pzoom"></div>

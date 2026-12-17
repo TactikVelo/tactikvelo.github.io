@@ -331,3 +331,12 @@ details.fsub ul.mini-list.fuentes { max-height: 16rem; overflow-y: auto; overscr
 .lb.fl { color: var(--link); font-weight: 700; } .lb.fl svg.ic { width: 1em; height: 1em; vertical-align: -.12em; }
 .lb.cl { color: var(--text); } .lb.wp { text-align: center; font-size: .8rem; }
 :root[data-theme="light"] .lb.fl { color: var(--navy); }
+
+/* Perfil: eje, color y pantalla completa en una sola fila */
+.prof-tools { align-items: center; }
+.prof-tools .prof-full { margin-left: auto; min-width: 44px; min-height: 44px; }
+/* Con el panel de capas abierto, la brújula del viento no tapa las opciones */
+.map-wrap:has(#layerpanel:not([hidden])) .windbadge { display: none; }
+.prof-tools { display: grid; grid-template-columns: 1fr auto; gap: .45rem .8rem; }
+.prof-tools .tg { grid-column: 1; }
+.prof-tools .prof-full { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin-left: 0; }
