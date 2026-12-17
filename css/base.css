@@ -90,6 +90,6 @@ details.tip[open] > summary { background: var(--accent); color: var(--on-accent)
   @page { size: A4 landscape; margin: 9mm; }
   html, body { background: #fff !important; color: #000 !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .top, .toast, details.tip > summary { display: none !important; }
+  .top, .toast, #menu, #menuscrim, details.tip > summary { display: none !important; }
   main { padding: 0 !important; margin: 0 !important; max-width: none !important; }
 }

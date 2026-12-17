@@ -473,3 +473,31 @@ details.fsub > .subbody { padding: .4rem 0 1rem; }
 .fsub-all .chipbtn { min-height: 44px; padding: 0; background: none; border: 0; color: var(--text); font-size: .8rem; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: .2em; }
 
 .hr-t, .hr-d { overflow-wrap: anywhere; }
+
+
+/* ---------- menú de la cabecera ---------- */
+.brandstatic { display: flex; align-items: center; gap: .5rem; }
+.brandstatic[hidden], #menubtn[hidden], #change[hidden] { display: none; }
+.brandbtn { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .3rem 0 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.brandbtn .chev { width: 7px; height: 7px; margin: -3px 0 0 .25rem; border: solid var(--text); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .15s; }
+.brandbtn[aria-expanded="true"] .chev { transform: rotate(-135deg); margin-top: 3px; }
+.iconbtn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; background: none; border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text); }
+.iconbtn svg.ic { width: 22px; height: 22px; margin: 0; }
+#menuscrim { position: fixed; inset: var(--head-h, 56px) 0 0 0; z-index: 29; background: rgba(5, 9, 16, .62); }
+.menu { position: fixed; left: 0; right: 0; top: var(--head-h, 56px); z-index: 30; max-height: calc(100dvh - var(--head-h, 56px)); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-bottom: 1px solid var(--line-strong); padding: .2rem 0 calc(.8rem + env(safe-area-inset-bottom)); }
+@media (min-width: 720px) { .menu { right: auto; width: 380px; border-right: 1px solid var(--line-strong); } }
+.menu .mh { margin: 1rem 16px .35rem; font: 600 .68rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.mi { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 44px; padding: .4rem 16px; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; color: var(--text); font: inherit; font-size: .95rem; text-align: left; cursor: pointer; box-sizing: border-box; }
+.mi:active { background: var(--card-2); }
+.mi .mn { min-width: 2.6rem; font: 600 .74rem var(--mono); letter-spacing: .06em; color: var(--muted); }
+.mi small { margin-left: auto; font: 600 .7rem var(--mono); letter-spacing: .06em; color: var(--muted); }
+.mi.sub { min-height: 40px; padding-left: calc(16px + 3.3rem); font-size: .88rem; color: var(--muted); }
+.mi[aria-current="location"] { box-shadow: inset 3px 0 0 var(--text); }
+.mi.mi-main { background: var(--accent); color: var(--on-accent); font-weight: 700; border-top: 0; }
+.mdet > summary { list-style: none; cursor: pointer; }
+.mdet > summary::-webkit-details-marker { display: none; }
+.mdet > summary::after { content: "+"; margin-left: auto; font: 600 .9rem var(--mono); }
+.mdet[open] > summary::after { content: "−"; }
+body.menuopen { overflow: hidden; }
+#top, #mapcard, #profbox, #climbs, details.sec, details.fsub { scroll-margin-top: calc(var(--head-h, 56px) + 8px); }
+#sec-avit details.fsub { scroll-margin-top: calc(var(--head-h, 56px) + 64px); }

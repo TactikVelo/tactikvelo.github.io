@@ -471,7 +471,7 @@ function dayPick(ev) {
 function renderHome() {
   document.body.classList.remove('has-bar'); tabsUnwatch();
   windAnimStop();
-  document.getElementById('change').hidden = true;
+  planChrome(false);
   if (map) { map.remove(); map = null; }
   const last = store.get(K_LAST, null);
   const rec = store.get(K_REC, []);
@@ -596,7 +596,7 @@ function eleHtml() {
 function renderSetup() {
   document.body.classList.remove('has-bar'); tabsUnwatch();
   windAnimStop();
-  document.getElementById('change').hidden = true;
+  planChrome(false);
   if (map) { map.remove(); map = null; }
   const t = S.track;
   main.innerHTML = `
@@ -649,7 +649,7 @@ const openProfile = () => { for (const id of ['sec-mapa', 'profbox']) { const d 
 const closeBtn = (k) => `<button type="button" class="linkbtn closesec" data-act="sec-close" data-k="${k}">Cerrar esta sección ↑</button>`;
 function renderPlan() {
   fitted = false;
-  document.getElementById('change').hidden = false;
+  planChrome(true);
   windAnimStop();
   if (map) { map.remove(); map = null; }
   main.innerHTML = `
@@ -2568,8 +2568,81 @@ function wpDialog(d) {
   });
 }
 
+
+// ---------- Menú del plan (cabecera) ----------
+const MENU_BLOCKS = [['f-reparto', 'Reparto de las tomas'], ['f-hidratos', 'Hidratos por hora'], ['f-despensa', 'Tu despensa'], ['f-paradas', 'Paradas y avituallamientos'], ['f-bidones', 'Bidones y agua'], ['f-hora', 'Mi hora tipo'], ['f-totales', 'Totales y sodio'], ['f-tomas', 'Tus tomas, una por una'], ['f-lista', 'Lista para llevar']];
+const MENU_SUBS = { mapcard: 'submapa', profbox: 'subperfil', climbs: 'subclimbs', fountains: 'f-fuentes' };
+/** Sección que se está viendo: la última cuyo borde superior ya ha pasado del 45 % de la pantalla. */
+function currentSec() {
+  let cur = 'sec-resumen';
+  for (const id of ['sec-resumen', 'sec-mapa', 'sec-tiempo', 'sec-avit', 'sec-export', 'sec-compare']) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= innerHeight * 0.45) cur = id; }
+  return cur;
+}
+function menuHtml() {
+  const cur = currentSec();
+  const sec = (to, n, t) => `<button type="button" class="mi" data-act="goto" data-to="${to}"${cur === to ? ' aria-current="location"' : ''}><span class="mn">${n} //</span><span>${t}</span></button>`;
+  const sub = (to, t) => `<button type="button" class="mi sub" data-act="goto" data-to="${to}"><span>${t}</span></button>`;
+  const act = (a, t, extra = '', cls = '') => `<button type="button" class="mi ${cls}" data-act="${a}" ${extra}>${t}</button>`;
+  const st = (on) => `<small>${on ? 'SÍ' : 'NO'}</small>`;
+  const hasClimbs = !!document.getElementById('climbs')?.childElementCount;
+  return `<div class="mh">Acciones</div>
+    ${act('llevar', '<span>Llevar y compartir</span>', '', 'mi-main')}
+    ${act('best', '<span>Mejor hora de salida</span>')}
+    ${act('reverse', '<span>Invertir el sentido</span>')}
+    ${act('change-route', '<span>Cambiar de ruta</span>')}
+    <div class="mh">Ir a</div>
+    ${sec('sec-resumen', '01', 'Salida')}
+    ${sec('sec-mapa', '02', 'Mapa, perfil y subidas')}
+    ${sub('mapcard', 'El mapa')}${sub('profbox', 'El perfil')}${hasClimbs ? sub('climbs', 'Subidas') : ''}${sub('fountains', 'Fuentes de agua')}
+    ${sec('sec-tiempo', '03', 'Tiempo en la ruta')}
+    ${sec('sec-avit', '04', 'Avituallamiento')}
+    ${S.feeding ? `<details class="mdet"><summary class="mi sub"><span>Los ${MENU_BLOCKS.length} bloques</span></summary>${MENU_BLOCKS.map(([k, t]) => sub(k, t)).join('')}</details>` : ''}
+    ${sec('sec-export', '05', 'Al ciclocomputador y compartir')}
+    ${sec('sec-compare', '06', 'Después de la salida')}
+    <div class="mh">Ajustes</div>
+    ${act('sol', `<span>Modo sol</span>${st(document.documentElement.dataset.theme === 'light')}`)}
+    ${act('cb', `<span>Colores para daltonismo</span>${st(S.cb)}`)}
+    ${act('sec-all', '<span>Plegar todas las secciones</span>', 'data-v="0"')}
+    ${act('sec-all', '<span>Abrir todas las secciones</span>', 'data-v="1"')}
+    ${isStandalone() ? '' : act('install', '<span>Instalar la app</span>')}
+    ${PACING_URL ? act('to-pacing', '<span>Vatios y nutrición (Pacing)</span>') : ''}`;
+}
+const menuOpen = () => !document.getElementById('menu').hidden;
+function openMenu() {
+  const m = document.getElementById('menu');
+  m.innerHTML = menuHtml(); m.hidden = false; document.getElementById('menuscrim').hidden = false;
+  document.getElementById('menubtn').setAttribute('aria-expanded', 'true'); document.body.classList.add('menuopen');
+  m.scrollTop = 0; m.querySelector('.mi')?.focus({ preventScroll: true });
+}
+function closeMenu() {
+  const m = document.getElementById('menu'); if (m.hidden) return;
+  m.hidden = true; document.getElementById('menuscrim').hidden = true;
+  document.getElementById('menubtn').setAttribute('aria-expanded', 'false'); document.body.classList.remove('menuopen');
+}
+/** La cabecera solo es menú dentro del plan; en inicio y ajustes la marca queda quieta. */
+function planChrome(on) {
+  document.getElementById('menubtn').hidden = !on; document.querySelector('.brandstatic').hidden = on;
+  const c = document.getElementById('change'); c.hidden = !on; if (!c.firstChild) c.innerHTML = ic('share');
+  if (!on) closeMenu();
+}
+/** Va a una sección o a uno de sus bloques, abriéndolos antes y sin dejarlos tapados por la cabecera. */
+function goTo(id) {
+  closeMenu();
+  if (id === 'top') { window.scrollTo(0, 0); return; }
+  const key = MENU_SUBS[id] || id;
+  const sec = id.startsWith('sec-') ? id.slice(4) : MENU_SUBS[id] ? 'mapa' : /^f-(pasa|enlace)$/.test(id) ? 'export' : 'avit';
+  if (['tiempo', 'avit', 'export', 'compare'].includes(sec)) { S.view = 'completa'; S.open[sec] = true; if (!id.startsWith('sec-')) S.open[key] = true; update(); }
+  const find = () => (id.startsWith('sec-') ? document.getElementById(id) : document.querySelector(`[data-sec="${key}"]`) || document.getElementById(id));
+  const el = find() || document.getElementById(`sec-${sec}`); if (!el) return;
+  for (let d = el; d; d = d.parentElement?.closest('details')) d.open = true;
+  requestAnimationFrame(() => requestAnimationFrame(() => { (find() || el).scrollIntoView({ block: 'start' }); (find() || el).querySelector(':scope > summary')?.focus({ preventScroll: true }); }));
+}
+
 // ---------- Eventos ----------
-document.getElementById('change').addEventListener('click', () => { S.stage = 'setup'; saveLast(); render(); window.scrollTo(0, 0); });
+document.getElementById('menubtn').addEventListener('click', () => (menuOpen() ? closeMenu() : openMenu()));
+document.getElementById('menuscrim').addEventListener('click', closeMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuOpen()) { closeMenu(); document.getElementById('menubtn').focus(); } });
+window.addEventListener('resize', () => { if (menuOpen()) closeMenu(); });
 dialog.addEventListener('close', () => { BEST.open = false; });
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
@@ -2606,6 +2679,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const act = b.dataset.act;
+  if (b.closest('#menu') && act !== 'goto') closeMenu();
   if (act === 'file') document.getElementById('file').click();
   else if (act === 'install') installApp();
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
@@ -2633,6 +2707,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'fuentes-reload') fetchFountains(true);
   else if (act === 'fuente-go') { openProfile(); focusAt(+b.dataset.d); document.getElementById('profile').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (act === 'surf-reload') fetchSurface(true);
+  else if (act === 'goto') goTo(b.dataset.to);
+  else if (act === 'change-route') { S.stage = 'setup'; saveLast(); render(); window.scrollTo(0, 0); }
   else if (act === 'tab') {
     const id = b.dataset.t;
     if (id === 'sec-mapa' || id === 'sec-resumen') { const el = document.getElementById(id); if (el && !el.open) el.open = true; if (id === 'sec-mapa') { const m = document.getElementById('mapcard'); if (m && !m.open) m.open = true; } }
