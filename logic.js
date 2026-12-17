@@ -546,7 +546,16 @@ export function stationTomas(times, stations = [], { winMin = 15, gapMin = 10 } 
   const at = out.filter((x) => x.station);
   // se quita lo que cae en el rato de la parada y a menos de gapMin minutos antes o después de ella
   const gap = gapMin * 60000;
-  return out.filter((x) => x.station || !at.some((s) => x.ms > s.ms - gap && x.ms < s.ms + Math.max(0, +s.station.stop || 0) * 60000 + gap)).sort((a, b) => a.ms - b.ms);
+  const inStop = (x, s) => x.ms > s.ms - gap && x.ms < s.ms + Math.max(0, +s.station.stop || 0) * 60000 + gap;
+  // con tu hora tipo, lo que cae junto a una parada «como lo mío» se suma a la toma de la parada en vez de perderse
+  for (const x of out) {
+    if (x.station || !x.items?.length) continue;
+    const s = at.find((y) => y.station.food === 'mio' && inStop(x, y));
+    if (!s) continue;
+    s.items = s.items || [];
+    for (const it of x.items) { const e = s.items.find((z) => z.id === it.id); if (e) e.n = Math.min(6, e.n + it.n); else s.items.push({ id: it.id, n: it.n }); }
+  }
+  return out.filter((x) => x.station || !at.some((s) => inStop(x, s))).sort((a, b) => a.ms - b.ms);
 }
 /** ¿Parece un avituallamiento? Por el nombre, el tipo o el símbolo del waypoint (castellano, catalán, francés, inglés). */
 const AVIT_RE = /avit|vitual|ravit|refresc|abastec|\baid\b|feed|food|\bagua\b|aigua|\beau\b|water|drink|bebida|beguda/i;
@@ -680,8 +689,8 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
       return;
     }
     // toma de tu hora tipo (también la que se ha movido a una parada «como lo mío»)
-    if (usePat && tm.items?.length) {
-      const its = tm.items.map((x) => ({ id: x.id, n: x.n })), byF = Object.fromEntries(foods.map((f) => [f.id, f]));
+    if (usePat && (tm.items?.length || tm.station)) {
+      const its = (tm.items || []).map((x) => ({ id: x.id, n: x.n })), byF = Object.fromEntries(foods.map((f) => [f.id, f]));
       for (const it of its) { const f = byF[it.id]; if (!f) continue; eaten += (f.hc || 0) * it.n; caf += (f.caf || 0) * it.n; used[f.id] = (used[f.id] || 0) + it.n; if (left) left[f.id] = (left[f.id] || 0) - it.n; }
       prev = new Set(its.map((x) => x.id));
       out.push({ ms: tm.ms, d: tm.d, moved: tm.moved || '', items: its, ...(tm.station ? { station: tm.station.name || '' } : {}) });

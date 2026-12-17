@@ -918,3 +918,17 @@ test('un relleno «igual» tras coger un bidón vuelve a lo que llevabas al sali
   const hcHour4 = pl.hcAt(4 * H) - pl.hcAt(3 * H);
   assert.ok(Math.abs(hcHour4 - 40) < 0.5, `${hcHour4}`);
 });
+
+test('hora tipo: una parada «como lo mío» sin tomas cerca no mete reparto automático y suma las cercanas', () => {
+  const foods = [{ id: 'bar', name: 'Barrita', kind: 'solido', hc: 30, on: true }, { id: 'gel', name: 'Gel', kind: 'gel', hc: 25, on: true }];
+  const base = { ms: 3600000, d: 20000, station: { ms: 3600000, d: 20000, food: 'mio', stop: 0, name: 'P' } };
+  const t = R.stationTomas([{ ms: 1800000, d: 10000, grams: 0, moved: '', items: [{ id: 'bar', n: 2 }] }], [base.station]);
+  const st = t.find((x) => x.station);
+  assert.ok(st && !st.items);
+  const merged = R.stationTomas([{ ms: 1000000, d: 9000, grams: 0, moved: '', items: [{ id: 'bar', n: 2 }] }, { ms: 1200000, d: 9500, grams: 0, moved: '', items: [{ id: 'gel', n: 1 }] }],
+    [{ ms: 1100000, d: 9200, food: 'mio', stop: 0, name: 'P' }]);
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0].items.map((x) => `${x.id}x${x.n}`).sort(), ['barx2', 'gelx1']);
+  const plan = R.fuelPlan([{ d: 0, es: 0 }, { d: 40000, es: 0 }].map((p, i) => ({ ...p, lat: 0, lon: i })), new Float64Array([0, 7200000]), { gph: 60, everyMin: 30, smart: false, pattern: { slots: [{ min: 30, items: [{ id: 'bar', n: 2 }] }], terrain: false }, foods, stations: [{ ms: 3600000, d: 20000, food: 'mio', stop: 0, name: 'P' }] });
+  assert.ok(plan.filter((x) => x.station).every((x) => (x.items || []).every((i) => i.id === 'bar')));
+});
