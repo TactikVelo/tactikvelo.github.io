@@ -1519,7 +1519,7 @@ function climbMini(c) {
   let cols = '';
   for (let i = 0; i < n; i++) {
     const g = (es[i + 1] - es[i]) / (len / n);
-    cols += `<polygon points="${x(i).toFixed(1)},${H} ${x(i).toFixed(1)},${y(es[i]).toFixed(1)} ${x(i + 1).toFixed(1)},${y(es[i + 1]).toFixed(1)} ${x(i + 1).toFixed(1)},${H}" fill="${R.gradeColor(g)}"/>`;
+    cols += `<polygon points="${x(i).toFixed(1)},${H} ${x(i).toFixed(1)},${y(es[i]).toFixed(1)} ${x(i + 1).toFixed(1)},${y(es[i + 1]).toFixed(1)} ${x(i + 1).toFixed(1)},${H}" fill="${R.gradeColor(g)}" shape-rendering="crispEdges"/>`;
   }
   const line = es.map((e, i) => `${x(i).toFixed(1)},${y(e).toFixed(1)}`).join(' ');
   return `<svg class="cmini" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${cols}<polyline points="${line}" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linejoin="round" opacity=".85"/><line x1="${W - 2}" x2="${W - 2}" y1="${(y(es[n]) - 6).toFixed(1)}" y2="${(y(es[n]) + 6).toFixed(1)}" stroke="var(--link)" stroke-width="2.6" stroke-linecap="round"/></svg>`;
@@ -1527,7 +1527,7 @@ function climbMini(c) {
 const KIND_TXT = { cara: 'de cara', lateral: 'lateral', favor: 'a favor', poco: 'poco viento' };
 function renderClimbs() {
   const el = document.getElementById('climbs');
-  const head = (n) => `<summary class="subhead"><h3>Subidas<small class="fsum">${n} ${n === 1 ? 'subida' : 'subidas'}</small></h3><span class="ver">${verTxt('subclimbs', true)}</span></summary>`;
+  const head = (n, total = n) => `<summary class="subhead"><h3>Subidas<small class="fsum">${n !== total ? `${n} de ${total}` : n} ${total === 1 ? 'subida' : 'subidas'}</small></h3><span class="ver">${verTxt('subclimbs', true)}</span></summary>`;
   if (!S.climbs.length) { el.innerHTML = `${head(0)}<div class="subbody"><p class="hint">Sin subidas: nada que suba 20 m o más al 3 % o más.</p></div>`; return; }
   const list = shown();
   const n = (w) => R.climbFilter(S.climbs, w).length;
@@ -1535,7 +1535,7 @@ function renderClimbs() {
     const h = list.reduce((b, c) => (!b || c.gain > b.gain ? c : b), null);
     S.climbSel = h ? S.climbs.indexOf(h) : null;
   }
-  el.innerHTML = `${head(list.length)}<div class="subbody">
+  el.innerHTML = `${head(list.length, S.climbs.length)}<div class="subbody">
     <div class="seg tabs3">${[['todas', 'Todas'], ['medianas', 'Medianas y grandes'], ['grandes', 'Solo grandes']].map(([k, l]) => `<button data-climbview="${k}" class="${S.climbView === k ? 'on' : ''}">${l} (${n(k)})</button>`).join('')}</div>
     <details class="more"><summary>Cómo se calculan</summary><p class="hint">Se buscan en dos escalas. <b>Puertos</b>: sobre el perfil suavizado, de un punto bajo a una cima, aunque por el camino haya bajaditas (hasta 35 m o el 30 % de lo subido, como mucho 80 m); así una subida larga que va «a escalones» cuenta entera. <b>Repechos</b>: las subidas cortas que quedan fuera de los puertos.
       El inicio y el final son los que dan más peso a la subida (desnivel × pendiente): un llano largo delante o detrás queda fuera.

@@ -165,8 +165,6 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .sechead .sect small { color: var(--muted); font-size: .85rem; }
 .sechead .ver { flex: none; border: 1.5px solid var(--accent); border-radius: var(--r-s); padding: .35rem .8rem; font-weight: 700; }
 /* Ficha de la subida elegida */
-.climbs-row .climb.sel { outline: 2.5px solid var(--accent); outline-offset: -1px; }
-.climbcard { background: var(--card); border-radius: var(--r); box-shadow: var(--rs-shadow, 0 2px 8px rgb(0 0 0 / .08)); padding: .8rem .9rem; margin: .4rem 0 1rem; }
 .climbcard .cc-head { display: flex; gap: .7rem; align-items: flex-start; }
 .climbcard .cc-head .n { flex: none; width: 34px; height: 34px; border-radius: var(--r-s); display: grid; place-items: center; font-weight: 800; }
 .climbcard .cc-head small { display: block; color: var(--muted); font-size: .85rem; margin-top: .1rem; }

@@ -148,7 +148,7 @@ dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: in
 
 /* ---------- tarjetas de subida ---------- */
 .climbs-row { gap: .65rem; padding: .3rem .1rem .8rem; }
-.climbs-row .climb { flex-direction: column; align-items: stretch; gap: .4rem; min-width: 212px; width: 212px; padding: .7rem .75rem; background: none; border: 1px solid var(--line); border-radius: var(--r); box-shadow: none; }
+.climbs-row .climb { flex-direction: column; align-items: stretch; gap: .4rem; min-width: 212px; width: 212px; padding: .7rem .75rem; background: none; border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: none; }
 .climbs-row .climb.sel { outline: 0; border-color: var(--text); box-shadow: inset 0 -3px 0 var(--text); }
 .climb .ctop { display: flex; align-items: center; gap: .5rem; }
 .climb .ctop .n { width: 32px; height: 32px; border-radius: var(--r); font-family: var(--font-display); }
@@ -275,9 +275,6 @@ dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: in
 .sodio label.inline { flex-wrap: wrap; }
 .sodio .btn { justify-self: start; }
 
-details.fsub { margin-top: .8rem; }
-details.fsub > .subbody { padding-top: .5rem; }
-details.fsub > summary h3 { font-size: 1rem; }
 
 .warn-inline .linkbtn.small, .hint .linkbtn.small { display: inline-block; min-height: 44px; padding: 0 .2rem; }
 details.fsub .fuelsum { background: none; box-shadow: none; padding: 0; margin: .4rem 0; }
