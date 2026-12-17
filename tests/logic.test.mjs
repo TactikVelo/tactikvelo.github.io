@@ -1268,3 +1268,17 @@ test('bidones: lo bebido de un bidón cortado por un relleno, y un tramo mínimo
   const casi = R.bottleSpans(R.drinkPlan(3 * H, { mlh: 300, bottles: bot, holders: 1, refills: [0.5 * H, 0.5 * H + 500] }), 3 * H);
   assert.ok(casi.every((x) => x.ms1 - x.ms0 >= 1000), 'no se pintan barras de menos de 1 s');
 });
+
+test('informe del plan: estado de los hidratos, tomas de parada y agua', () => {
+  const base = { gph: 90, hrs: 3, tomas: [{ d: 1000, moved: true }, { d: 5000, station: 0 }, { d: 9000 }], need: 1800, carried: 1200, capacity: 1200, refills: [{ d: 40000 }] };
+  assert.equal(R.planSummary({ ...base, totHc: 270, drinkHc: 36 }).hc.state, 'ok');
+  assert.equal(R.planSummary({ ...base, totHc: 400, drinkHc: 36 }).hc.state, 'exceso');
+  assert.equal(R.planSummary({ ...base, totHc: 120, drinkHc: 36 }).hc.state, 'falta');
+  const bs = R.planSummary({ ...base, totHc: 400, drinkHc: 330 });   // 110 g/h de bebida con objetivo 90
+  assert.equal(bs.hc.state, 'bebida');
+  assert.ok(Math.abs(bs.hc.drink - 110) < 0.01 && Math.abs(bs.hc.food - 23.33) < 0.1);
+  const ok = R.planSummary({ ...base, totHc: 270, drinkHc: 36 });
+  assert.deepEqual([ok.tomas.n, ok.tomas.moved, ok.tomas.station, ok.tomas.own], [3, 1, 1, 2]);
+  assert.equal(ok.water.short, 600);
+  assert.equal(R.planSummary({ ...base, totHc: 270, drinkHc: 36, hrs: 0 }).hc.total > 0, true);
+});

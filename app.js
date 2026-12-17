@@ -1699,6 +1699,7 @@ const drinkMode = () => { const F = fuel(); return F.drinkMode || (F.refills.len
 let WMEMO = null;
 /** Lo que había antes del último «Plan inteligente», para «Deshacer» (solo en memoria: no sobrevive a recargar). */
 let SMART_UNDO = null;
+let SMART_SHOWN = null;   // id de la ruta en la que se ha pulsado «Plan inteligente»: ahí se enseña qué ha decidido
 const undoOk = () => !!SMART_UNDO && SMART_UNDO.id === S.id;
 /** Rellenos propuestos por la app (memorizados): no pueden llamar a refillsNow, que los usa. */
 function smartWaterNow() {
@@ -2096,6 +2097,22 @@ function hojaRutaHtml(tomas) {
   }).join('');
   return `<ol class="hr" aria-label="Hoja de ruta de la salida, por kilómetros">${lis}</ol>`;
 }
+/** Qué ha decidido el plan inteligente: los mismos números que se ven en el resto de la sección, y lo que no ha tocado. */
+function planReportHtml(m, { drink, mlh, F, runKm, holders, nB }) {
+  const g = (x) => `${int(x)} g`, li = (t) => `<li>${t}</li>`, go = (to, t) => `<button type="button" class="linkbtn small" data-act="goto" data-to="${to}">${t}</button>`;
+  const hcState = { ok: 'justo el objetivo', exceso: 'por encima del objetivo', falta: 'por debajo del objetivo', bebida: `la bebida sola ya pasa del objetivo: baja los gramos de los bidones, o bebe menos` }[m.hc.state];
+  const rows = [];
+  rows.push(li(`<b>Hidratos:</b> objetivo ${S.gph} g/h; el plan da <b>${int(m.hc.total)} g/h</b> (${int(m.hc.food)} de comida + ${int(m.hc.drink)} de bebida), ${g(m.hc.grams)} en toda la salida: ${hcState}.`));
+  const t = m.tomas, mv = t.moved ? `, ${t.moved} movida${t.moved > 1 ? 's' : ''} para no caer en una rampa o una bajada` : '';
+  rows.push(li(`<b>Tomas:</b> ${t.n}${t.station ? ` (${t.station} en parada)` : ''}${mv}.${t.first ? ` La primera, en el km ${km(t.first.d)}; la última, en el km ${km(t.last.d)}.` : ''}`));
+  const w = m.water, rf = w.refills.map((r) => `km ${km(r.d)}${r.name ? ` (${esc(r.name)})` : ''}`).join(', ');
+  const cap = w.over > 0 ? ` (en la bici caben ${holders})` : '';
+  rows.push(li(`<b>Agua:</b> a ${int(mlh)} ml/h${F.mlh ? ' (los tuyos)' : ' (orientativo)'} necesitas ${nf1.format(w.need / 1000)} l y ${nB ? `entre los que llevas y los que coges, ${nB === 1 ? '1 bidón' : `${nB} bidones`} = ${nf1.format(w.capacity / 1000)} l${cap}. ${w.refills.length ? `Rellenos: ${rf}.` : runKm !== null ? 'No ha encontrado dónde rellenar.' : 'No hacen falta rellenos.'}` : 'no llevas bidones: añade al menos uno.'}${runKm !== null ? ` <span class="bad">Te quedas sin agua hacia el km ${km(runKm)}.</span>` : ''}`));
+  rows.push(li(`<b>Sodio:</b> ${m.na.target ? `objetivo ${int(m.na.target)} mg/h${F.naAuto ? ' (orientativo)' : ' (el tuyo)'}; el plan da ${int(m.na.perH)} mg/h.` : 'sin objetivo (salida corta o sin previsión); el plan da lo que traen la comida y la bebida.'}`));
+  return `${FA('plan', 'Qué ha decidido el plan', true, true, `${int(m.hc.total)} g/h · ${m.tomas.n} toma${m.tomas.n === 1 ? '' : 's'} · ${m.water.refills.length} relleno${m.water.refills.length === 1 ? '' : 's'}`)}
+    <ul class="plan-rep">${rows.join('')}</ul>
+    <p class="hint">No ha tocado lo que decides tú: ${go('f-bidones', 'bidones')} · ${go('f-despensa', 'despensa')} · ${go('f-paradas', 'paradas')} · ${go('f-hidratos', 'objetivo de hidratos')}.</p>`;
+}
 function fuelHtml(tomas) {
   const F = fuel(), byId = foodsById(), T = S.tl.total, P = pantry();
   const drink = drinkObj(), tot = R.fuelTotals(tomas, byId, T, { gph: S.gph, drink });
@@ -2112,9 +2129,11 @@ function fuelHtml(tomas) {
   const onFoods = eatable.filter((f) => f.on);
   const bottleHc = F.bottles.filter((b) => !(b.pick && b.pick.d >= S.track.distance)).reduce((a, b) => a + b.hc, 0), hDrink = mlh > 0 ? drink.capacity / mlh : 0, hcPerH = hDrink > 0 ? bottleHc / hDrink : 0;
   const naH = tot.na / hrs;
+  const planOn = SMART_SHOWN === S.id && !F.tomas && !F.hourOn && drinkMode() === 'smart';
+  const planHtml = planOn ? planReportHtml(R.planSummary({ gph: S.gph, hrs, totHc: tot.hc, drinkHc: drink.hcAt(T), tomas, need: drink.need, carried: drink.carried, capacity: drink.capacity, over: drink.over, runOut: drink.runOut, refills: [...refillsNow(), ...stRef].map((r) => ({ d: r.d, name: r.font || '' })), naTarget: naTargetNow(), naTotal: tot.na }), { drink, mlh, F, runKm, holders: F.holders || 2, nB: F.bottles.filter((b) => !(b.pick && b.pick.d >= S.track.distance)).length }) : '';
   const naRef = tC !== null ? R.sodiumRange(tC, sweatKind(), T / 60000) : null;
-  const fl = tC !== null ? R.fluidRange(tC, fluidSweat()) : null, holders = F.holders || 2, b0 = F.bottles.find((b) => !b.pick) || F.bottles[0], ml0 = F.bottles.find((b) => !b.pick)?.ml || 600;
-  const fills = Math.ceil(drink.need / ml0), refNeed = Math.max(0, Math.ceil(drink.need / (ml0 * Math.max(1, Math.min(holders, F.bottles.filter((b) => !b.pick).length)))) - 1), xSug = drink.over > 0 ? suggestWaterKm() : 0;
+  const fl = tC !== null ? R.fluidRange(tC, fluidSweat()) : null, holders = F.holders || 2, b0 = F.bottles.find((b) => !b.pick) || F.bottles[0];
+  const nB = F.bottles.filter((b) => !(b.pick && b.pick.d >= S.track.distance)).length, xSug = drink.over > 0 ? suggestWaterKm() : 0;
   const naOn = !!F.naAuto, naAuto = naOn && !!naRef && !naRef.skip, naT = naOn ? (naAuto ? naRef.mid : null) : F.naTarget;
   // tomas propias que aún llevan alimentos que ya no marcas en la despensa
   const stale = F.tomas ? [...new Set(F.tomas.flatMap((x) => x.items).filter((it) => it.id !== R.AVIT_FOOD.id && it.id !== 'gen' && !byId[it.id]?.on).map((it) => it.food?.name || byId[it.id]?.name || 'un alimento'))] : [];
@@ -2144,7 +2163,8 @@ function fuelHtml(tomas) {
     <div class="fuelbar"><button class="btn small go" data-act="smart-all" aria-label="Plan inteligente">${svg('bolt')}<span class="lbl-pi">Plan inteligente</span></button>${undoOk() ? '<button class="btn small ghost" data-act="smart-undo">Deshacer</button>' : ''}<button class="btn small ${F.tomas ? 'primary' : ''}" data-act="fuel-refresh" aria-label="Refrescar el plan">${ic('refresh')}<span class="lbl-rf"> Refrescar el plan</span></button>${fbSt}</div>
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
     <div class="row fsub-all"><button class="chipbtn" data-act="fsub-all" data-v="0">Plegar los bloques</button><button class="chipbtn" data-act="fsub-all" data-v="1">Abrir los bloques</button></div>
-    ${FA('hidratos', 'Hidratos por hora', true, true, `${S.gph} g/h`)}
+    ${planHtml}
+    ${FA('hidratos', 'Hidratos por hora', true, !planOn, `${S.gph} g/h`)}
     <div class="opts">${opts.map(([v, a, b]) => `<button data-gph="${v}" class="${S.gph === v ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}
       <button data-act="gph-manual" class="${![60, 90, 120].includes(S.gph) ? 'on' : ''}"><b>Manual</b><small>${![60, 90, 120].includes(S.gph) ? `${S.gph} g/h` : 'Tu cantidad'}</small></button></div>
 
@@ -2185,7 +2205,7 @@ function fuelHtml(tomas) {
       <p class="hint">${fl ? `Referencia general con ${int(tC)} °C de media prevista: <b>${fl.lo}–${fl.hi} ml/h</b>. Bebe según la sed, dentro del rango, y no acabes pesando más que al salir.` : 'Sin previsión de temperatura: pon tú cuánto bebes.'}</p>
       ${F.mlh ? `<button class="chipbtn" data-act="fluid-auto">Usar el orientativo (${fl ? fl.mid : 500} ml/h)</button>` : ''}
       ${F.mlh > 1000 ? '<p class="warn-inline">Más de 1.000 ml/h solo si te has pesado antes y después y sudas tanto, y con sodio: beber de más con agua sola puede causar hiponatremia.</p>' : ''}
-      <p class="hint">Para ${nf1.format(hrs)} h necesitas unos ${nf1.format(drink.need / 1000)} l: ${F.bottles.length ? `con bidones de ${ml0} ml son ${fills} llenado${fills > 1 ? 's' : ''}` : 'añade al menos un bidón'}. En la bici caben ${holders}${refNeed > 0 ? `, así que rellena (o coge más) ${refNeed > 1 ? `unas ${refNeed} veces` : 'una vez'}` : ''}.</p>
+      <p class="hint">Para ${nf1.format(hrs)} h necesitas unos <b>${nf1.format(drink.need / 1000)} l</b>. ${nB ? `Entre los que llevas y los que coges, ${nB === 1 ? '1 bidón' : `${nB} bidones`} (${nf1.format(drink.capacity / 1000)} l${drink.over > 0 ? `; en la bici caben ${holders}` : ''})${drink.runOut === null ? (nRef ? `; con ${nRef === 1 ? 'el relleno' : `los ${nRef} rellenos`} de abajo te llega` : ', te llega sin rellenar') : ', y aun así no llega: mira abajo dónde te quedas sin agua'}.` : 'Añade al menos un bidón.'}</p>
     </div>
     <p class="${drink.runOut !== null ? 'bad' : ''}">${drink.runOut !== null
       ? `Te quedas sin agua hacia el <b>km ${km(runKm)}</b> (${hm(S.start + drink.runOut)}). Para toda la salida necesitas unos ${nf1.format(drink.need / 1000)} l y llevas ${nf1.format(drink.carried / 1000)} l al salir${drink.picked ? ` más ${nf1.format(drink.picked / 1000)} l que coges por el camino` : ''}.`
@@ -3165,11 +3185,13 @@ document.addEventListener('click', async (e) => {
   else if (act === 'hour-step') hourEdit((h) => { const sl = h.slots[+b.dataset.s], it = sl?.items[+b.dataset.i]; if (!it) return; it.n += +b.dataset.d; if (it.n < 1) sl.items.splice(+b.dataset.i, 1); else it.n = Math.min(6, it.n); });
   else if (act === 'smart-all') {
     const F = fuel();
-    const own = [F.tomas ? 'tus tomas' : '', F.hourOn ? 'tu hora tipo (se desactiva)' : '', drinkMode() === 'manual' && F.refills.length ? 'tus rellenos' : '', F.mlh ? 'tus ml/h' : '', !F.naAuto && F.naTarget ? 'tu sodio' : ''].filter(Boolean);
-    if (own.length && !confirm(`El plan inteligente se rehace con tu ruta y lo que has marcado, y se pierde ${own.join(', ')}. Puedes deshacerlo justo después. ¿Seguir?`)) return;
+    const own = [F.tomas ? 'tus tomas' : '', F.hourOn ? 'tu hora tipo (se desactiva)' : '', drinkMode() === 'manual' && F.refills.length ? 'tus rellenos' : ''].filter(Boolean);
+    if (own.length && !confirm(`El plan inteligente rehace las tomas y los rellenos de agua con tu ruta, y se pierde ${own.join(', ')}. Respeta tus ml/h, tu sodio, tus bidones y tu despensa. Puedes deshacerlo justo después. ¿Seguir?`)) return;
     SMART_UNDO = { id: S.id, fuel: JSON.parse(JSON.stringify(F)), feedMode: S.feedMode, feeding: S.feeding, expTomas: S.exp.tomas };
     S.feedMode = 'smart'; S.feeding = true; S.exp.tomas = true;
-    F.tomas = null; F.hourOn = false; F.drinkMode = 'smart'; F.refills = []; F.mlh = null; F.naAuto = true; F.naTarget = null;
+    F.tomas = null; F.hourOn = false; F.drinkMode = 'smart'; F.refills = [];
+    if (!F.naAuto && !(F.naTarget > 0)) F.naAuto = true;   // sin sodio tuyo, el orientativo; si lo pusiste tú, se respeta
+    SMART_SHOWN = S.id; S.open['f-plan'] = true; S.open.avit = true;
     if (!S.fountains) fetchFountains();
     update();
     const tk = feeding(), mv = tk.filter((x) => x.moved).length, w = refillsNow().length, na = naTargetNow();
@@ -3177,6 +3199,7 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'smart-undo') {
     if (!undoOk()) { SMART_UNDO = null; return update(); }
+    SMART_SHOWN = null;
     S.fuel = SMART_UNDO.fuel; S.feedMode = SMART_UNDO.feedMode; S.feeding = SMART_UNDO.feeding; S.exp.tomas = SMART_UNDO.expTomas; SMART_UNDO = null;
     update(); toast('Plan inteligente deshecho');
   }

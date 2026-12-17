@@ -628,3 +628,9 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .ftl-wat .wb em { position: absolute; right: 4px; top: 0; font: 600 .62rem/10px var(--font); font-style: normal; color: var(--text); }
 .ftl-wat .wb.dry { border-style: dashed; border-color: var(--bad); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bad) 30%, transparent) 0 3px, transparent 3px 6px); }
 .ftl-wat .wb.dry b { color: var(--bad); }
+
+/* Informe del plan inteligente */
+.plan-rep { list-style: none; margin: .2rem 0 .4rem; padding: 0; display: grid; gap: .5rem; }
+.plan-rep li { overflow-wrap: anywhere; padding: .45rem 0 .45rem .7rem; border-left: 2px solid var(--line-strong); font-size: .9rem; line-height: 1.4; }
+.plan-rep li b:first-child { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .04em; font-size: .86em; }
+.plan-rep .bad { color: var(--bad); font-weight: 600; }

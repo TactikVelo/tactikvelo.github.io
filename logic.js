@@ -1771,3 +1771,21 @@ export function bottleSpans(drink, total) {
   if (total - cur >= 1000 && legs.length) out.push({ ms0: cur, ms1: total, dry: true });
   return out.sort((a, b) => a.ms0 - b.ms0);
 }
+
+
+// ---------- Informe del plan inteligente ----------
+/**
+ * Resume lo que ha quedado decidido, con los mismos números que ya se muestran (nada se recalcula aparte).
+ * hc: objetivo g/h frente a lo que sale (comida + bebida); si la bebida sola ya lo pasa, `state` es 'bebida'.
+ */
+export function planSummary({ gph, hrs, totHc, drinkHc, tomas = [], need = 0, carried = 0, capacity = 0, over = 0, runOut = null, refills = [], naTarget = null, naTotal = 0 }) {
+  const h = Math.max(hrs, 0.01), total = totHc / h, drink = drinkHc / h, food = Math.max(0, total - drink);
+  const state = drink > gph * 1.05 ? 'bebida' : total > gph * 1.15 ? 'exceso' : total < gph * 0.85 ? 'falta' : 'ok';
+  const station = tomas.filter((x) => x.station !== undefined).length, moved = tomas.filter((x) => x.moved).length;
+  return {
+    hc: { target: gph, food, drink, total, grams: totHc, state },
+    tomas: { n: tomas.length, moved, station, own: tomas.length - station, first: tomas[0] || null, last: tomas.at(-1) || null },
+    water: { need, carried, capacity, over, runOut, refills, short: Math.max(0, need - carried) },
+    na: { target: naTarget, perH: naTotal / h },
+  };
+}
