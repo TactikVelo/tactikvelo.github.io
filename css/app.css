@@ -91,7 +91,7 @@ dialog .dlg h3 { display: flex; justify-content: space-between; align-items: cen
 .whead { display: flex; align-items: center; gap: .8rem; }
 .whead select { width: auto; max-width: 75%; font-size: 1.15rem; font-weight: 700; border: 0; background: transparent; padding: .2rem 1.6rem .2rem 0; color: var(--text); }
 .linkbtn.small { font-size: .85rem; font-weight: 500; }
-.legend i.dash { background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 8px) !important; color: #e8711a; }
+.legend i.dash { background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 8px) !important; color: var(--k-temp); }
 .readout { font-size: .9rem; margin: .5rem 0 .3rem; min-height: 2.6em; }
 .wchart { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; }
 .wchart text { fill: var(--muted); font-size: 10px; }

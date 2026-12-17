@@ -309,7 +309,7 @@ function surfSegs() {
   return S.surf.segs.map((g) => ({ d0: Math.max(0, g.d0 - off), d1: Math.min(len, g.d1 - off), cls: g.cls })).filter((g) => g.d1 > g.d0);
 }
 const SURF = { carretera: 'Carretera', pista: 'Pista', sendero: 'Sendero', '': 'Sin datos' };
-const SURF_COL = { std: { carretera: '#4b5563', pista: '#b5651d', sendero: '#2e7d32', '': '#c7cdd3' }, cb: { carretera: '#4b5563', pista: '#e69f00', sendero: '#56b4e9', '': '#c7cdd3' } };
+const SURF_COL = { std: { carretera: '#4b5563', pista: '#b5651d', sendero: '#2e7d32', '': '#8793A0' }, cb: { carretera: '#4b5563', pista: '#e69f00', sendero: '#56b4e9', '': '#8793A0' } };
 const surfColor = (c) => (S.cb ? SURF_COL.cb : SURF_COL.std)[c];
 function surfStatus() { const el = document.getElementById('surfstatus'); if (el) el.innerHTML = S.sProg ? `<em>${esc(S.sProg)}</em>` : S.sErr ? `<span class="bad">${esc(S.sErr)}</span> <button class="linkbtn" data-act="surf-reload">Reintentar</button>` : ''; }
 
@@ -423,7 +423,7 @@ function renderBest() {
       ${sel !== null ? `<p class="readout"><b>${hm(sel)}</b>: ${int(hourAt('temperature_2m', sel))} °C, viento ${int(hourAt('wind_speed_10m', sel))} km/h (rachas ${int(hourAt('wind_gusts_10m', sel))} km/h), lluvia ${int(hourAt('precipitation_probability', sel) ?? 0)} %</p>` : ''}
       ${dayChart(day, h, sel)}
       ${sel !== null ? `<button class="btn primary block" data-act="best-apply" data-st="${sel}">Salir a las ${hm(sel)}</button>` : ''}
-      <div class="legend"><span><i style="background:#e8711a"></i>Temperatura (°C, eje izquierdo)</span><span><i style="background:var(--k-viento)"></i>Viento (km/h, eje derecho)</span><span><i style="background:#9cc7ef"></i>Lluvia (probabilidad)</span><span><i style="background:#f5c518"></i>Luz del día</span></div>
+      <div class="legend"><span><i style="background:var(--k-temp)"></i>Temperatura (°C, eje izquierdo)</span><span><i style="background:var(--k-viento)"></i>Viento (km/h, eje derecho)</span><span><i style="background:var(--k-lluvia)"></i>Lluvia (probabilidad)</span><span><i style="background:var(--k-luz)"></i>Luz del día</span></div>
       <p class="hint">Toca la gráfica para elegir otra hora.</p>`;
   }
   dialog.innerHTML = `<div class="dlg best"><h3>Mejor hora de salida <button class="linkbtn" data-act="best-close" aria-label="Cerrar">✕</button></h3>
@@ -441,15 +441,15 @@ function dayChart(day, h, sel) {
   const yT = (v) => DP.t + (1 - (v - tLo) / (tHi - tLo || 1)) * (DH - DP.t - DP.b);
   const yW = (v) => DP.t + (1 - v / wHi) * (DH - DP.t - DP.b);
   const base = DH - DP.b;
-  const bars = idx.map(([ms, i]) => { const p = h.precipitation_probability?.[i] ?? 0; const hgt = (p / 100) * (base - DP.t) * 0.45; return p ? `<rect x="${xs(ms) - 3}" y="${base - hgt}" width="6" height="${hgt}" fill="#9cc7ef"/>` : ''; }).join('');
+  const bars = idx.map(([ms, i]) => { const p = h.precipitation_probability?.[i] ?? 0; const hgt = (p / 100) * (base - DP.t) * 0.45; return p ? `<rect x="${xs(ms) - 3}" y="${base - hgt}" width="6" height="${hgt}" fill="var(--k-lluvia)"/>` : ''; }).join('');
   const sun = sunTimes(day + 12 * 3600000);
-  const light = sun ? `<rect x="${xs(sun.rise)}" y="${DP.t - 8}" width="${xs(sun.set) - xs(sun.rise)}" height="4" fill="#f5c518"/>` : '';
+  const light = sun ? `<rect x="${xs(sun.rise)}" y="${DP.t - 8}" width="${xs(sun.set) - xs(sun.rise)}" height="4" fill="var(--k-luz)"/>` : '';
   const line = (vals, y, color) => `<polyline points="${idx.map(([ms], k) => `${xs(ms).toFixed(1)},${y(vals[k]).toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2"/>`;
   const ticks = [0, 6, 12, 18].map((hh) => `<text x="${xs(day + hh * 3600000)}" y="${DH - 6}" text-anchor="middle">${String(hh).padStart(2, '0')}:00</text><line x1="${xs(day + hh * 3600000)}" x2="${xs(day + hh * 3600000)}" y1="${DP.t}" y2="${base}" stroke="var(--line)"/>`).join('');
-  const lt = [tLo, (tLo + tHi) / 2, tHi].map((v) => `<text x="${DP.l - 4}" y="${yT(v) + 3}" text-anchor="end" style="fill:#e8711a">${int(v)}°</text>`).join('');
+  const lt = [tLo, (tLo + tHi) / 2, tHi].map((v) => `<text x="${DP.l - 4}" y="${yT(v) + 3}" text-anchor="end" style="fill:var(--k-temp-txt)">${int(v)}°</text>`).join('');
   const rt = [0, wHi / 2, wHi].map((v) => `<text x="${DW - DP.r + 4}" y="${yW(v) + 3}" style="fill:var(--k-viento)">${int(v)}</text>`).join('');
   const cur = sel !== null && sel >= day && sel <= day + 86400000 ? `<line x1="${xs(sel)}" x2="${xs(sel)}" y1="${DP.t - 8}" y2="${base}" stroke="var(--text)" stroke-dasharray="4 3"/>` : '';
-  return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día">${ticks}${light}${bars}${line(temps, yT, '#e8711a')}${line(winds, yW, 'var(--k-viento)')}${lt}${rt}${cur}</svg>`;
+  return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día">${ticks}${light}${bars}${line(temps, yT, 'var(--k-temp)')}${line(winds, yW, 'var(--k-viento)')}${lt}${rt}${cur}</svg>`;
 }
 function dayPick(ev) {
   const svg = ev.target.closest('#daychart'), r = svg.getBoundingClientRect(), day = +svg.dataset.day;
@@ -917,10 +917,10 @@ function drawMap() {
     // por firme: tramos de carretera, pista y sendero; lo que aún no se sabe, en gris claro
     const segs = surfSegs(), known = segs.length ? segs[segs.length - 1].d1 : 0;
     for (const g of segs) piece(g.d0, g.d1, surfColor(g.cls));
-    if (known < S.track.distance) piece(known, S.track.distance, '#c7cdd3');
+    if (known < S.track.distance) piece(known, S.track.distance, '#8793A0');
   } else {
     // un tramo por punto de previsión, coloreado con el tiempo de ese punto
-    for (let k = 0; k < cuts.length - 1; k++) piece(cuts[k], cuts[k + 1], S.mode === 'superficie' ? '#c7cdd3' : segColor(S.along?.[k]));
+    for (let k = 0; k < cuts.length - 1; k++) piece(cuts[k], cuts[k + 1], S.mode === 'superficie' ? '#8793A0' : segColor(S.along?.[k]));
   }
   drawArrows();
   drawKm();
@@ -1340,7 +1340,7 @@ function focusAt(d) {
   document.getElementById('pinfo').innerHTML = txt;
   renderProfile();
   if (map) {
-    if (!cursorMarker) cursorMarker = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#00E5FF', fillOpacity: 1 }).addTo(mapLayer);
+    if (!cursorMarker) cursorMarker = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#fff', weight: 3, fillColor: css('--link') || '#00E5FF', fillOpacity: 1 }).addTo(mapLayer);
     else cursorMarker.setLatLng([p.lat, p.lon]);
   }
   renderCharts();
@@ -1587,18 +1587,18 @@ const keepOwn = () => !fuel().tomas || confirm('Esto rehace el plan automático 
 
 // ---------- Gráficas del tiempo en la ruta ----------
 const CHARTS = {
-  viento: { title: 'Viento', series: [['wind', 'Viento', 'km/h'], ['gust', 'Rachas', 'km/h']] },
-  temp: { title: 'Temperatura', series: [['temp', 'Temperatura', '°C'], ['feels', 'Sensación térmica', '°C']] },
-  lluvia: { title: 'Precipitación y nubes', series: [['rainProb', 'Prob. precipitación', '%'], ['clouds', 'Cobertura de nubes', '%']], range: [0, 100] },
-  humedad: { title: 'Humedad y punto de rocío', series: [['hum', 'Humedad', '%'], ['dew', 'Punto de rocío', '°C']] },
-  uv: { title: 'Índice UV y luz diurna', series: [['uv', 'Índice UV', '']], daylight: true },
-  mm: { title: 'Lluvia acumulada por hora', series: [['rain', 'Precipitación', 'mm']], min0: true },
+  viento: { col: ['--k-viento', '--k-viento'], title: 'Viento', series: [['wind', 'Viento', 'km/h'], ['gust', 'Rachas', 'km/h']] },
+  temp: { col: ['--k-temp', '--k-temp'], title: 'Temperatura', series: [['temp', 'Temperatura', '°C'], ['feels', 'Sensación térmica', '°C']] },
+  lluvia: { col: ['--k-lluvia', '--k-viento'], title: 'Precipitación y nubes', series: [['rainProb', 'Prob. precipitación', '%'], ['clouds', 'Cobertura de nubes', '%']], range: [0, 100] },
+  humedad: { col: ['--k-lluvia', '--k-viento'], title: 'Humedad y punto de rocío', series: [['hum', 'Humedad', '%'], ['dew', 'Punto de rocío', '°C']] },
+  uv: { col: ['--k-luz'], title: 'Índice UV y luz diurna', series: [['uv', 'Índice UV', '']], daylight: true },
+  mm: { col: ['--k-lluvia'], title: 'Lluvia acumulada por hora', series: [['rain', 'Precipitación', 'mm']], min0: true },
 };
 const CW = 360, CH = 190, CP = { l: 34, r: 10, t: 24, b: 8 };
 const KIND_BG_STD = { cara: '#f3b4ae', lateral: '#f8d2ab', favor: '#a9dcb8', poco: '#dfe3e8' };
 const KIND_BG_CB = { cara: '#f2c2a0', lateral: '#f5e3a0', favor: '#a9cbe6', poco: '#dfe3e8' };
 const KIND_BG = new Proxy({}, { get: (_, k) => (S.cb ? KIND_BG_CB : KIND_BG_STD)[k] });
-const SERIES_COLOR = ['var(--k-viento)', '#e8711a'];
+const serCol = (c, si) => `var(${c.col?.[si] || c.col?.[0] || '--k-viento'})`;
 function niceTicks(lo, hi, n = 4) {
   const span = hi - lo || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw);
@@ -1629,7 +1629,7 @@ function chartSvg(id) {
       g += `<polygon points="${x1.toFixed(1)},${base} ${x1.toFixed(1)},${ey(R.pointAt(P, d1).es).toFixed(1)} ${x2.toFixed(1)},${ey(R.pointAt(P, d2).es).toFixed(1)} ${x2.toFixed(1)},${base}" fill="${KIND_BG[w?.rel?.kind] || '#dde3e8'}" stroke="none" opacity=".75"/>`;
     }
   }
-  if (c.daylight) A.forEach((w, i) => { if (i < A.length - 1 && w.isDay) g += `<rect x="${tx(w.eta - S.start)}" y="${CP.t - 9}" width="${tx(A[i + 1].eta - S.start) - tx(w.eta - S.start) + .5}" height="5" fill="#f5c518"/>`; });
+  if (c.daylight) A.forEach((w, i) => { if (i < A.length - 1 && w.isDay) g += `<rect x="${tx(w.eta - S.start)}" y="${CP.t - 9}" width="${tx(A[i + 1].eta - S.start) - tx(w.eta - S.start) + .5}" height="5" fill="var(--k-luz)"/>`; });
   const grid = ticks.map((v) => `<line x1="${CP.l}" x2="${CW - CP.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${CP.l - 4}" y="${y(v) + 3.5}" text-anchor="end">${nf1.format(v).replace(/,0$/, '')}</text>`).join('');
   // horas arriba: salida, cada hora en punto y llegada
   const hours = [[0, hm(S.start)]];
@@ -1638,14 +1638,14 @@ function chartSvg(id) {
   const hl = hours.map(([ms, l], i) => `<line x1="${tx(ms)}" x2="${tx(ms)}" y1="${CP.t}" y2="${base}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${tx(ms)}" y="${CP.t - 12}" text-anchor="${i === hours.length - 1 ? 'end' : i ? 'middle' : 'start'}">${l}</text>`).join('');
   const lines = c.series.map(([k], si) => {
     const pts = A.filter((w) => w[k] !== null && w[k] !== undefined).map((w) => `${tx(w.eta - S.start).toFixed(1)},${y(w[k]).toFixed(1)}`).join(' ');
-    return `<polyline points="${pts}" fill="none" stroke="${SERIES_COLOR[si]}" stroke-width="2.2" ${si ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round"/>`;
+    return `<polyline points="${pts}" fill="none" stroke="${serCol(c, si)}" stroke-width="2.2" ${si ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round"/>`;
   }).join('');
   let cur = '';
   if (S.tCursor !== null) {
     const x = tx(S.tCursor);
     cur = `<line x1="${x}" x2="${x}" y1="${CP.t}" y2="${base}" stroke="var(--muted)"/>` + c.series.map(([k], si) => {
       const v = valueAt(k, S.tCursor);
-      return v === null ? '' : `<circle cx="${x}" cy="${y(v)}" r="4.5" fill="${SERIES_COLOR[si]}" stroke="#fff" stroke-width="1.5"/>`;
+      return v === null ? '' : `<circle cx="${x}" cy="${y(v)}" r="4.5" fill="${serCol(c, si)}" stroke="#fff" stroke-width="1.5"/>`;
     }).join('');
   }
   return `<svg class="wchart" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="${esc(c.title)}">${g}${grid}${hl}${lines}${cur}</svg>`;
@@ -1670,7 +1670,7 @@ function chartsHtml() {
     return `<div class="wblock">
       <div class="whead"><select data-chart="${ci}" aria-label="Cambiar gráfica">${Object.entries(CHARTS).map(([k, v]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${v.title}</option>`).join('')}</select>
         <button class="linkbtn small" data-act="chart-del" data-i="${ci}">Ocultar</button></div>
-      <div class="legend">${c.series.map(([, l], si) => `<span><i class="${si ? 'dash' : ''}" style="background:${SERIES_COLOR[si]}"></i>${l}</span>`).join('')}${c.daylight ? '<span><i style="background:#f5c518"></i>Luz diurna</span>' : ''}${S.bgProfile ? ['cara', 'lateral', 'poco', 'favor'].map((k) => sw(KIND_BG[k], `Viento: ${KIND[k].toLowerCase()}`)).join('') : ''}</div>
+      <div class="legend">${c.series.map(([, l], si) => `<span><i class="${si ? 'dash' : ''}" style="${si ? 'color' : 'background'}:${serCol(c, si)}"></i>${l}</span>`).join('')}${c.daylight ? '<span><i style="background:var(--k-luz)"></i>Luz diurna</span>' : ''}${S.bgProfile ? ['cara', 'lateral', 'poco', 'favor'].map((k) => sw(KIND_BG[k], `Viento: ${KIND[k].toLowerCase()}`)).join('') : ''}</div>
       ${read}${chartSvg(id)}</div>`;
   }).join('');
   const left = Object.keys(CHARTS).filter((k) => !S.charts.includes(k));

@@ -19,8 +19,8 @@ details.fact { border: 1px solid var(--line); border-left: 4px solid var(--line)
 details.fact[data-k="viento"] { border-left-color: var(--k-viento); } details.fact[data-k="temp"] { border-left-color: var(--k-temp); }
 details.fact[data-k="lluvia"] { border-left-color: var(--k-lluvia); } details.fact[data-k="luz"] { border-left-color: var(--k-luz); }
 details.fact[data-k="subida"] { border-left-color: var(--k-subida); }
-details.fact[data-k="viento"] summary b { color: var(--k-viento); } details.fact[data-k="temp"] summary b { color: var(--k-temp); }
-details.fact[data-k="lluvia"] summary b { color: var(--k-lluvia); } details.fact[data-k="luz"] summary b { color: #b88a00; } details.fact[data-k="subida"] summary b { color: var(--k-subida); }
+details.fact[data-k="viento"] summary b { color: var(--k-viento-txt); } details.fact[data-k="temp"] summary b { color: var(--k-temp-txt); }
+details.fact[data-k="lluvia"] summary b { color: var(--k-lluvia); } details.fact[data-k="luz"] summary b { color: var(--k-luz-txt); } details.fact[data-k="subida"] summary b { color: var(--k-subida); }
 .btn.pacing-go { background: var(--accent-2); color: var(--accent-ink); border-color: transparent; box-shadow: none; }
 
 /* ---------- TactikVelo: identidad ---------- */
