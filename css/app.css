@@ -258,7 +258,7 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .daycard.cur { outline: 2px solid var(--accent); outline-offset: 1px; }
 .daycard em { font-style: normal; font-size: .72rem; font-weight: 800; color: #15803d; }
 .daycard .ic { font-size: 1.5rem; line-height: 1.3; }
-.daycard .hr { font-weight: 800; }
+.daycard .dc-h { font-weight: 800; }
 .daycard small { font-size: .74rem; line-height: 1.25; color: var(--muted); }
 .daycard.best small { color: #4b5563; }
 /* Después de la salida */

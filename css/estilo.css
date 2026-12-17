@@ -453,6 +453,8 @@ details.fsub > .subbody { padding: .4rem 0 1rem; }
 .steps { list-style: none; margin: 0 0 1rem; padding: 0; border-top: 1px solid var(--line); }
 .steps li { display: flex; gap: .8rem; align-items: baseline; padding: .6rem 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
 .steps .num { color: var(--faint); font-size: .8rem; }
+.steps .num { font-family: var(--mono); flex: none; }
+.steps li b { color: var(--text); font-weight: 700; }
 
 /* hoja de ruta vertical: KM // hora, qué hay y qué viento hace */
 .hr { position: relative; list-style: none; margin: .6rem 0; padding: 0 0 0 1.1rem; }

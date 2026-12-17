@@ -406,7 +406,7 @@ function weekHtml() {
       ? `<div class="daycard none"><b>${label(d, i)}</b><small>sin salida posible</small></div>`
       : `<button class="daycard${i === bestI ? ' best' : ''}${startOfDay(S.start) === d.day ? ' cur' : ''}" data-act="best-apply" data-st="${d.st}">
         <b>${label(d, i)}</b>${i === bestI ? '<em>★ Mejor día</em>' : ''}<span class="ic">${R.weatherLabel(d.code)[0] || '☀️'}</span>
-        <span class="hr">Salir a las ${hm(d.st)}</span><small>${int(d.tmin)}–${int(d.tmax)} °C</small>
+        <span class="dc-h">Salir a las ${hm(d.st)}</span><small>${int(d.tmin)}–${int(d.tmax)} °C</small>
         <small>${d.headShare >= 0.1 ? `de cara ${int(d.headShare * 100)} %` : 'sin viento de cara'} · hasta ${int(d.maxWind)} km/h</small>
         <small>${d.rain >= 10 ? `lluvia ${int(d.rain)} %` : 'sin lluvia'}</small>${d.darkMin > 15 ? `<small class="bad">⚠ ${int(d.darkMin)} min de noche</small>` : ''}<small class="muted">${d.reliability}</small></button>`)).join('')}</div>
       <p class="hint">Cada día, con la mejor hora de salida con luz (menos viento de cara, lluvia, frío y calor). Pasados 3 o 4 días, la previsión es solo orientativa.</p>`;
@@ -503,8 +503,8 @@ async function installApp() {
   }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   dialog.innerHTML = `<div class="dlg"><h3>Instalar TactikVelo <button class="linkbtn" data-act="close">✕</button></h3>
-    ${ios ? `<ol class="steps"><li>Abre esta página en <b>Safari</b>.</li><li>Toca <b>Compartir</b> (el cuadrado con la flecha).</li><li>Elige <b>Añadir a pantalla de inicio</b>.</li></ol>`
-      : `<ol class="steps"><li>Abre esta página en <b>Chrome</b>.</li><li>Toca el menú <b>⋮</b> de arriba a la derecha.</li><li>Elige <b>Instalar aplicación</b> (o «Añadir a pantalla de inicio»).</li></ol>`}
+    ${ios ? `<ol class="steps"><li><span class="num">01</span><span>Abre esta página en <b>Safari</b>.</span></li><li><span class="num">02</span><span>Toca <b>Compartir</b> (el cuadrado con la flecha).</span></li><li><span class="num">03</span><span>Elige <b>Añadir a pantalla de inicio</b>.</span></li></ol>`
+      : `<ol class="steps"><li><span class="num">01</span><span>Abre esta página en <b>Chrome</b>.</span></li><li><span class="num">02</span><span>Toca el menú <b>⋮</b> de arriba a la derecha.</span></li><li><span class="num">03</span><span>Elige <b>Instalar aplicación</b> (o «Añadir a pantalla de inicio»).</span></li></ol>`}
     <p class="hint">Si usas otro navegador y no aparece, prueba con Chrome (Android) o Safari (iPhone).</p>
     <p>Enlace de la app: <b class="wrapurl">${esc(APP_URL())}</b></p>
     <div class="row"><button class="btn primary" data-act="install-copy">Copiar el enlace</button></div></div>`;
