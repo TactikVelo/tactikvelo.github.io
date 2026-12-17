@@ -1578,7 +1578,7 @@ function climbCard() {
     let pts = `${x(sp.d0)},${H - B} `;
     for (let d = sp.d0; d < sp.d1; d += 25) pts += `${x(d).toFixed(1)},${y(R.pointAt(P, d).es).toFixed(1)} `;
     pts += `${x(sp.d1)},${y(e1)} ${x(sp.d1)},${H - B}`;
-    bars += `<polygon points="${pts}" fill="${col}" stroke="var(--surface)" stroke-width="1.5"/>`;
+    bars += `<polygon points="${pts}" fill="${col}" stroke="var(--bg)" stroke-width="1.5"/>`;
     if (x(sp.d1) - x(sp.d0) > 24) bars += `<text x="${(x(sp.d0) + x(sp.d1)) / 2}" y="${Math.min(y(e0), y(e1)) - 6}" text-anchor="middle" class="pc">${nf1.format(sp.grade * 100)}</text>`;
   }
   const ticks = [];
