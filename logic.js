@@ -1466,8 +1466,7 @@ const FL_PTS = [[5, 300, 450], [15, 400, 600], [24, 550, 800], [31.5, 700, 950],
 const FL_SWEAT = { low: 0.8, normal: 1, high: 1.25 };
 /**
  * Rango orientativo de líquido por hora según la temperatura (interpolada, sin saltos) y cuánto sudas
- * ('low' | 'normal' | 'high'; cualquier otro valor cuenta como normal). Topes de seguridad: 1000 ml/h con sudor normal,
- * 1200 con mucho (más que eso solo con pesaje y con sodio), mínimo 250 y el punto medio nunca pasa de 900.
+ * ('low' | 'normal' | 'high'; cualquier otro valor cuenta como normal). Sin tope máximo: solo un mínimo de 250 ml/h.
  * Sin temperatura válida devuelve null.
  */
 export function fluidRange(tempC, sweat = 'normal') {
@@ -1481,9 +1480,8 @@ export function fluidRange(tempC, sweat = 'normal') {
     const [t0, l0, h0] = pts[i], [t1, l1, h1] = pts[i + 1], f = (tempC - t0) / (t1 - t0);
     lo = l0 + (l1 - l0) * f; hi = h0 + (h1 - h0) * f;
   }
-  const cap = m > 1 ? 1200 : 1000;
-  lo = Math.max(250, Math.min(cap, 900, r50(lo * m))); hi = Math.max(lo, Math.min(cap, r50(hi * m)));
-  return { lo, hi, mid: Math.min(900, r50((lo + hi) / 2)) };
+  lo = Math.max(250, r50(lo * m)); hi = Math.max(lo, r50(hi * m));
+  return { lo, hi, mid: r50((lo + hi) / 2) };
 }
 
 

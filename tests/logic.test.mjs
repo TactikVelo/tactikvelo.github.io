@@ -961,18 +961,18 @@ test('sodio orientativo: límites de duración y multiplicadores', () => {
   assert.deepEqual([R.sodiumRange(38, 'high').lo, R.sodiumRange(38, 'high').hi], [1100, 1400]);
 });
 
-test('fluidRange: rango por temperatura, sin saltos y con topes de seguridad', () => {
+test('fluidRange: rango por temperatura, sin saltos y sin tope máximo', () => {
   assert.equal(R.fluidRange(null), null); assert.equal(R.fluidRange(NaN), null); assert.equal(R.fluidRange(undefined), null); assert.equal(R.fluidRange('x'), null);
   let prev = null;
   for (let t = -5; t <= 45; t += 0.5) {
     const r = R.fluidRange(t);
     assert.ok(r.lo <= r.mid && r.mid <= r.hi, `lo<=mid<=hi a ${t}`);
-    assert.ok(r.lo >= 250 && r.hi <= 1000 && r.mid <= 900, `topes a ${t}: ${JSON.stringify(r)}`);
+    assert.ok(r.lo >= 250, `mínimo a ${t}: ${JSON.stringify(r)}`);
     if (prev) { assert.ok(r.mid >= prev.mid && r.hi >= prev.hi, `monótono a ${t}`); assert.ok(r.hi - prev.hi <= 50 && r.mid - prev.mid <= 50, `sin saltos a ${t}`); }
     prev = r;
   }
-  for (const sw of ['low', 'normal', 'high']) for (let x = -5; x <= 45; x += 0.5) { const r = R.fluidRange(x, sw); assert.ok(r.lo <= r.mid && r.mid <= r.hi && r.mid <= 900, `${sw} a ${x}: ${JSON.stringify(r)}`); }
-  const hot = R.fluidRange(38, 'high'); assert.ok(hot.hi <= 1200 && hot.mid <= 900 && hot.lo <= hot.mid);
+  for (const sw of ['low', 'normal', 'high']) for (let x = -5; x <= 45; x += 0.5) { const r = R.fluidRange(x, sw); assert.ok(r.lo <= r.mid && r.mid <= r.hi, `${sw} a ${x}: ${JSON.stringify(r)}`); }
+  const hot = R.fluidRange(38, 'high'); assert.ok(hot.hi > 1200 && hot.lo <= hot.mid && hot.mid <= hot.hi, JSON.stringify(hot)); // sin tope: 1000 × 1,25
   assert.ok(R.fluidRange(28, 'low').mid <= R.fluidRange(28).mid && R.fluidRange(28).mid <= R.fluidRange(28, 'high').mid);
   assert.deepEqual(R.fluidRange(20, 'raro'), R.fluidRange(20));
   assert.equal(R.drinkPerHour(null), 500); assert.equal(R.drinkPerHour(28), R.fluidRange(28).mid);

@@ -113,3 +113,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ## Sección 4: orden y grupos
 - Tres grupos con cabecera de una línea (`FA(..., group)` la pinta entre el cierre del bloque anterior y el siguiente; no lleva la clase `fsub`, así no entra en la numeración): **Ajustes del plan** (hidratos por hora, despensa, mi hora tipo, reparto de las tomas), **En la ruta** (paradas, bidones y agua) y **Resultado** (totales y sodio, tomas, inventario). `MENU_BLOCKS` sigue el mismo orden.
 - Las gráficas del tiempo ya no se amplían ni tienen la casilla «Perfil de la ruta de fondo»: el fondo siempre se pinta y la leyenda del viento sale una vez.
+
+## Agua orientativa sin tope
+- `R.fluidRange` ya no limita el máximo (antes 1000 ml/h con sudor normal y 1200 con mucho, y el punto medio a 900): solo queda el mínimo de 250 ml/h. A 38 °C con mucho sudor sale hasta 1250 ml/h. Lo que escribe el usuario en «Bebes … ml/h» sigue acotado entre 200 y 1500.
