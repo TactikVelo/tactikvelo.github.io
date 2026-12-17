@@ -2678,8 +2678,9 @@ function ensureQuick() {
   if (dlg) return dlg;
   dlg = document.createElement('dialog'); dlg.id = 'qv'; dlg.className = 'qv'; dlg.setAttribute('aria-labelledby', 'qv-title');
   document.body.appendChild(dlg);
+  dlg.addEventListener('toggle', (e) => { const k = e.target.dataset?.qk; if (k) QVS[k] = e.target.open; }, true);
   dlg.addEventListener('close', () => {
-    QV.open = false; clearInterval(QV.timer); QV.timer = null; qvRelease();
+    QV.open = false; clearInterval(QV.timer); QV.timer = null; qvRelease(); qvGpsStop(true);
     if (!document.querySelector('dialog.pfull[open], .map-wrap.full')) document.body.classList.remove('noscroll');
     (QV.from && document.contains(QV.from) ? QV.from : document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
   });
@@ -2696,50 +2697,130 @@ function openQuick(from) {
   clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvOpen() && document.visibilityState === 'visible') renderQuick(); }, 60000);
   qvWake();
 }
+const QVS = { wx: false, pack: false }; // plegables abiertos: se conservan al repintar
+/** Lo que llevas, en una línea por alimento (suma de las tomas). */
+function qvPack(tomas) {
+  const by = new Map();
+  for (const tk of tomas) for (const it of tk.items) { const n = it.food?.name || '?'; by.set(n, (by.get(n) || 0) + it.n); }
+  return [...by].sort((x, y) => y[1] - x[1]).map(([n, c]) => `${c}× ${esc(n)}`);
+}
 function renderQuick() {
   const dlg = ensureQuick();
   if (!S.track || !S.tl) return;
-  const T = S.tl.total, end = S.start + T, now = Date.now();
+  const T = S.tl.total, end = S.start + T, now = Date.now(), P = S.track.points, tAt = (d) => R.timeAt(P, S.tl.t, d);
   const tomas = S.feeding ? feeding() : [];
+  const drink = S.feeding ? drinkObj() : null;
   const rows = R.hojaRutaRows(hojaRutaInput(tomas)).map((r) => ({ ...r, ms: at(r.d) - S.start }));
-  const qv = R.quickView({ rows, now, start: S.start, total: T });
+  const G = QV.gps, gpsD = G && G.on && G.d != null && !G.out ? G.d : null;
+  const qv = R.quickView({ rows, now, start: S.start, total: T, posD: gpsD });
+  const when = (d) => (gpsD !== null ? now + (tAt(d) - tAt(gpsD)) : at(d)); // hora de paso: con GPS, contada desde donde estás
+  const tot = S.feeding ? R.fuelTotals(tomas, foodsById(), T, { gph: S.gph, drink }) : null;
   const alerts = R.rideAlerts({ start: S.start, end, sun: sunTimes(), along: S.along || [] });
-  const MAXR = 8, shown = QV.all ? qv.rest : qv.rest.slice(0, MAXR), hidden = qv.rest.length - shown.length;
-  const edit = (to, label) => `<button type="button" class="linkbtn qv-edit" data-act="qv-edit" data-to="${to}" aria-label="Editar ${label}">Editar</button>`;
-  const rowHtml = (r) => { const { ttl, det } = hrText(r); return `<li class="qv-row${r.next ? ' next' : ''} qv-${r.kind}"><span class="qv-km num">${km(r.d)}<small> km</small></span><span class="qv-h num">${hm(at(r.d))}</span><div class="qv-t"><b>${ttl}</b>${det ? `<small>${det}</small>` : ''}${r.next ? '<em class="qv-nx">Siguiente</em>' : ''}</div></li>`; };
-  const banner = wxStaleNote() + (qv.mode === 'during' ? '<p class="qv-ban">En marcha · según el plan, no por GPS</p>' : qv.mode === 'after' ? '<p class="qv-ban">La salida ya ha terminado</p>' : '');
-  let food = '';
-  if (S.feeding) {
-    const tot = R.fuelTotals(tomas, foodsById(), T, { gph: S.gph, drink: drinkObj() }), bg = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'sin bidones', ua = usedWaterNow();
-    food = `<div class="qv-head"><h3>Comida y agua</h3>${edit('f-totales', 'la comida y el agua')}</div>
-      <div class="qv-nums"><div><span>Objetivo</span><b class="num">${int(S.gph)}<small> g/h</small></b></div><div><span>Total</span><b class="num">${int(tot.hc)}<small> g</small></b></div><div><span>Sodio</span><b class="num">${int(tot.na)}<small> mg</small></b></div></div>
-      <p class="qv-line">${esc(bg)}${ua.length ? ` · agua en ${ua.length} punto${ua.length === 1 ? '' : 's'}: ${ua.slice(0, 4).map((u) => `km ${km(u.d)}`).join(', ')}${ua.length > 4 ? '…' : ''}` : ''}</p>`;
-  } else food = `<div class="qv-head"><h3>Comida y agua</h3></div><p class="qv-line">Plan de comida apagado. <button type="button" class="linkbtn" data-act="qv-edit" data-to="sec-avit">Configurar</button></p>`;
-  const hh = R.hourlyRows(S.along), wx = hh.length
-    ? `<div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${int(w.temp)}°</td><td><span class="num">${int(w.wind)}</span> <small class="k-${w.kind}">${KIND_SHORT(w.kind)}</small></td><td class="num">${int(w.rainProb)} %</td></tr>`).join('')}</tbody></table></div>`
+  const edit = (to, label, k) => `<button type="button" class="linkbtn qv-edit" data-act="qv-edit" data-k="${k}" data-to="${to}" aria-label="Editar ${label}">Editar</button>`;
+  const rowHtml = (r) => { const { ttl, det } = hrText(r); return `<li class="qv-row${r.next ? ' next' : ''} qv-${r.kind}"><span class="qv-km num">${km(r.d)}<small> km</small></span><span class="qv-h num">${hm(when(r.d))}</span><div class="qv-t"><b>${ttl}</b>${det ? `<small>${det}</small>` : ''}${r.next ? '<em class="qv-nx">Siguiente</em>' : ''}</div></li>`; };
+
+  // cabecera en una línea y el resumen de puertos
+  const ports = S.climbs.filter((c) => catOf(c)), portGain = ports.reduce((x, c) => x + c.gain, 0);
+  const head = `<p class="qv-name"><b>${esc(S.name)}</b></p>
+    <p class="qv-sum num">${hm(S.start)} → ${hm(end)} · ${dur(T)}</p>
+    <p class="qv-line num">${km(S.track.distance)} km · +${int(S.track.gain)} m${ports.length ? ` · ${ports.length} puerto${ports.length === 1 ? '' : 's'} · ${int(portGain)} m en subida` : ''}</p>
+    ${alerts.length ? `<ul class="qv-alerts">${alerts.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}`;
+  const banner = wxStaleNote() + (qv.mode === 'during' && gpsD === null ? '<p class="qv-ban">En marcha · según el plan, no por GPS</p>' : qv.mode === 'after' ? '<p class="qv-ban">La salida ya ha terminado</p>' : '');
+  const gpsMsg = !G || !G.want ? '' : G.err ? `<p class="warn">${esc(G.err)}</p>`
+    : G.out ? `<p class="warn">${S.range ? 'Estás fuera del tramo elegido' : 'Estás fuera de la ruta'} (a ${int(G.offM)} m). Mientras, se sigue por el reloj.</p>`
+    : gpsD !== null ? `<p class="qv-gps num">Vas por el km ${km(gpsD)} · te quedan ${km(Math.max(0, S.track.distance - gpsD))} km · llegas hacia las ${hm(when(S.track.distance))}</p>`
+    : '<p class="hint">Buscando la señal del GPS…</p>';
+
+  // «Ahora»: lo próximo que toca (solo con la salida en marcha, con GPS o si empieza en menos de 3 h)
+  const upNext = qv.mode !== 'after' && (qv.mode === 'during' || gpsD !== null || S.start - now < 3 * 3600000) ? R.nextUp(qv.rest) : [];
+  const LAB = { toma: 'Comer', agua: 'Agua', subida: 'Subida' };
+  const inMin = (d) => { const m = Math.round((when(d) - now) / 60000); return m <= 0 ? 'ahora' : m < 90 ? `en ${m} min` : `a las ${hm(when(d))}`; };
+  const nowCard = upNext.length ? `<section class="qv-now" aria-label="Lo próximo"><h3>Ahora</h3><ul>${upNext.map(({ type, row }) => `<li class="qv-n-${type}"><span class="qv-nl">${LAB[type]}</span><b>${hrText(row).ttl}</b><span class="num">km ${km(row.d)} · ${inMin(row.d)}</span></li>`).join('')}</ul></section>` : '';
+
+  // totales y agua, en pocas líneas
+  let totals = '', water = '';
+  if (tot) {
+    const hrs = T / 3600000, bg = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'sin bidones', ua = usedWaterNow();
+    const runKm = drink.runOut !== null ? R.distAtTime(P, S.tl.t, drink.runOut) : null;
+    totals = `<div class="qv-nums qv-tot"><div><span>Hidratos</span><b class="num">${int(tot.hc)}<small> g</small></b></div><div><span>Por hora</span><b class="num">${int(tot.hc / hrs)}<small> / ${int(S.gph)} g</small></b></div><div><span>Sodio</span><b class="num">${int(tot.na)}<small> mg</small></b></div>${tot.caf > 0 ? `<div><span>Cafeína</span><b class="num">${int(tot.caf)}<small> mg</small></b></div>` : ''}</div>
+      ${tot.low.length ? `<p class="warn-inline">Se quedan flojas las horas ${tot.low.map((h) => h + 1).join(', ')}: menos del 80 % del objetivo.</p>` : ''}`;
+    water = `<p class="qv-line">${esc(bg)}${ua.length ? ` · rellenas en ${ua.slice(0, 4).map((u) => `km ${km(u.d)}${u.name ? ` ${esc(u.name)}` : ''}`).join(', ')}${ua.length > 4 ? '…' : ''}` : ''}</p>
+      ${runKm !== null ? `<p class="bad">Te quedas sin agua hacia el km ${km(runKm)} (${hm(S.start + drink.runOut)}).</p>` : ''}`;
+  }
+
+  // roadbook completo, por horas de marcha
+  const groups = R.qvHours(qv.rest, tot ? tot.hours : []);
+  const hourHtml = groups.map((g) => { const a0 = S.start + g.h * 3600000, bz = tot && g.hc !== null ? `<span class="qv-hq num${g.target > 20 && g.hc < 0.8 * g.target ? ' low' : ''}">${int(g.hc)} / ${int(g.target)} g</span>` : ''; return `<li class="qv-hour"><div class="qv-hh"><b>Hora ${g.h + 1}</b><span class="num">${hm(a0)}–${hm(Math.min(end, a0 + 3600000))}</span>${bz}</div><ol class="qv-rows">${g.rows.map(rowHtml).join('')}</ol></li>`; }).join('');
+  const road = `<div class="qv-head"><h3>Hoja de ruta</h3>${edit(S.feeding ? 'f-tomas' : 'sec-avit', 'las tomas', 'road')}</div>
+    ${S.feeding ? '' : `<p class="qv-line">Plan de comida apagado. <button type="button" class="linkbtn" data-act="qv-edit" data-k="cfg" data-to="sec-avit">Configurar</button></p>`}
+    ${qv.done ? `<p class="qv-done">${qv.done} ya pasad${qv.done === 1 ? 'a' : 'as'}</p>` : ''}
+    <ol class="qv-hours" aria-label="Hoja de ruta por horas">${hourHtml || '<li class="qv-none">Nada pendiente</li>'}</ol>`;
+
+  // el tiempo, en segundo plano
+  const ws = R.wxSummary(S.along), hh = R.hourlyRows(S.along);
+  const wxHtml = ws
+    ? `<p class="qv-line num">${int(ws.tmin)}–${int(ws.tmax)} °C · viento hasta ${int(ws.wind)} km/h${ws.head ? `, ${ws.head} % de cara` : ''} · lluvia ${int(ws.rain)} %</p>
+      <details class="qv-d" data-qk="wx" ${QVS.wx ? 'open' : ''}><summary>Hora a hora</summary><div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${w.temp == null ? '–' : int(w.temp) + '°'}</td><td>${int(w.wind)} km/h <small>${w.kind ? KIND_SHORT(w.kind) : ''}</small></td><td class="num">${int(w.rainProb ?? 0)} %</td></tr>`).join('')}</tbody></table></div></details>`
     : `<p class="qv-line">${S.wxErr ? esc(S.wxErr) : 'Sin previsión todavía.'}</p>`;
+  const pack = tomas.length ? qvPack(tomas) : [];
+  const packHtml = pack.length ? `<details class="qv-d" data-qk="pack" ${QVS.pack ? 'open' : ''}><summary>Qué llevas</summary><p class="qv-line">${pack.join(' · ')}</p>${tot ? water : ''}</details>` : '';
+
   const keep = dlg.querySelector('.qv-body')?.scrollTop || 0;
-  const focused = dlg.contains(document.activeElement) ? document.activeElement.dataset?.act : null; // para no perder el sitio al repintar
+  const fe = document.activeElement, focused = dlg.contains(fe) ? (fe.dataset?.k || fe.dataset?.act) : null; // para no perder el sitio al repintar
+  const wake = store.get('tv-wake', false), geo = 'geolocation' in navigator && qv.mode !== 'after';
   dlg.innerHTML = `<div class="qv-bar"><h2 id="qv-title" tabindex="-1">Vista rápida</h2><button type="button" class="iconbtn" data-act="qv-close" aria-label="Cerrar la vista rápida">${ic('close')}</button></div>
     <div class="qv-body">
-      <p class="qv-name"><b>${esc(S.name)}</b></p>
-      <div class="qv-nums"><div><span>Salida</span><b class="num">${hm(S.start)}</b></div><div><span>Llegada</span><b class="num">${hm(end)}</b></div><div><span>Duración</span><b class="num">${dur(T)}</b></div></div>
-      <p class="qv-line num">${km(S.track.distance)} km · ${int(S.track.gain)} m de desnivel</p>
-      ${alerts.length ? `<ul class="qv-alerts">${alerts.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
-      ${banner}
-      <div class="qv-head"><h3>${qv.mode === 'during' ? 'Lo que queda' : 'Hoja de ruta'}</h3>${edit(S.feeding ? 'f-tomas' : 'sec-avit', 'las tomas')}</div>
-      ${qv.done ? `<p class="qv-done">${qv.done} ya pasad${qv.done === 1 ? 'a' : 'as'}</p>` : ''}
-      <ol class="qv-rows" aria-label="Hoja de ruta">${shown.map(rowHtml).join('') || '<li class="qv-none">Nada pendiente</li>'}</ol>
-      ${hidden > 0 ? `<button type="button" class="btn small" data-act="qv-all">Ver las ${hidden} que quedan</button>` : QV.all && qv.rest.length > MAXR ? '<button type="button" class="btn small" data-act="qv-all">Ver menos</button>' : ''}
-      ${food}
-      <div class="qv-head"><h3>Tiempo, hora a hora</h3>${edit('sec-tiempo', 'el tiempo')}</div>
-      ${wx}
-      ${WAKE_OK() ? `<button type="button" class="btn block qv-wake" data-act="qv-wake" aria-pressed="${store.get('tv-wake', false)}">Mantener la pantalla encendida: ${store.get('tv-wake', false) ? 'sí' : 'no'}</button>` : ''}
+      ${head}
+      ${banner}${gpsMsg}
+      ${nowCard}
+      ${totals}
+      ${S.feeding ? `<div class="qv-head"><h3>Agua</h3>${edit('f-bidones', 'el agua', 'water')}</div>${water}` : ''}
+      ${road}
+      <div class="qv-head"><h3>Tiempo</h3>${edit('sec-tiempo', 'el tiempo', 'wx')}</div>
+      ${wxHtml}
+      ${packHtml}
+      <div class="qv-foot">
+        ${geo ? `<button type="button" class="btn block" data-act="qv-gps" data-k="gps" aria-pressed="${!!(G && G.want)}">${G && G.want ? 'Dejar de seguir mi posición' : 'Ver dónde voy'}</button><p class="hint">Tu posición no sale del móvil ni se guarda.</p>` : ''}
+        ${WAKE_OK() ? `<button type="button" class="btn block qv-wake" data-act="qv-wake" data-k="wake" aria-pressed="${wake}">Mantener la pantalla encendida: ${wake ? 'sí' : 'no'}</button>` : ''}
+      </div>
     </div>`;
   const nb = dlg.querySelector('.qv-body'); if (nb) nb.scrollTop = keep;
-  if (focused) dlg.querySelector(`[data-act="${focused}"]`)?.focus({ preventScroll: true });
+  if (focused) dlg.querySelector(`[data-k="${focused}"], [data-act="${focused}"]`)?.focus({ preventScroll: true });
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && qvOpen()) { renderQuick(); qvWake(); } });
+// ---- GPS: dónde voy (solo si lo pides; la posición no sale del móvil ni se guarda) ----
+function qvGpsFix(pos) {
+  const G = QV.gps; if (!G || !G.want || !S.track || !S.tl) return;
+  const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+  if (accuracy > 100) return; // sin buena señal no se mueve nada
+  const now = Date.now(), P = S.track.points;
+  const rp = R.routePos(P, lat, lon, { prevD: G.d ?? null, dtMs: G.t ? now - G.t : 0, expectD: R.distAtTime(P, S.tl.t, Math.max(0, now - S.start)) });
+  if (!rp) return;
+  const wasOut = G.out; G.on = true; G.err = '';
+  if (rp.outside) { G.out = true; G.offM = rp.off; } else { G.out = false; G.d = rp.d; G.t = now; }
+  if (Math.abs(rp.d - (G.paintD ?? -1e9)) > 50 || now - (G.paintT || 0) > 15000 || wasOut !== G.out) { G.paintD = rp.d; G.paintT = now; if (qvOpen()) renderQuick(); }
+}
+function qvGpsStart() {
+  const G = QV.gps || (QV.gps = { want: false, on: false, id: null });
+  G.want = true; G.err = '';
+  if (!('geolocation' in navigator)) { G.err = 'Este móvil no da la ubicación.'; G.want = false; return; }
+  if (G.id !== null) return;
+  G.id = navigator.geolocation.watchPosition(qvGpsFix, (e) => {
+    G.err = e.code === 1 ? 'Has negado la ubicación. Actívala en los ajustes del navegador para ver dónde vas.' : 'No se ha podido saber dónde estás ahora mismo.';
+    if (e.code === 1) qvGpsStop(true);
+    if (qvOpen()) renderQuick();
+  }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+}
+/** Para de escuchar el GPS. Con `forget` además olvida que lo querías y dónde ibas. */
+function qvGpsStop(forget) {
+  const G = QV.gps; if (!G) return;
+  if (G.id !== null) { try { navigator.geolocation.clearWatch(G.id); } catch { /* sin GPS */ } G.id = null; }
+  if (forget) { G.want = false; G.on = false; G.d = null; G.t = null; G.out = false; }
+}
+document.addEventListener('visibilitychange', () => {
+  const G = QV.gps;
+  if (document.visibilityState === 'hidden') qvGpsStop(false);
+  else if (qvOpen() && G && G.want) qvGpsStart();
+  if (document.visibilityState === 'visible' && qvOpen()) { renderQuick(); qvWake(); } });
 
 // ---------- Eventos ----------
 document.getElementById('menubtn').addEventListener('click', () => (menuOpen() ? closeMenu() : openMenu()));
@@ -2818,7 +2899,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'goto') goTo(b.dataset.to);
   else if (act === 'qv-open') openQuick(b);
   else if (act === 'qv-close') document.getElementById('qv')?.close();
-  else if (act === 'qv-all') { QV.all = !QV.all; renderQuick(); }
+  else if (act === 'qv-gps') { if (QV.gps && QV.gps.want) qvGpsStop(true); else qvGpsStart(); renderQuick(); }
   else if (act === 'qv-edit') { document.getElementById('qv')?.close(); goTo(b.dataset.to); }
   else if (act === 'qv-wake') { const on = !store.get('tv-wake', false); store.set('tv-wake', on); if (on) await qvWake(); else qvRelease(); renderQuick(); }
   else if (act === 'change-route') { S.stage = 'setup'; saveLast(); render(); window.scrollTo(0, 0); }
