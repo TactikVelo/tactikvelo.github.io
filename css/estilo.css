@@ -528,7 +528,7 @@ body.menuopen { overflow: hidden; }
 .qv-wx th[scope=row] { font: 600 .9rem var(--mono); color: var(--muted); text-transform: none; letter-spacing: 0; }
 .qv-wx small { font-size: .78rem; }
 .qv-wake { margin-top: 1rem; }
-@media (max-width: 380px) { .qv-row { grid-template-columns: 3.6rem 3rem minmax(0, 1fr); gap: .35rem; } .qv-nums b { font-size: 1.25rem; } }
+@media (max-width: 380px) { .qv-nums b { font-size: 1.25rem; } }
 .qv-none { list-style: none; padding: .6rem .5rem; color: var(--muted); }
 .menu-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; padding: calc(.55rem + env(safe-area-inset-top)) 16px .55rem; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
 .menu-top .brandbtn { margin-left: -2px; }
@@ -640,7 +640,7 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .qv-quiet { color: var(--muted); font-size: .8rem; padding: .3rem .1rem; list-style: none; }
 
 /* Vista rápida: la fila del punto elegido en el mapa/perfil/gráficas */
-.qv-row.pick { box-shadow: inset 3px 0 0 var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.qv-row.pick { outline: 2px solid var(--navy); outline-offset: -2px; background: color-mix(in srgb, var(--text) 6%, transparent); }
 .qv-row.pick::before { content: attr(data-pick); grid-column: 1 / -1; display: block; font: 600 .62rem/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 .15rem; }
 
 /* Avisos de seguridad (reglas de riesgo): ámbar = aviso, rojo = peligro; además del color, la palabra */

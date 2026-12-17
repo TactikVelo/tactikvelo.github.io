@@ -3258,7 +3258,7 @@ function renderQuick() {
   const rowHtml = (r) => {
     const { ttl, det } = hrText(r), tone = R.qvTone(r), lab = r.kind === 'finish' ? 'Meta' : r.kind === 'start' ? 'Salida' : TONE_LAB[tone];
     const cc = tone === 'climb' && r.cat ? ` style="--tone-c:${R.CAT_COLOR[r.cat]}"` : '';
-    return `<li class="qv-row tone-${tone}${r.next ? ' next' : ''} qv-${r.kind}" data-d="${r.d}"${cc}><span class="qv-km num"><b><span class="qv-vh">Kilómetro </span>${km(r.d)}</b><small>${hm(when(r.d))}</small></span><span class="qv-pt num">${r.kind === 'start' ? '–' : `<span class="qv-vh">Parcial </span>${km(r.part || 0)}`}</span><span class="qv-ic" role="img" aria-label="${lab}">${ic(qvIcon(r))}</span><div class="qv-t"><b>${ttl}</b>${det ? `<small>${det}</small>` : ''}${r.next ? '<em class="qv-nx">Siguiente</em>' : ''}</div></li>`;
+    return `<li class="qv-row tone-${tone}${r.next ? ' next' : ''} qv-${r.kind}" data-d="${r.d}"${cc}><span class="qv-km num"><b><span class="qv-vh">Kilómetro </span>${km(r.d)}</b><small><span class="qv-vh">, a las </span>${hm(when(r.d))}</small></span><span class="qv-pt num"${r.kind === 'start' ? ' aria-hidden="true"' : ''}>${r.kind === 'start' ? '–' : `<span class="qv-vh">Parcial </span>${km(r.part || 0)}`}</span><span class="qv-ic" role="img" aria-label="${lab}">${ic(qvIcon(r))}</span><div class="qv-t"><b>${ttl}</b>${det ? `<small>${det}</small>` : ''}${r.next ? '<em class="qv-nx">Siguiente</em>' : ''}</div></li>`;
   };
 
   // cabecera en una línea y el resumen de puertos

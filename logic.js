@@ -1831,7 +1831,7 @@ export function qvPartial(rows = [], { from = 0 } = {}) {
 export function qvTone(r) {
   switch (r?.kind) {
     case 'toma': return 'eat';
-    case 'station': return (r.items?.length || r.grams > 0) ? 'eat' : r.water !== false ? 'water' : 'other';
+    case 'station': return (r.items?.length || r.grams > 0) ? 'eat' : r.water ? 'water' : 'other';
     case 'refill': case 'pick': return 'water';
     case 'wp': return r.type === 'agua' ? 'water' : r.type === 'avit' ? 'eat' : 'other';
     case 'wall': return 'danger';
