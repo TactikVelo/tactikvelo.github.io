@@ -942,8 +942,9 @@ const DRAG = { side: null, d: null };
 const shown = () => R.climbFilter(S.climbs, S.climbView);
 const climbNo = (c) => S.climbs.indexOf(c) + 1;
 const catOf = (c) => R.climbCategory(c);
-const catColor = (c) => (S.cb ? R.CAT_COLOR_CB : R.CAT_COLOR)[catOf(c)];
-const catInk = (c) => (S.cb ? (['', '3', '4'].includes(catOf(c)) ? '#111' : '#fff') : (['2', '3', '4', ''].includes(catOf(c)) ? '#111' : '#fff'));
+// las categorías llevan siempre su color de siempre (verde, amarillo, naranja, rojo): además van rotuladas («3ª», número), así que el modo daltonismo no las tiñe de lila
+const catColor = (c) => R.CAT_COLOR[catOf(c)];
+const catInk = (c) => (['2', '3', '4', ''].includes(catOf(c)) ? '#111' : '#fff');
 /** Posición en el perfil: por distancia («por km») o por tiempo de paso («por horas»). */
 const frac = (d) => (S.profAxis === 'horas' ? R.timeAt(S.track.points, S.tl.t, d) / (S.tl.total || 1) : d / S.track.distance);
 const unfrac = (f) => (S.profAxis === 'horas' ? R.distAtTime(S.track.points, S.tl.t, f * S.tl.total) : f * S.track.distance);
@@ -1276,7 +1277,7 @@ function openPfull() {
 const closePfull = () => { const d = document.getElementById('pfull'); if (d?.open) d.close(); };
 function catLegend() {
   const cats = [...new Set(shown().map(catOf))].sort((a, b) => ['', '4', '3', '2', '1', 'HC'].indexOf(a) - ['', '4', '3', '2', '1', 'HC'].indexOf(b));
-  return cats.length ? `<div class="legend">${cats.map((k) => `<span><i style="background:${(S.cb ? R.CAT_COLOR_CB : R.CAT_COLOR)[k]}"></i>${R.catLabel(k)}</span>`).join('')}</div>` : '';
+  return cats.length ? `<div class="legend">${cats.map((k) => `<span><i style="background:${R.CAT_COLOR[k]}"></i>${R.catLabel(k)}</span>`).join('')}</div>` : '';
 }
 function dFromEvent(ev) {
   const r = document.getElementById('psvg').getBoundingClientRect();
