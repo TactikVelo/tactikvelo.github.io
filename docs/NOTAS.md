@@ -76,3 +76,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - `drinkPlan` da un `id` a cada llenado y marca en cada tramo si el bidón se vacía (`empty`) o cómo acaba (`ends`: relleno, cambio, meta). `bottleSpans(drink, total)` los agrupa en barras y calcula los tramos sin agua (puede haber varios).
 - La barra de tomas (`waterLaneHtml`) dibuja un carril entre las tomas y el perfil: una barra por bidón con «600 ml · 2 h» y «se acaba HH:MM» si cabe, y rayado en `--bad` donde no hay agua. Neutro, sin color nuevo; es `aria-hidden`, el texto accesible es la línea de «Bidones y agua» («A 300 ml/h, un bidón de 600 ml te dura 2 h»).
 - Los avituallamientos con agua (`stationRefills`) también salen como relleno en la barra.
+
+## Cabecera
+- El disparador del menú es la marca (`#menubtn`) con un icono de tres líneas a la izquierda (`.burger`, solo CSS, 20 px dentro de un botón de 44 px); con el menú abierto pasa a aspa y el chevrón ya no existe.

@@ -2734,7 +2734,7 @@ function menuHtml() {
   const st = (on) => `<small>${on ? 'SÍ' : 'NO'}</small>`;
   const hasClimbs = !!document.getElementById('climbs')?.childElementCount;
   // barra propia arriba: con la página desplazada la cabecera fija no se ve (el cuerpo queda bloqueado), así que el panel lleva su marca
-  return `<div class="menu-top"><button type="button" class="brandbtn" data-act="menu-close" aria-label="Cerrar el menú"><img class="mark" src="icons/mark.svg" alt=""><span class="word">TACTIK<b>VELO</b></span><span class="chev" aria-hidden="true"></span></button></div>
+  return `<div class="menu-top"><button type="button" class="brandbtn" data-act="menu-close" aria-label="Cerrar el menú"><span class="burger x" aria-hidden="true"><i></i><i></i><i></i></span><img class="mark" src="icons/mark.svg" alt=""><span class="word">TACTIK<b>VELO</b></span></button></div>
     <div class="mh">Acciones</div>
     ${act('qv-open', '<span>Vista rápida</span>')}
     ${act('llevar', '<span>Llevar y compartir</span>', '', 'mi-main')}
