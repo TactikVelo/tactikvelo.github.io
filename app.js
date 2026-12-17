@@ -684,7 +684,7 @@ function update() {
 function secSums(end, total) {
   const e1 = document.getElementById('s1sum'), e2 = document.getElementById('s2sum');
   if (e1) {
-    const alert = R.rideAlerts({ start: S.start, end, sun: sunTimes(), along: S.along || [] })[0] || R.difficulty(S.track).label.toLowerCase();
+    const alert = R.rideAlerts({ start: S.start, end, sun: sunTimes(), along: S.along || [] }).find((a) => !/^(frío|calor)/i.test(a.text || a)) || R.difficulty(S.track).label.toLowerCase();
     e1.textContent = `${hm(S.start)} → ${hm(end)} · ${dur(total)} · ${alert}`;
   }
   if (e2) e2.textContent = `Mapa, perfil y ${shown().length} subida${shown().length === 1 ? '' : 's'}${S.range ? ` · tramo km ${km(S.range[0])}–${km(S.range[1])}` : ''}`;
@@ -874,7 +874,7 @@ function renderLegend() {
   }
   const exp = document.getElementById('mapexp');
   surfStatus();
-  if (exp) exp.textContent = S.mode === 'track' ? 'El track va en un solo color, con flechitas que marcan el sentido. El viento sale en las flechas finas azules: tócalas para ver de dónde sopla y cómo te pilla.'
+  if (exp) exp.textContent = S.mode === 'track' ? 'El track va en un solo color, con flechitas que marcan el sentido. El viento sale en las flechas finas, con el color de cómo te pilla: tócalas para ver de dónde sopla y cómo te pilla.'
     : S.mode === 'superficie' ? 'El color del track es el firme según OpenStreetMap: carretera asfaltada, pista de tierra o grava, o sendero. Puede faltar o estar mal etiquetado en algún tramo.'
     : S.mode === 'temp' ? 'El color del track es la temperatura estimada en cada tramo a tu hora de paso, de la más fría a la más cálida de la ruta.'
     : S.mode === 'rachas' ? 'El color del track son las rachas de viento previstas en cada tramo a tu hora de paso.'
@@ -1424,7 +1424,7 @@ function drawArrows() {
     const px = map.latLngToLayerPoint([p.lat, p.lon]);
     if (placed.some((q) => q.distanceTo(px) < 64)) continue;
     placed.push(px);
-    // todas iguales y finas: el viento es un dato, no un adorno; la fuerza y cómo te pilla salen al tocar
+    // finas y con el color de cómo te pilla (el de la leyenda); la fuerza y cómo te pilla salen al tocar
     const col = segColor(w);   // el mismo color que el track y la leyenda
     const html = `<div class="warrow"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${css('--bg') || '#0B111E'}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
     L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'warrow-wrap', iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2], html }), zIndexOffset: -500, riseOnHover: true, keyboard: false })
@@ -2581,7 +2581,9 @@ function menuHtml() {
   const act = (a, t, extra = '', cls = '') => `<button type="button" class="mi ${cls}" data-act="${a}" ${extra}>${t}</button>`;
   const st = (on) => `<small>${on ? 'SÍ' : 'NO'}</small>`;
   const hasClimbs = !!document.getElementById('climbs')?.childElementCount;
-  return `<div class="mh">Acciones</div>
+  // barra propia arriba: con la página desplazada la cabecera fija no se ve (el cuerpo queda bloqueado), así que el panel lleva su marca
+  return `<div class="menu-top"><button type="button" class="brandbtn" data-act="menu-close" aria-label="Cerrar el menú"><img class="mark" src="icons/mark.svg" alt=""><span class="word">TACTIK<b>VELO</b></span><span class="chev" aria-hidden="true"></span></button></div>
+    <div class="mh">Acciones</div>
     ${act('qv-open', '<span>Vista rápida</span>')}
     ${act('llevar', '<span>Llevar y compartir</span>', '', 'mi-main')}
     ${act('best', '<span>Mejor hora de salida</span>')}
@@ -2642,10 +2644,15 @@ const qvOpen = () => QV.open && !!document.getElementById('qv')?.open;
 const WAKE_OK = () => 'wakeLock' in navigator;
 async function qvWake() {
   if (!WAKE_OK() || !store.get('tv-wake', false) || QV.lock) return;
-  try { QV.lock = await navigator.wakeLock.request('screen'); QV.lock.addEventListener('release', () => { QV.lock = null; }); }
-  catch { toast('El móvil no deja mantener la pantalla encendida ahora', true); store.set('tv-wake', false); renderQuick(); }
+  QV.lock = 'pidiendo'; // evita pedir dos bloqueos a la vez
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (!qvOpen()) { lock.release().catch(() => {}); QV.lock = null; return; }
+    QV.lock = lock; lock.addEventListener('release', () => { if (QV.lock === lock) QV.lock = null; });
+  }
+  catch { QV.lock = null; toast('El móvil no deja mantener la pantalla encendida ahora', true); store.set('tv-wake', false); renderQuick(); }
 }
-function qvRelease() { try { QV.lock?.release(); } catch { /* ya liberada */ } QV.lock = null; }
+function qvRelease() { try { if (QV.lock && QV.lock !== 'pidiendo') QV.lock.release(); } catch { /* ya liberada */ } QV.lock = null; }
 function ensureQuick() {
   let dlg = document.getElementById('qv');
   if (dlg) return dlg;
@@ -2692,6 +2699,7 @@ function renderQuick() {
     ? `<div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${int(w.temp)}°</td><td><span class="num">${int(w.wind)}</span> <small class="k-${w.kind}">${KIND_SHORT(w.kind)}</small></td><td class="num">${int(w.rainProb)} %</td></tr>`).join('')}</tbody></table></div>`
     : `<p class="qv-line">${S.wxErr ? esc(S.wxErr) : 'Sin previsión todavía.'}</p>`;
   const keep = dlg.querySelector('.qv-body')?.scrollTop || 0;
+  const focused = dlg.contains(document.activeElement) ? document.activeElement.dataset?.act : null; // para no perder el sitio al repintar
   dlg.innerHTML = `<div class="qv-bar"><h2 id="qv-title" tabindex="-1">Vista rápida</h2><button type="button" class="iconbtn" data-act="qv-close" aria-label="Cerrar la vista rápida">${ic('close')}</button></div>
     <div class="qv-body">
       <p class="qv-name"><b>${esc(S.name)}</b></p>
@@ -2709,6 +2717,7 @@ function renderQuick() {
       ${WAKE_OK() ? `<button type="button" class="btn block qv-wake" data-act="qv-wake" aria-pressed="${store.get('tv-wake', false)}">Mantener la pantalla encendida: ${store.get('tv-wake', false) ? 'sí' : 'no'}</button>` : ''}
     </div>`;
   const nb = dlg.querySelector('.qv-body'); if (nb) nb.scrollTop = keep;
+  if (focused) dlg.querySelector(`[data-act="${focused}"]`)?.focus({ preventScroll: true });
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && qvOpen()) { renderQuick(); qvWake(); } });
 
@@ -2781,6 +2790,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'fuentes-reload') fetchFountains(true);
   else if (act === 'fuente-go') { openProfile(); focusAt(+b.dataset.d); document.getElementById('profile').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (act === 'surf-reload') fetchSurface(true);
+  else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
   else if (act === 'goto') goTo(b.dataset.to);
   else if (act === 'qv-open') openQuick(b);
   else if (act === 'qv-close') document.getElementById('qv')?.close();

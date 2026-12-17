@@ -433,8 +433,8 @@ details.fsub > .subbody { padding: .4rem 0 1rem; }
 .brandbtn[aria-expanded="true"] .chev { transform: rotate(-135deg); margin-top: 3px; }
 .iconbtn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; background: none; border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text); }
 .iconbtn svg.ic { width: 22px; height: 22px; margin: 0; }
-#menuscrim { position: fixed; inset: var(--head-h, 56px) 0 0 0; z-index: 29; background: rgba(5, 9, 16, .62); }
-.menu { position: fixed; left: 0; right: 0; top: var(--head-h, 56px); z-index: 30; max-height: calc(100dvh - var(--head-h, 56px)); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-bottom: 1px solid var(--line-strong); padding: .2rem 0 calc(.8rem + env(safe-area-inset-bottom)); }
+#menuscrim { position: fixed; inset: 0; z-index: 29; background: rgba(5, 9, 16, .62); }
+.menu { position: fixed; left: 0; right: 0; top: 0; z-index: 30; max-height: 100dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-bottom: 1px solid var(--line-strong); padding: .2rem 0 calc(.8rem + env(safe-area-inset-bottom)); }
 @media (min-width: 720px) { .menu { right: auto; width: 380px; border-right: 1px solid var(--line-strong); } }
 .menu .mh { margin: 1rem 16px .35rem; font: 600 .68rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .mi { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 44px; padding: .4rem 16px; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; color: var(--text); font: inherit; font-size: .95rem; text-align: left; cursor: pointer; box-sizing: border-box; }
@@ -532,3 +532,9 @@ body.menuopen { overflow: hidden; }
 .qv-wake { margin-top: 1rem; }
 @media (max-width: 380px) { .qv-row { grid-template-columns: 3.6rem 3rem minmax(0, 1fr); gap: .35rem; } .qv-nums b { font-size: 1.25rem; } }
 .qv-none { list-style: none; padding: .6rem .5rem; color: var(--muted); }
+.menu-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; padding: calc(.55rem + env(safe-area-inset-top)) 16px .55rem; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+.menu-top .brandbtn { margin-left: -2px; }
+.menu-top .brandbtn .chev { transform: rotate(-135deg); margin-top: 3px; }
+.menu-top .mark { width: 34px; height: 34px; border-radius: 0; }
+.menu-top .word { font-family: var(--font-display); font-stretch: 125%; font-weight: 800; letter-spacing: .06em; font-size: 1.15rem; color: var(--text); }
+.menu-top .word b { font-weight: 800; color: var(--tick); }
