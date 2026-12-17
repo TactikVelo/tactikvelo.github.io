@@ -2748,7 +2748,7 @@ function renderQuick() {
       ${runKm !== null ? `<p class="bad">Te quedas sin agua hacia el km ${km(runKm)} (${hm(S.start + drink.runOut)}).</p>` : ''}`;
   }
 
-  // roadbook completo, por horas de marcha
+  // hoja de ruta completa, por horas de marcha
   const groups = R.qvHours(qv.rest, tot ? tot.hours : []);
   const hourHtml = groups.map((g) => { const a0 = S.start + g.h * 3600000, bz = tot && g.hc !== null ? `<span class="qv-hq num${g.target > 20 && g.hc < 0.8 * g.target ? ' low' : ''}">${int(g.hc)} / ${int(g.target)} g</span>` : ''; return `<li class="qv-hour"><div class="qv-hh"><b>Hora ${g.h + 1}</b><span class="num">${hm(a0)}–${hm(Math.min(end, a0 + 3600000))}</span>${bz}</div><ol class="qv-rows">${g.rows.map(rowHtml).join('')}</ol></li>`; }).join('');
   const road = `<div class="qv-head"><h3>Hoja de ruta</h3>${edit(S.feeding ? 'f-tomas' : 'sec-avit', 'las tomas', 'road')}</div>
