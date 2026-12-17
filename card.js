@@ -4,9 +4,11 @@ import * as R from './logic.js';
 import { BRAND, drawMark } from './brand.js';
 
 const W = 1080, M = 48;
-const C = { ink: '#F2F5FA', muted: '#98A6BC', line: '#2B3A52', accent: '#00E5FF', cyan: '#00E5FF', sil: '#1b2740', bg: '#0B111E', panel: '#182236',
-  cara: '#FF5A4E', lateral: '#FFA94D', favor: '#3DDC84', poco: '#8A94A6', none: '#8A94A6', orange: '#FF9F43' };
+// Ficha en claro, como el resto de la app: fondo gris técnico, tinta marino, el color solo para el dato.
+const C = { ink: '#0B111E', muted: '#4B5870', line: '#CBD5E1', accent: '#006B82', cyan: '#006B82', sil: '#D7DDE3', bg: '#F4F6F8', panel: '#FFFFFF', navy: '#0B111E',
+  cara: '#d92d20', lateral: '#e07a14', favor: '#16a34a', poco: '#7a8594', none: '#7a8594', orange: '#C2600C' };
 const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const TFONT = 'Saira, Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const hm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const kindColor = (w) => (w && w.wind !== undefined ? C[w.rel.kind] : C.none);
 
@@ -57,7 +59,7 @@ async function drawMap(ctx, d, y0, H) {
 
   ctx.save();
   ctx.beginPath(); ctx.rect(0, y0, W, H); ctx.clip();
-  ctx.fillStyle = '#0e1626'; ctx.fillRect(0, y0, W, H);
+  ctx.fillStyle = '#E5E9EE'; ctx.fillRect(0, y0, W, H);
   const jobs = [];
   for (let tx = Math.floor(left / 256); tx <= Math.floor((left + W / s) / 256); tx++) {
     for (let ty = Math.floor(top / 256); ty <= Math.floor((top + H / s) / 256); ty++) {
@@ -66,20 +68,16 @@ async function drawMap(ctx, d, y0, H) {
     }
   }
   let tiles = 0;
-  // mapa nocturno: las mismas teselas de OpenStreetMap con filtro (donde el navegador no lo admite, salen tal cual)
-  if ('filter' in ctx) ctx.filter = 'invert(1) hue-rotate(180deg) saturate(.35) brightness(.88) contrast(.95)';
   for (const { img, tx, ty } of await Promise.all(jobs)) {
     if (!img) continue;
     tiles++;
     ctx.drawImage(img, (tx * 256 - left) * s, (ty * 256 - top) * s + y0, 256 * s + 0.6, 256 * s + 0.6);
   }
-  if ('filter' in ctx) ctx.filter = 'none';
-  ctx.fillStyle = 'rgba(11,17,30,.18)'; ctx.fillRect(0, y0, W, H);
 
-  // track: borde blanco y encima un tramo por punto de previsión, con el color de su viento
+  // track: borde marino y encima un tramo por punto de previsión, con el color de su viento
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const path = (a, b) => { ctx.beginPath(); for (let i = a; i <= b; i++) { const [x, y] = proj(P[i]); if (i === a) ctx.moveTo(x, y); else ctx.lineTo(x, y); } };
-  ctx.strokeStyle = C.bg; ctx.lineWidth = 13; path(0, P.length - 1); ctx.stroke();
+  ctx.strokeStyle = C.navy; ctx.lineWidth = 13; path(0, P.length - 1); ctx.stroke();
   const cuts = d.samples.map((q) => q.d);
   ctx.lineWidth = 8;
   for (let k = 0; k < cuts.length - 1; k++) {
@@ -100,7 +98,7 @@ async function drawMap(ctx, d, y0, H) {
       const size = 30 + Math.min(26, w.wind * 0.9);
       ctx.save(); ctx.translate(x, y); ctx.rotate(((w.windFrom + 180) * Math.PI) / 180); ctx.scale(size / 24, size / 24); ctx.translate(-12, -12);
       const a = new Path2D('M12 1.5 21.5 12.5h-5.8V22.5H8.3V12.5H2.5Z');
-      ctx.fillStyle = '#fff'; ctx.strokeStyle = C.bg; ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.fill(a); ctx.stroke(a);
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = C.navy; ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.fill(a); ctx.stroke(a);
       ctx.restore();
     }
   }
@@ -123,7 +121,7 @@ async function drawMap(ctx, d, y0, H) {
  * Devuelve { blob, canvas, tiles } (tiles = teselas del mapa que se han podido cargar).
  */
 export async function buildCard(d) {
-  try { await Promise.race([Promise.all([document.fonts.load('800 40px Inter'), document.fonts.load('700 28px Inter')]), new Promise((r) => setTimeout(r, 1500))]); } catch { /* sin fuentes: sale con la del sistema */ }
+  try { await Promise.race([Promise.all([document.fonts.load('800 40px Inter'), document.fonts.load('700 28px Inter'), document.fonts.load('700 28px Saira')]), new Promise((r) => setTimeout(r, 1500))]); } catch { /* sin fuentes: sale con la del sistema */ }
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = 2700;
   const ctx = cv.getContext('2d');
@@ -131,14 +129,14 @@ export async function buildCard(d) {
   ctx.textBaseline = 'alphabetic';
   let y = M;
 
-  // cabecera
-  drawMark(ctx, M, y, 60);
-  ctx.fillStyle = C.accent; ctx.font = `700 28px ${FONT}`; ctx.textAlign = 'left';
-  ctx.fillText(BRAND.name, M + 76, y + 28);
+  // cabecera: la marca sobre un cuadrado marino, el nombre en mayúsculas condensadas
+  ctx.fillStyle = C.navy; ctx.fillRect(M, y, 60, 60); drawMark(ctx, M, y, 60);
+  ctx.fillStyle = C.ink; ctx.font = `800 28px ${TFONT}`; ctx.textAlign = 'left';
+  ctx.fillText(BRAND.name.toUpperCase(), M + 76, y + 28);
   ctx.fillStyle = C.muted; ctx.font = `22px ${FONT}`; ctx.fillText('Planificación de ruta', M + 76, y + 56);
   y += 92;
-  ctx.fillStyle = C.ink; ctx.font = `800 58px ${FONT}`;
-  for (const l of wrap(ctx, d.name, W - 2 * M, 2)) { y += 58; ctx.fillText(l, M, y); y += 8; }
+  ctx.fillStyle = C.ink; ctx.font = `800 52px ${TFONT}`;
+  for (const l of wrap(ctx, d.name.toUpperCase(), W - 2 * M, 2)) { y += 54; ctx.fillText(l, M, y); y += 8; }
   y += 14;
   d.lines.forEach((l, i) => {
     ctx.font = `${i === 1 ? '700 ' : ''}31px ${FONT}`; ctx.fillStyle = i === 0 ? C.muted : C.ink;
@@ -165,7 +163,7 @@ export async function buildCard(d) {
   const x = (dd) => X0 + (dd / total) * (X1 - X0);
   const N = 240, prof = [];
   for (let k = 0; k <= N; k++) { const dd = (k / N) * total; prof.push([dd, R.pointAt(P, dd).es]); }
-  const title = (t) => { ctx.fillStyle = C.ink; ctx.font = `800 36px ${FONT}`; ctx.textAlign = 'left'; ctx.fillText(t, M, y); };
+  const title = (t) => { ctx.fillStyle = C.ink; ctx.font = `800 34px ${TFONT}`; ctx.textAlign = 'left'; ctx.fillText(t.toUpperCase(), M, y); };
 
   // perfil
   y += 30; title('Elevación');
@@ -210,7 +208,7 @@ export async function buildCard(d) {
   const A = (d.along || []).filter((w) => w.wind !== undefined);
   const chart = (name, series, { zero = false, range = null, unit = '' } = {}) => {
     y += 58; title(name);
-    legend(series.map(([, label, color, dash]) => [color, label, dash]), M + ctx.measureText(name).width + 36, y - 4, 23);
+    legend(series.map(([, label, color, dash]) => [color, label, dash]), M + ctx.measureText(name.toUpperCase()).width + 36, y - 4, 23);
     y += 22;
     const CH = 150;
     const vals = series.flatMap(([k]) => A.map((w) => w[k]).filter((v) => v !== null && v !== undefined));

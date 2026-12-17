@@ -1913,3 +1913,14 @@ test('simplifyIdx: respeta el tope de puntos subiendo la tolerancia, sin perder 
   assert.equal(tope[0], 0); assert.equal(tope[tope.length - 1], 399);
   assert.deepEqual(tope, [...tope].sort((a, b) => a - b));
 });
+
+test('foodGlyph: un icono de línea por tipo de alimento, sin emojis', () => {
+  assert.equal(R.foodGlyph(R.FOODS_DEFAULT.find((f) => f.id === 'gel')), 'bolt');
+  assert.equal(R.foodGlyph(R.FOODS_DEFAULT.find((f) => f.id === 'barrita')), 'fork');
+  assert.equal(R.foodGlyph(R.FOODS_DEFAULT.find((f) => f.id === 'isot')), 'bottle');
+  assert.equal(R.foodGlyph(R.FOODS_DEFAULT.find((f) => f.id === 'agua')), 'drop');
+  assert.equal(R.foodGlyph(R.FOODS_DEFAULT.find((f) => f.id === 'sales')), 'pill');
+  assert.equal(R.foodGlyph(R.FOODS_DEFAULT.find((f) => f.id === 'cafe')), 'pill');
+  assert.equal(R.foodGlyph(null), 'fork');
+  assert.equal(R.foodGlyph({ kind: 'cosa rara' }), 'fork');
+});

@@ -135,3 +135,19 @@ test('el ámbar y el aviso no se pintan como fondo marrón con texto oscuro', ()
     assert.fail('fondo --warn con texto oscuro: ' + m[0]);
   }
 });
+
+test('la ficha, la chuleta y la tira de tubo no dibujan emojis ni leen el icono de los alimentos', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+  for (const f of ['card.js', 'chuleta.js', 'tubo.js']) {
+    const src = await readFile(new URL(`../${f}`, import.meta.url), 'utf8');
+    const lineas = src.split('\n').filter((l) => emoji.test(l.replace(/\u2715/g, '')));
+    assert.deepEqual(lineas, [], `${f} tiene emojis`);
+  }
+  for (const f of ['app.js', 'card.js', 'chuleta.js']) {
+    const src = await readFile(new URL(`../${f}`, import.meta.url), 'utf8');
+    assert.ok(!/\.icon\s*(\}|\|\|)/.test(src), `${f} lee el icono emoji de un alimento`);
+  }
+  const card = await readFile(new URL('../card.js', import.meta.url), 'utf8');
+  assert.ok(!/invert\(1\)|#0e1626|rgba\(11,17,30/.test(card), 'la ficha conserva el aspecto nocturno');
+});

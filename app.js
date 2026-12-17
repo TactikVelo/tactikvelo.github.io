@@ -71,6 +71,7 @@ const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   chevdn: 'M6 9l6 6 6-6',
   hist: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  pill: 'M10.5 20.5a5 5 0 0 1-7-7l9-9a5 5 0 0 1 7 7zM8.5 8.5l7 7',
   route: 'M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7',
   map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14',
   wind: 'M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5',
@@ -1206,7 +1207,7 @@ function drawMap() {
   });
   if (S.feeding && S.mapFood) feeding().forEach((f, i) => {
     const p = R.pointAt(P, f.d);
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [28, 28], html: `<div class="cnum toma">${tomaIcons(f).slice(0, 4)}</div>` }) })
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [28, 28], html: `<div class="cnum toma" title="Toma ${i + 1} · km ${km(f.d)}">${tomaIcons(f).slice(0, 3).map(ic).join('')}</div>` }) })
       .bindPopup(`<b>Toma ${i + 1} · ${hm(S.start + f.ms)}</b><br>${f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${esc(it.food?.name || '?')}`).join(' + ')}<br>km ${km(f.d)} · ${int(f.grams)} g<br><button class="linkbtn" data-act="toma-open" data-i="${i}">Cambiar</button>`).addTo(mapLayer);
   });
   if (S.showFont) fountains().forEach((f) => {
@@ -1348,8 +1349,8 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
     for (let k = 0; k < cuts.length - 1; k++) if (cuts[k + 1] > d0 && cuts[k] < d1) strip += `<rect x="${x(Math.max(cuts[k], d0))}" y="${base + 22}" width="${x(Math.min(cuts[k + 1], d1)) - x(Math.max(cuts[k], d0)) + .5}" height="6" fill="${segColor(S.along[k])}"/>`;
     strip += `<text x="${L0 - 5}" y="${base + 28}" text-anchor="end" class="sl">${S.mode === 'temp' ? 'Temp.' : S.mode === 'rachas' ? 'Rachas' : 'Viento'}</text>`;
   }
-  const feeds = S.feeding && S.feedOnMap ? (feedsIn || feeding()).map((fd, i) => (inR(fd.d) ? `<g class="ptoma" data-act="toma-open" data-i="${i}"><circle cx="${x(fd.d)}" cy="${base - 10}" r="9" fill="var(--card)" stroke="var(--tick)" stroke-width="1.5"/><text x="${x(fd.d)}" y="${base - 5.5}" text-anchor="middle" style="font-size:11px">${[...tomaIcons(fd)][0]}</text></g>` : '')).join('') : '';
   const pIcon = (k, cx, cy, col) => `<path transform="translate(${(cx - 7).toFixed(1)} ${cy - 7}) scale(.583)" d="${SVG[k]}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const feeds = S.feeding && S.feedOnMap ? (feedsIn || feeding()).map((fd, i) => (inR(fd.d) ? `<g class="ptoma" data-act="toma-open" data-i="${i}"><circle cx="${x(fd.d)}" cy="${base - 10}" r="9" fill="var(--card)" stroke="var(--tick)" stroke-width="1.5"/>${pIcon(tomaIcons(fd)[0], x(fd.d), base - 10, 'var(--text)')}</g>` : '')).join('') : '';
   const drops = (S.showFont ? fountains() : []).filter((fo) => inR(fo.d)).map((fo) => pIcon('drop', x(fo.d), base - 16, 'var(--meteo)')).join('');
   const flags = zoom ? '' : stations().filter((st) => inR(st.d)).map((st) => pIcon('flag', x(st.d), base - 16, 'var(--tick)')).join('');
   const pins = fine ? S.wps.filter((w) => inR(w.d)).map((w) => `<text x="${x(w.d)}" y="${PAD.t + 14}" text-anchor="middle" style="font-size:13px">${wpType(w.type)[1]}</text><line x1="${x(w.d)}" x2="${x(w.d)}" y1="${PAD.t + 18}" y2="${base}" stroke="var(--accent)" stroke-dasharray="2 3"/>`).join('') : '';
@@ -2267,7 +2268,7 @@ function waterLaneHtml(T, W) {
 function feedTimelineHtml(tomas, F) {
   const T = S.tl.total, hrs = Math.max(1, T / 3600000);
   const nodos = [
-    ...tomas.map((f, i) => ({ ms: f.ms, tipo: 'toma', i, d: f.d, ctx: tomaContext(f.d, f.ms, f), icono: [...tomaIcons(f)].slice(0, 2).join(''), g: f.grams, aviso: f.station !== undefined })),
+    ...tomas.map((f, i) => ({ ms: f.ms, tipo: 'toma', i, d: f.d, ctx: tomaContext(f.d, f.ms, f), icono: tomaIcons(f).slice(0, 2).map(ic).join(''), g: f.grams, aviso: f.station !== undefined })),
     ...refillsNow().map((r) => ({ ms: r.ms, tipo: 'relleno', d: r.d })),
   ].sort((a, b) => a.ms - b.ms);
   // los avituallamientos con agua también son rellenos, salvo si ya hay una toma o un relleno ahí mismo (se taparían)
@@ -2291,7 +2292,9 @@ function feedTimelineHtml(tomas, F) {
     <p class="hint ftl-hint">Desliza hacia los lados · toca una toma para cambiarla</p></div>`;
 }
 const tomaLabel = (f) => R.fuelLabel(f.items, foodsById());
-const tomaIcons = (f) => f.items.filter((it) => it.food).map((it) => it.food.icon).join('') || '🍴';
+/** Claves de icono de línea de una toma (sin repetir), p. ej. ['bolt','fork']. */
+const tomaIcons = (f) => { const k = [...new Set(f.items.filter((it) => it.food).map((it) => R.foodGlyph(it.food)))]; return k.length ? k : ['fork']; };
+const foodIc = (f) => ic(R.foodGlyph(f));
 /** Pasa a lista propia (la primera vez que se toca una toma), con una copia de cada alimento. */
 function own() { const F = fuel(); if (!F.tomas) F.tomas = feeding().map((f) => ({ ms: f.ms, items: f.items.map((it) => ({ id: it.id, n: it.n, food: it.food })), ...(f.station !== undefined ? { station: f.station } : {}) })); return F.tomas; }
 /** Si hay tomas propias, pregunta antes de rehacer el plan. */
@@ -2527,8 +2530,8 @@ function fuelHtml(tomas) {
     <label class="check"><input type="checkbox" data-hour="on" ${hpOn ? 'checked' : ''}> Usar lo que tomo cada hora (se repite toda la salida)</label>
     ${hpOn ? `<div class="hslots">${hp.slots.map((sl, k) => `<div class="hslot"><div class="hs-h"><label class="inline">A los <select data-hmin="${k}" aria-label="Minuto de la toma ${k + 1}">${Array.from({ length: 12 }, (_, m) => m * 5).concat(sl.min % 5 ? [sl.min] : []).sort((x, y) => x - y).map((m) => `<option value="${m}" ${sl.min === m ? 'selected' : ''} ${m !== sl.min && hp.slots.some((o) => o.min === m) ? 'disabled' : ''}>${m}${m !== sl.min && hp.slots.some((o) => o.min === m) ? ' (ya usado)' : ''}</option>`).join('')}</select> min</label>
         <button class="chipbtn" data-act="hour-del-slot" data-s="${k}">Quitar esta toma</button></div>
-        <ul class="hitems">${sl.items.map((it, i) => `<li><span>${byId[it.id]?.icon || ''} ${esc(byId[it.id]?.name || it.id)}${byId[it.id]?.on ? '' : ' <small class="muted">(no lo marcas)</small>'}</span><span class="hstep"><button class="chipbtn" data-act="hour-step" data-s="${k}" data-i="${i}" data-d="-1" aria-label="Una unidad menos">−</button><b>${it.n}</b><button class="chipbtn" data-act="hour-step" data-s="${k}" data-i="${i}" data-d="1" aria-label="Una unidad más">+</button></span></li>`).join('') || '<li class="muted">Elige qué tomas a ese minuto.</li>'}</ul>
-        <label>Añadir alimento<select data-hadd="${k}"><option value="">Elige…</option>${onFoods.map((f) => `<option value="${esc(f.id)}">${f.icon} ${esc(f.name)}</option>`).join('')}</select></label></div>`).join('')}</div>
+        <ul class="hitems">${sl.items.map((it, i) => `<li><span>${byId[it.id] ? foodIc(byId[it.id]) : ''} ${esc(byId[it.id]?.name || it.id)}${byId[it.id]?.on ? '' : ' <small class="muted">(no lo marcas)</small>'}</span><span class="hstep"><button class="chipbtn" data-act="hour-step" data-s="${k}" data-i="${i}" data-d="-1" aria-label="Una unidad menos">−</button><b>${it.n}</b><button class="chipbtn" data-act="hour-step" data-s="${k}" data-i="${i}" data-d="1" aria-label="Una unidad más">+</button></span></li>`).join('') || '<li class="muted">Elige qué tomas a ese minuto.</li>'}</ul>
+        <label>Añadir alimento<select data-hadd="${k}"><option value="">Elige…</option>${onFoods.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select></label></div>`).join('')}</div>
       <button class="chipbtn" data-act="hour-add-slot">+ Añadir una toma a la hora</button>
       ${(() => { const m = hp.slots.map((x) => x.min).sort((a, b) => a - b); let best = 60; for (let q = 0; q < m.length; q++) { const nx = m[(q + 1) % m.length], d = m.length > 1 ? (q + 1 < m.length ? nx - m[q] : nx + 60 - m[q]) : 60; if (d < best) best = d; } return m.length > 1 && best < 5 ? `<p class="warn-inline">Tienes dos tomas a menos de 5 minutos: en la barra de tomas quedan casi juntas. Sepáralas si quieres comer una detrás de otra con calma.</p>` : ''; })()}
       ${hp.slots.some((x) => x.min < 10) ? '<p class="hint">En la primera hora no se pone ninguna toma antes del minuto 10 (acabas de salir); a partir de la segunda hora sí salen. Tampoco se pone ninguna en los últimos 10 minutos.</p>' : ''}
@@ -2553,13 +2556,13 @@ function fuelHtml(tomas) {
     ${FA('despensa', 'Tu despensa', true, false, `${onFoods.length} alimento${onFoods.length === 1 ? '' : 's'}`)}
     <p><button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>
     ${eatable.some((f) => f.on)
-      ? `<div class="pantry">${eatable.filter((f) => f.on).map((f) => `<div class="food on"><span class="fi">${f.icon}</span><span><b>${esc(f.name)}</b><small>${f.hc ? `${f.hc} g HC` : f.kind === 'sales' ? `${f.na} mg sodio` : f.caf ? `${f.caf} mg cafeína` : 'sin cantidad'}</small></span><button class="food-x" data-act="pantry-toggle" data-id="${esc(f.id)}" aria-label="Quitar ${esc(f.name)} de la despensa">✕</button></div>`).join('')}</div>
+      ? `<div class="pantry">${eatable.filter((f) => f.on).map((f) => `<div class="food on"><span class="fi">${foodIc(f)}</span><span><b>${esc(f.name)}</b><small>${f.hc ? `${f.hc} g HC` : f.kind === 'sales' ? `${f.na} mg sodio` : f.caf ? `${f.caf} mg cafeína` : 'sin cantidad'}</small></span><button class="food-x" data-act="pantry-toggle" data-id="${esc(f.id)}" aria-label="Quitar ${esc(f.name)} de la despensa">✕</button></div>`).join('')}</div>
         <p class="hint">Solo salen los que llevas. El plan los reparte por ti. Con «Elegir y editar» añades, cambias nombres y gramos, o quitas alimentos.</p>`
       : '<p class="warn-inline">No has elegido ningún alimento: el plan solo repartirá la bebida. Pulsa «Elegir y editar» para escoger lo que llevas.</p>'}
     ${eatable.some((f) => f.on && !f.hc && f.kind !== 'sales' && f.kind !== 'cafeina') ? '<p class="warn-inline">Hay alimentos sin gramos: no suman a tu nutrición. Ponlos en «Elegir y editar».</p>' : ''}
     <label class="check"><input type="checkbox" id="onlystock" ${F.onlyStock ? 'checked' : ''}> Planificar solo con las unidades que llevo</label>
     ${F.onlyStock && hpUse ? (() => { const use = {}; for (const tm of tomas) for (const it of tm.items || []) use[it.id] = (use[it.id] || 0) + it.n; const over = Object.entries(use).filter(([id, n]) => n > (+F.stock?.[id] || 0)).map(([id, n]) => `${esc(byId[id]?.name || 'un alimento borrado')}: ${n} y llevas ${+F.stock?.[id] || 0}`); return over.length ? `<p class="warn-inline">Con tu hora tipo no se limita a lo que llevas. Gastas más de lo que cargas: ${over.join('; ')}.</p>` : ''; })() : ''}
-    ${F.onlyStock ? `<div class="stock">${eatable.filter((f) => f.on).map((f) => `<div class="carry"><b>${f.icon} ${esc(f.name)}</b><span class="stepper"><button class="icon-btn" data-act="stock" data-id="${esc(f.id)}" data-n="-1">−</button><b>${F.stock[f.id] || 0}</b><button class="icon-btn" data-act="stock" data-id="${esc(f.id)}" data-n="1">+</button></span></div>`).join('')}</div>` : ''}
+    ${F.onlyStock ? `<div class="stock">${eatable.filter((f) => f.on).map((f) => `<div class="carry"><b>${foodIc(f)} ${esc(f.name)}</b><span class="stepper"><button class="icon-btn" data-act="stock" data-id="${esc(f.id)}" data-n="-1">−</button><b>${F.stock[f.id] || 0}</b><button class="icon-btn" data-act="stock" data-id="${esc(f.id)}" data-n="1">+</button></span></div>`).join('')}</div>` : ''}
 
     ${hourHtml}
     ${repartoFA}
@@ -2627,7 +2630,7 @@ function fuelHtml(tomas) {
     <details class="more bsets" data-sec="bsets" ${S.open.bsets ? 'open' : ''}><summary>Más ajustes de los bidones</summary>
     <label class="inline">Sitios para bidón en la bici <select data-fuel="holders">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${holders === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     ${F.bottles.length ? `<div class="lbl">Los mismos hidratos en todos</div><div class="chipsrow">${[0, 30, 60, 90, 120].map((g) => `<button class="chipbtn" data-act="bottle-all" data-g="${g}">${g} g</button>`).join('')}</div>` : ''}
-    <label>Al rellenar, los bidones llevan<select data-fuel="refillWith"><option value="igual" ${F.refillWith === 'igual' ? 'selected' : ''}>Lo mismo que al salir</option><option value="agua" ${F.refillWith === 'agua' ? 'selected' : ''}>Solo agua (lo demás, en las tomas)</option>${drinks.filter((f) => f.id !== 'agua').map((f) => `<option value="${esc(f.id)}" ${F.refillWith === f.id ? 'selected' : ''}>${f.icon} ${esc(f.name)}</option>`).join('')}</select></label>
+    <label>Al rellenar, los bidones llevan<select data-fuel="refillWith"><option value="igual" ${F.refillWith === 'igual' ? 'selected' : ''}>Lo mismo que al salir</option><option value="agua" ${F.refillWith === 'agua' ? 'selected' : ''}>Solo agua (lo demás, en las tomas)</option>${drinks.filter((f) => f.id !== 'agua').map((f) => `<option value="${esc(f.id)}" ${F.refillWith === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
     </details>
     <div class="lbl">Dónde rellenas</div>
     <ul class="mini-list">${refillsNow().map((r, i) => `<li><div><b>${ic('drop')} ${r.font ? esc(r.font) : 'Relleno'}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(refillName())}</small></div><span class="unit"><input type="number" data-refkm="${i}" value="${(r.d / 1000).toFixed(1)}" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" aria-label="Km del relleno ${i + 1}" style="width:5rem"> km</span><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar el relleno ${i + 1}">✕</button></li>`).join('')}${stRef.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">${hm(S.start + x.ms)} · parada en el km ${km(x.d)}: se cuenta como relleno</small></div></li>`).join('')}</ul>
@@ -2683,9 +2686,9 @@ function tomaSheet(i) {
   const timeOpts = (sel) => { let o = ''; for (let m = 5; m * 60000 < S.tl.total; m += 5) { const ms = m * 60000; o += `<option value="${ms}" ${Math.abs(ms - sel) < 150000 ? 'selected' : ''}>${hm(S.start + ms)}</option>`; } return o; };
   dialog.innerHTML = `<div class="dlg sheet"><h3>Toma ${i + 1} · km ${km(tk.d)} <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     <label class="inline">A las <select data-tomatime="${i}">${timeOpts(tk.ms)}</select></label>
-    <ul class="mini-list">${tk.items.map((it, j) => `<li><div><b>${it.food?.icon || ''} ${esc(it.food?.name || '?')}</b><small class="muted">${it.food?.hc || 0} g HC${it.food?.na ? ` · ${it.food.na} mg sodio` : ''}${it.food?.caf ? ` · ${it.food.caf} mg cafeína` : ''}</small></div>
+    <ul class="mini-list">${tk.items.map((it, j) => `<li><div><b>${it.food ? foodIc(it.food) : ''} ${esc(it.food?.name || '?')}</b><small class="muted">${it.food?.hc || 0} g HC${it.food?.na ? ` · ${it.food.na} mg sodio` : ''}${it.food?.caf ? ` · ${it.food.caf} mg cafeína` : ''}</small></div>
       ${it.id === R.AVIT_FOOD.id ? '' : `<span class="stepper"><button class="icon-btn" data-act="toma-item" data-i="${i}" data-j="${j}" data-n="-1">−</button><b>${it.n}</b><button class="icon-btn" data-act="toma-item" data-i="${i}" data-j="${j}" data-n="1">+</button></span>`}</li>`).join('')}</ul>
-    <label>Añadir<select data-tomaadd="${i}"><option value="">Elige un alimento…</option>${pantry().filter((f) => f.kind !== 'bebida').map((f) => `<option value="${esc(f.id)}">${f.icon} ${esc(f.name)} (${f.hc} g)</option>`).join('')}</select></label>
+    <label>Añadir<select data-tomaadd="${i}"><option value="">Elige un alimento…</option>${pantry().filter((f) => f.kind !== 'bebida').map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${f.hc} g)</option>`).join('')}</select></label>
     <p class="hint">Aviso en el ciclocomputador: «${esc(tomaLabel(tk))}» · ${int(tk.grams)} g de hidratos</p>
     <div class="row"><button class="btn danger ghost small" data-act="toma-del" data-i="${i}">Quitar esta toma</button><button class="btn primary" data-act="close" style="margin-left:auto">Listo</button></div></div>`;
   if (!dialog.open) dialog.showModal();
@@ -2695,7 +2698,7 @@ function pantrySheet() {
   const keep = dialog.querySelector('.sheet')?.scrollTop || 0;
   dialog.innerHTML = `<div class="dlg sheet"><h3>Alimentos y gramos <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     <p class="hint">Pon los valores de tu marca (vienen en el envase). HC = hidratos de carbono por unidad. Los cambios valen para el plan automático; las tomas que ya has cambiado a mano guardan los valores que tenían.</p>
-    <div class="pantry-ed">${pantry().map((f) => `<div class="pe"><span class="fi">${f.icon}</span><input class="pe-name" maxlength="30" data-pf="${esc(f.id)}" data-k="name" value="${esc(f.name)}" aria-label="Nombre">
+    <div class="pantry-ed">${pantry().map((f) => `<div class="pe"><span class="fi">${foodIc(f)}</span><input class="pe-name" maxlength="30" data-pf="${esc(f.id)}" data-k="name" value="${esc(f.name)}" aria-label="Nombre">
       ${f.kind === 'bebida' ? '' : `<label class="pe-on"><input type="checkbox" data-pon="${esc(f.id)}" ${f.on ? 'checked' : ''}> Lo llevo</label>`}
       <label>HC g<input type="number" min="0" max="150" data-pf="${esc(f.id)}" data-k="hc" value="${f.hc}" inputmode="numeric"></label>
       <label>Sodio mg<input type="number" min="0" max="2000" step="10" data-pf="${esc(f.id)}" data-k="na" value="${f.na}" inputmode="numeric"></label>
@@ -2703,7 +2706,7 @@ function pantrySheet() {
       ${f.kind === 'bebida' ? `<label>ml<input type="number" min="100" max="1000" step="50" data-pf="${esc(f.id)}" data-k="ml" value="${f.ml}" inputmode="numeric"></label>` : ''}
       ${f.id.startsWith('mio-') ? `<button class="linkbtn pe-del" data-act="pantry-del" data-id="${esc(f.id)}">Borrar</button>` : ''}</div>`).join('')}</div>
     <h3>Añadir un alimento tuyo</h3>
-    <div class="grid2"><label>Nombre<input id="pn-name" maxlength="30" placeholder="Ej.: Membrillo"></label><label>Icono<select id="pn-icon">${['🍴', '🍪', '🥐', '🍯', '🥔', '🍎', '🧇', '🥤', '⚡'].map((x) => `<option>${x}</option>`).join('')}</select></label>
+    <div class="grid2"><label>Nombre<input id="pn-name" maxlength="30" placeholder="Ej.: Membrillo"></label>
       <label>Tipo<select id="pn-kind"><option value="solido">Sólido</option><option value="gel">Gel o blando</option><option value="bebida">Bebida (bidón)</option><option value="sales">Sales</option></select></label><label>HC g<input id="pn-hc" type="number" min="0" max="150" value="25" inputmode="numeric"></label></div>
     <div class="row"><button class="btn" data-act="pantry-add">Añadir</button><button class="linkbtn" data-act="pantry-reset" style="margin-left:auto">Volver a los valores de fábrica</button></div></div>`;
   if (!dialog.open) dialog.showModal();
@@ -2989,13 +2992,13 @@ function chuletaData() {
     n: climbNo(c), name: climbName(c) || `Subida ${climbNo(c)}`, km0: c.start / 1000, km1: c.end / 1000, len: c.length, avg: c.avg, gain: c.gain, t0: at(c.start), t1: at(c.end), color: catColor(c),
     walls: S.walls.filter((w) => w.start < c.end && w.end > c.start).map((w) => `km ${km(w.start)} (${Math.round(w.avg * 100)} %)`) }));
   const items = [];
-  if (S.feeding) for (const f of feeding()) items.push({ km: f.d, ms: S.start + f.ms, icon: [...tomaIcons(f)].slice(0, 2).join(''), title: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`).join(' + ') || 'Comer', sub: `${int(f.grams)} g de hidratos` });
+  if (S.feeding) for (const f of feeding()) items.push({ km: f.d, ms: S.start + f.ms, title: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`).join(' + ') || 'Comer', sub: `${int(f.grams)} g de hidratos` });
   const water = usedWaterNow();
-  for (const w of water) items.push({ km: w.d, ms: S.start + w.ms, icon: '💧', title: w.src === 'parada' ? `${w.name}: rellenar agua` : (w.name === 'Rellenar bidones' ? w.name : `Rellenar: ${w.name}`), sub: `con ${refillName()}` });
-  for (const x of picksNow()) items.push({ km: x.d, ms: S.start + x.ms, icon: '💧', title: `Coger bidón de ${x.ml} ml`, sub: x.name || 'por el camino' });
+  for (const w of water) items.push({ km: w.d, ms: S.start + w.ms, title: w.src === 'parada' ? `${w.name}: rellenar agua` : (w.name === 'Rellenar bidones' ? w.name : `Rellenar: ${w.name}`), sub: `con ${refillName()}` });
+  for (const x of picksNow()) items.push({ km: x.d, ms: S.start + x.ms, title: `Coger bidón de ${x.ml} ml`, sub: x.name || 'por el camino' });
   if (S.feeding) {
     const dr = drinkObj();
-    if (dr.runOut !== null) { const d = R.distAtTime(P, S.tl.t, dr.runOut), nx = fountains().find((f) => f.d > d); items.push({ km: d, ms: S.start + dr.runOut, icon: '⚠️', title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : 'busca dónde rellenar' }); }
+    if (dr.runOut !== null) { const d = R.distAtTime(P, S.tl.t, dr.runOut), nx = fountains().find((f) => f.d > d); items.push({ km: d, ms: S.start + dr.runOut, title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : 'busca dónde rellenar' }); }
   }
   items.sort((a, b) => a.km - b.km);
   return { name: S.name, start: S.start, total: S.tl.total, track: S.track, tl: S.tl, puertos, items,
@@ -3672,7 +3675,7 @@ document.addEventListener('click', async (e) => {
     if (!name) return toast('Pon un nombre al alimento', true);
     const kind = document.getElementById('pn-kind').value, hc = Math.max(0, Math.min(150, parseInt(document.getElementById('pn-hc').value, 10) || 0));
     const id = `mio-${Date.now().toString(36)}`;
-    savePantry((sv) => { sv.own = [...(sv.own || []), { id, name, abbr: name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 6) || 'Mio', icon: document.getElementById('pn-icon').value, kind, hc, na: kind === 'sales' ? 250 : 0, caf: 0, ml: kind === 'bebida' ? 500 : 0 }];
+    savePantry((sv) => { sv.own = [...(sv.own || []), { id, name, abbr: name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 6) || 'Mio', kind, hc, na: kind === 'sales' ? 250 : 0, caf: 0, ml: kind === 'bebida' ? 500 : 0 }];
       sv.on = sv.on || Object.fromEntries(pantry().filter((f) => f.on).map((f) => [f.id, true])); sv.on[id] = true; });
     toast(`${name} añadido a tu despensa`); pantrySheet(); update();
   }

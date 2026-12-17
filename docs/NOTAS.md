@@ -165,3 +165,11 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - **Etiquetas `MURO 14 %`** (pegatina blanca, filete marino, barra roja a la izquierda; solo datos): salen de `R.wallRows`, las mismas filas que la hoja de ruta de la vista rápida. En el perfil entero, los muros fuera de puertos; los de dentro de un puerto con categoría, solo en la lupa y en pantalla completa con detalle. Se colocan con `R.placeTowns` (de más a menos duro) y se apartan de los números de subida. El trazo rojo de los muros sigue en bruto (`--bad`).
 - **Mapa** (`drawWallTags`, capa propia `wallLayer`, se rehace en `zoomend`): la misma etiqueta con zoom ≥ 12 (los de dentro de un puerto, con zoom ≥ 14), apartada 30 px de los números de subida y 64 px de otra etiqueta. Es un marcador con `title`/`alt` y `tabindex` (teclado); el popup solo lleva km, hora, largo y pendiente media y máxima.
 - En modo Track las flechas de viento miden 20 px; la zona táctil sigue en 40 px.
+
+
+## Ficha y despensa sin emojis (iconos de línea)
+- **Ficha para compartir (`card.js`):** en claro, como la app. Fondo `#F4F6F8`, tinta marino, títulos en mayúsculas condensadas (Saira), marca sobre un cuadrado marino, mapa sin filtro nocturno ni velo, track con borde marino y los colores de viento de la app (`#d92d20`, `#e07a14`, `#16a34a`, `#7a8594`). Series de las gráficas: `#006B82` y `#C2600C` a trazos.
+- **Alimentos:** ninguna plantilla lee ya el campo `icon` de un alimento (se conserva en los datos por compatibilidad con despensas y enlaces guardados). El icono sale del tipo con `R.foodGlyph(food)` (gel = rayo, sólido = cubiertos, bebida = bidón, agua = gota, sales y cafeína = pastilla). El editor de la despensa ya no pide icono.
+- **Tomas:** `tomaIcons(f)` devuelve claves de icono (`['bolt','fork']`), no texto; cada sitio las pinta a su manera (HTML con `ic`, trazo SVG en el perfil con `pIcon`). El marcador del mapa lleva `title` con la hora y el km.
+- **Chuleta de comida:** sin icono por línea. La prueba de `tests/marca.test.mjs` impide emojis (rangos 1F300-1FAFF y 2600-27BF) en `card.js`, `chuleta.js` y `tubo.js`.
+- **Siguen con emoji, a propósito o por pendiente:** tipos de waypoint (`WP_TYPES`), la tabla del tiempo (`R.weatherLabel`), el texto de compartir, y los signos ⚠ ✂ ✔.

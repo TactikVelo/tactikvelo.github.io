@@ -597,6 +597,18 @@ export const FOODS_DEFAULT = [
   { id: 'bebener', name: 'Bebida energética', abbr: 'BebEn', icon: '🧃', kind: 'bebida', hc: 60, na: 400, caf: 0, ml: 500 },
 ];
 
+/** Clave del icono de línea de un alimento (la interfaz ya no pinta emojis): por tipo, y el agua con su gota. */
+export function foodGlyph(food) {
+  if (!food) return 'fork';
+  if (food.id === 'agua') return 'drop';
+  switch (food.kind) {
+    case 'gel': return 'bolt';
+    case 'bebida': return 'bottle';
+    case 'sales': case 'cafeina': return 'pill';
+    default: return 'fork';
+  }
+}
+
 /** Lo que se bebe por hora (ml) según la temperatura media: orientativo, cada uno puede poner el suyo. */
 export const drinkPerHour = (tempC) => { const r = fluidRange(tempC, 'normal'); return r ? r.mid : 500; };
 

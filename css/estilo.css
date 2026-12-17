@@ -869,3 +869,10 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 .mtag-map::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 8px; background: var(--bad); transform: translateX(-50%); }
 .warrow.trk { width: 20px; height: 20px; }
 .mtag-wrap:focus-visible .mtag-map { outline: 2px solid var(--navy); outline-offset: 2px; }
+
+/* Alimentos y tomas: iconos de línea por tipo (sin emojis) */
+.fi svg.ic { width: 18px; height: 18px; margin: 0; color: var(--text); }
+.pantry .food .fi, .pantry-ed .pe .fi { font-size: 0; }
+.cnum.toma { border-radius: 3px; min-width: 26px; gap: 1px; display: inline-flex; align-items: center; justify-content: center; }
+.cnum.toma svg.ic { width: 14px; height: 14px; margin: 0; color: var(--text); }
+.carry b svg.ic, .hitems li svg.ic, .mini-list li b svg.ic { width: 1em; height: 1em; margin-right: .25em; vertical-align: -.14em; color: var(--text); }

@@ -42,7 +42,7 @@ export async function buildCheatSheet(d) {
   const P = d.track.points, total = d.track.distance;
 
   // cabecera
-  ctx.fillStyle = C.accent; ctx.font = `700 22px ${FONT}`; ctx.textAlign = 'left'; ctx.fillStyle = BRAND.navy; ctx.beginPath(); ctx.roundRect(M - 3, y - 3, 36, 36, 8); ctx.fill(); ctx.fillStyle = C.accent; drawMark(ctx, M, y, 30); ctx.fillText(`${BRAND.name} · Chuleta`, M + 42, y + 21);
+  ctx.fillStyle = C.accent; ctx.font = `700 22px ${FONT}`; ctx.textAlign = 'left'; ctx.fillStyle = BRAND.navy; ctx.beginPath(); ctx.rect(M - 3, y - 3, 36, 36); ctx.fill(); ctx.fillStyle = C.accent; drawMark(ctx, M, y, 30); ctx.fillText(`${BRAND.name} · Chuleta`, M + 42, y + 21);
   y += 30;
   ctx.fillStyle = C.ink; ctx.font = `800 44px ${FONT}`;
   for (const l of wrap(ctx, d.name, W - 2 * M, 2)) { y += 46; ctx.fillText(l, M, y); }
@@ -127,7 +127,7 @@ export async function buildCheatSheet(d) {
     ctx.fillStyle = C.accent; ctx.font = `800 26px ${FONT}`; ctx.textAlign = 'left'; ctx.fillText(it.ms !== null ? hm(it.ms) : '—', M, y + 40);
     ctx.fillStyle = C.muted; ctx.font = `600 20px ${FONT}`; ctx.fillText(`km ${kmf(it.km)}`, M, y + 66);
     ctx.fillStyle = C.ink; ctx.font = `700 24px ${FONT}`;
-    lines.forEach((l, k) => ctx.fillText(`${k === 0 ? `${it.icon} ` : '    '}${l}`, M + 150, y + 40 + k * 30));
+    lines.forEach((l, k) => ctx.fillText(l, M + 150, y + 40 + k * 30));
     if (it.sub) { ctx.fillStyle = C.muted; ctx.font = `20px ${FONT}`; ctx.fillText(it.sub, M + 150, y + 40 + lines.length * 30 + 2); }
     y += h;
   });
