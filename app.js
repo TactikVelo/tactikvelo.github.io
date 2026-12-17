@@ -2438,6 +2438,7 @@ function renderRest() {
       ${FA('pasa', 'Pásasela a tu grupeta', true, true)}
       <p class="hint">Una ficha en imagen con el mapa del viento, el perfil con las subidas y el tiempo, lista para el grupo de WhatsApp.</p>
       <button class="btn wa" data-act="card">${ic('image')} Crear la ficha para compartir</button>
+      <button class="btn" data-act="brief" style="margin-top:.5rem">${ic('clip')} Copiar resumen para la grupeta</button>
       <button class="btn" data-act="chuleta" style="margin-top:.5rem">${ic('clip')} Chuleta: puertos y comida para llevar</button>
       <button class="btn" data-act="tubo" style="margin-top:.5rem">${ic('clip')} Chuleta de tubo: qué tomar y dónde</button>
       <label class="check"><input type="checkbox" data-exp="cardgpx" ${S.exp.cardgpx ? 'checked' : ''}> Adjuntar también el .gpx</label>
@@ -2514,6 +2515,30 @@ function download(name, text) {
   a.href = URL.createObjectURL(new Blob([text], { type: 'application/gpx+xml' }));
   a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+/** Resumen de la salida para el grupo de WhatsApp. */
+function briefText() {
+  const a = (S.along || []).filter((w) => w.wind !== undefined), end = S.start + S.tl.total, off = S.range ? S.range[0] : 0;
+  let wind = null, temp = null, rain = null;
+  if (a.length) {
+    const kmh = a.reduce((x, w) => x + w.wind, 0) / a.length, sx = a.reduce((x, w) => x + Math.sin(((w.windFrom ?? 0) * Math.PI) / 180) * w.wind, 0), cx = a.reduce((x, w) => x + Math.cos(((w.windFrom ?? 0) * Math.PI) / 180) * w.wind, 0);
+    wind = { dir: Number.isFinite(a[0].windFrom) ? compass(((Math.atan2(sx, cx) * 180) / Math.PI + 360) % 360) : '', kmh, head: headShare() };
+    const t = a.map((w) => w.temp).filter(Number.isFinite); if (t.length) temp = { min: Math.min(...t), max: Math.max(...t) };
+    rain = Math.max(...a.map((w) => w.rainProb ?? 0));
+  }
+  const ports = S.climbs.filter((c) => catOf(c)), best = ports.reduce((b, c) => (!b || c.gain > b.gain ? c : b), null);
+  const water = S.feeding ? [...refillsNow().map((r) => r.d), ...stationRefills().map((x) => x.d), ...usedFountains().map((u) => u.f.d)] : [];
+  const stops = stations().filter((x) => x.stop > 0).map((x) => ({ name: x.name, km: (x.d + off) / 1000 }));
+  const rk = riskList().find((r) => r.level === 'bad');
+  return R.groupBrief({ name: S.name, day: dayShort(S.start), start: hm(S.start), end: hm(end), km: S.track.distance / 1000, gain: S.track.gain, wind, temp, rain,
+    ports: ports.length ? { n: ports.length, best: best ? { name: climbName(best) || '', km: (best.start + off) / 1000, len: best.length / 1000, avg: best.avg } : null } : null,
+    water: water.map((d) => (d + off) / 1000), stops, risk: rk ? rk.text : null });
+}
+async function copyBrief() {
+  const text = briefText();
+  try { await navigator.clipboard.writeText(text); toast('Resumen copiado: pégalo en el grupo'); return; } catch { /* sigue con el respaldo */ }
+  try { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) { toast('Resumen copiado: pégalo en el grupo'); return; } } catch { /* nada */ }
+  window.prompt('Copia el resumen', text);
 }
 function shareText() {
   const t = S.track, end = S.start + S.tl.total;
@@ -3152,6 +3177,7 @@ document.addEventListener('click', async (e) => {
         <button class="sheetbtn" data-act="llevar-go" data-do="chuleta">${ic('clip')}<b>Chuleta</b><small>puertos y comida</small></button>
         <button class="sheetbtn" data-act="llevar-go" data-do="tubo">${ic('clip')}<b>Chuleta de tubo</b><small>qué tomar y dónde</small></button>
         <button class="sheetbtn" data-act="llevar-go" data-do="link">${ic('link')}<b>Enlace</b><small>el plan, sin archivo</small></button>
+        <button class="sheetbtn" data-act="brief">${ic('clip')}<b>Resumen para la grupeta</b><small>texto corto, para WhatsApp</small></button>
       </div></div>`;
     dialog.showModal();
   }
@@ -3210,6 +3236,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'tubo') openTubo();
   else if (act === 'chu-share') shareChuleta(b.dataset.k);
   else if (act === 'chu-save') { const k = b.dataset.k || 'chuleta'; if (CHU[k]?.blob) saveBlob(chuName(k), CHU[k].blob); }
+  else if (act === 'brief') copyBrief();
   else if (act === 'link-copy') linkAction(false);
   else if (act === 'link-share') linkAction(true);
   else if (act === 'shared-open') openShared();

@@ -1377,3 +1377,18 @@ test('reglas de riesgo: combinaciones, sin duplicar y sin previsión no evalúa'
   const all = R.riskRules({ along: [w(0, { feels: -2 }), w(60000, { gust: 60 })], max: 1 });
   assert.equal(all.length, 1, 'respeta el tope');
 });
+
+test('resumen para la grupeta: líneas limpias, sin inventar lo que falta', async () => {
+  const R = await import('../logic.js');
+  const full = R.groupBrief({ name: 'Lleida – Crestes', day: 'sáb 20 dic', start: '08:30', end: '14:40', km: 164.2, gain: 2265.4, wind: { dir: 'NO', kmh: 23.6, head: 0.38 }, temp: { min: 4, max: 17 }, rain: 10,
+    ports: { n: 3, best: { name: 'Port X', km: 80.2, len: 7.8, avg: 0.062 } }, water: [78.2, 112, 78.4], stops: [{ name: 'Bar Pepe', km: 95.4 }], risk: 'Rachas 74 km/h hacia el km 112' }).split('\n');
+  assert.equal(full[0], 'Lleida – Crestes · sáb 20 dic');
+  assert.equal(full[1], 'Salida 08:30 · 164 km / +2265 m');
+  assert.equal(full[2], 'Viento NO 24 km/h (38 % de cara) · 4 a 17 °C');
+  assert.match(full[3], /^3 puertos, el más duro: Port X, 7,8 km al 6,2 % \(km 80\)$/);
+  assert.equal(full[4], 'Agua km 78, 112 · Paradas: Bar Pepe km 95');
+  assert.equal(full[5], 'Llegada 14:40'); assert.equal(full[6], 'Ojo: Rachas 74 km/h hacia el km 112');
+  assert.equal(R.groupBrief({ name: 'R', start: '09:00', end: '11:00' }), 'R\nSalida 09:00\nLlegada 11:00', 'sin datos de viento, puertos ni agua: no salen');
+  assert.ok(!/lluvia/.test(R.groupBrief({ name: 'R', rain: 10 })), 'lluvia pequeña no sale');
+  assert.match(R.groupBrief({ name: 'R', ports: { n: 1, best: null } }), /1 puerto$/m);
+});

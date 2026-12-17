@@ -1638,6 +1638,33 @@ export function riskRules({ along = [], climbs = [], walls = [], dry = [], fount
   }
   return out.sort((x, y) => (x.level === y.level ? x.d - y.d : x.level === 'bad' ? -1 : 1)).slice(0, max);
 }
+/**
+ * Texto corto para pegar en el grupo de WhatsApp (6 líneas como mucho; lo que falta se omite, nada se inventa).
+ * Las horas, el viento y los nombres llegan ya formateados: esta función no depende de la zona horaria.
+ *  { name, day, start, end, km, gain, wind: { dir, kmh, head (0–1)|null }, temp: { min, max }|null, rain (% máximo)|null,
+ *    ports: { n, best: { name, km, len, avg } }|null, water: [km…], stops: [{ name, km }], risk: texto|null }
+ */
+export function groupBrief({ name = '', day = '', start = '', end = '', km = null, gain = null, wind = null, temp = null, rain = null, ports = null, water = [], stops = [], risk = null } = {}) {
+  const n1 = (x) => String(Math.round(x * 10) / 10).replace('.', ','), l = [];
+  l.push([name, day].filter(Boolean).join(' · '));
+  const sal = [start ? `Salida ${start}` : null, Number.isFinite(km) ? `${Math.round(km)} km${Number.isFinite(gain) ? ` / +${Math.round(gain)} m` : ''}` : null].filter(Boolean);
+  if (sal.length) l.push(sal.join(' · '));
+  const w = [];
+  if (wind && Number.isFinite(wind.kmh)) w.push(`Viento ${wind.dir ? `${wind.dir} ` : ''}${Math.round(wind.kmh)} km/h${Number.isFinite(wind.head) && wind.head >= 0.05 ? ` (${Math.round(wind.head * 100)} % de cara)` : ''}`);
+  if (temp && Number.isFinite(temp.min)) w.push(Math.round(temp.min) === Math.round(temp.max) ? `${Math.round(temp.min)} °C` : `${Math.round(temp.min)} a ${Math.round(temp.max)} °C`);
+  if (Number.isFinite(rain) && rain >= 20) w.push(`lluvia ${Math.round(rain)} %`);
+  if (w.length) l.push(w.join(' · '));
+  if (ports && ports.n > 0) l.push(`${ports.n} puerto${ports.n === 1 ? '' : 's'}${ports.best ? `, el más duro: ${ports.best.name ? `${ports.best.name}, ` : ''}${n1(ports.best.len)} km al ${n1(ports.best.avg * 100)} % (km ${Math.round(ports.best.km)})` : ''}`);
+  const par = [];
+  const wk = [...new Set((water || []).filter(Number.isFinite).map((x) => Math.round(x)))].sort((a, b) => a - b);
+  if (wk.length) par.push(`Agua km ${wk.join(', ')}`);
+  const st = (stops || []).filter((x) => Number.isFinite(x.km)).sort((a, b) => a.km - b.km);
+  if (st.length) par.push(`Paradas: ${st.map((x) => `${x.name ? `${x.name} ` : ''}km ${Math.round(x.km)}`).join(', ')}`);
+  if (par.length) l.push(par.join(' · '));
+  if (end) l.push(`Llegada ${end}`);
+  if (risk) l.push(`Ojo: ${risk}`);
+  return l.filter(Boolean).slice(0, 8).join('\n');
+}
 /** Tiempo por horas: la salida y una fila por hora (cada 2 h si dura más de 8), como mucho `max` filas. */
 export function hourlyRows(along, { max = 8 } = {}) {
   const a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.eta));
