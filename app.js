@@ -113,7 +113,7 @@ const S = {
   mapFood: true, mapWps: true, mapClimbs: true, mapArrows: true, windAnim: false, open: {},
 };
 let meMarker = null;
-let map = null, mapLayer = null, arrowLayer = null, kmLayer = null, dirLayer = null, cursorMarker = null, fitted = false;
+let map = null, mapLayer = null, arrowLayer = null, wallLayer = null, kmLayer = null, dirLayer = null, cursorMarker = null, fitted = false;
 
 function saveLast() {
   if (!S.id) return;
@@ -1063,9 +1063,10 @@ function initMap() {
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
   mapLayer = L.layerGroup().addTo(map);
   arrowLayer = L.layerGroup().addTo(map);
+  wallLayer = L.layerGroup().addTo(map);
   kmLayer = L.layerGroup().addTo(map);
   dirLayer = L.layerGroup().addTo(map);
-  map.on('zoomend', () => { drawArrows(); drawKm(); drawDir(); });
+  map.on('zoomend', () => { drawArrows(); drawKm(); drawWallTags(); drawDir(); });
   // botones del mapa: pantalla completa y dónde estoy (a la izquierda, con el zoom)
   const Tools = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
     const box = L.DomUtil.create('div', 'leaflet-bar maptools');
@@ -1191,6 +1192,7 @@ function drawMap() {
   }
   drawArrows();
   drawKm();
+  drawWallTags();
   drawDir();
   if (S.mapClimbs) shown().forEach((c) => {
     const p = R.pointAt(P, c.start), k = catOf(c);
@@ -1270,16 +1272,21 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
   } else {
     fills = area(d0, d1, 'var(--prof-base)') + shown().map((c) => area(c.start, c.end, catColor(c))).join('');
   }
-  let outline = '';
-  for (let d = d0; d <= d1; d += step) outline += `${x(d).toFixed(1)},${y(R.pointAt(P, d).es).toFixed(1)} `;
-  outline += `${x(d1).toFixed(1)},${y(R.pointAt(P, d1).es).toFixed(1)}`;
+  const olPts = [];
+  for (let d = d0; d <= d1; d += step) olPts.push({ x: x(d), y: y(R.pointAt(P, d).es), d });
+  olPts.push({ x: x(d1), y: y(R.pointAt(P, d1).es), d: d1 });
+  const outline = olPts.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');
   // muros: el perfil se pinta en rojo grueso donde hay tramos de más del 12 %
   let wallLines = '';
   for (const w of S.walls) {
     if (w.end < d0 || w.start > d1) continue;
     const pts = []; for (let d = Math.max(w.start, d0); d <= Math.min(w.end, d1); d += 10) pts.push(`${x(d).toFixed(1)},${y(R.pointAt(P, d).es).toFixed(1)}`);
-    if (pts.length > 1) wallLines += `<polyline points="${pts.join(' ')}" fill="none" stroke="#c1121f" stroke-width="${fine ? 5 : 4}" stroke-linecap="round"/>`;
+    if (pts.length > 1) wallLines += `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--bad)" stroke-width="${fine ? 5 : 4}" stroke-linecap="round"/>`;
   }
+  // puntos solo donde la línea cambia de pendiente (los quiebros de la línea ya simplificada), sin repetir los de la cima de un puerto con número
+  const sumX = shown().filter((c) => inR(c.end)).map((c) => x(c.end));
+  const turns = R.simplifyIdx(olPts, fine ? 1.6 : 2, fine ? 60 : 40).slice(1, -1).map((i) => olPts[i]).filter((q) => !sumX.some((sx) => Math.abs(sx - q.x) < 8));
+  const dots = turns.map((q) => `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="3" fill="var(--prof-line)" stroke="var(--card)" stroke-width="1.5"/>`).join('');
   const yTicks = []; const ys = Math.max(unit, Math.ceil((hi - lo) / 4 / unit) * unit);
   for (let e = lo; e <= hi; e += ys) yTicks.push(`<line x1="${L0}" x2="${L1}" y1="${y(e)}" y2="${y(e)}" stroke="var(--line)"/><text x="${L0 - 5}" y="${y(e) + 4}" text-anchor="end">${e}</text>`);
   const xs = span > 100000 ? 20000 : span > 40000 ? 10000 : span > 15000 ? 5000 : span > 6000 ? 1000 : 500;
@@ -1298,9 +1305,23 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
   } else {
     hl = `<text x="${L0}" y="${PAD.t - 10}" class="hr">${hm(at(d0))}</text><text x="${L1}" y="${PAD.t - 10}" text-anchor="end" class="hr">${hm(at(d1))}</text>`;
   }
+  const numBoxes = [];   // dónde caen los números de subida: las etiquetas de muro se apartan de ellos
   const nums = shown().filter((c) => c.end > d0 && c.start < d1).map((c) => {
     const mid = (Math.max(c.start, d0) + Math.min(c.end, d1)) / 2, nm = fine && (!full || x(Math.min(c.end, d1)) - x(Math.max(c.start, d0)) > 70) ? climbName(c) : '';
+    numBoxes.push({ x0: x(mid) - (String(climbNo(c)).length + (nm ? nm.length + 3 : 0)) * 3.6, x1: x(mid) + (String(climbNo(c)).length + (nm ? nm.length + 3 : 0)) * 3.6, y: y(Math.min(c.top, R.pointAt(P, Math.min(c.end, d1)).es + 30)) - 6 });
     return `<text x="${x(mid)}" y="${y(Math.min(c.top, R.pointAt(P, Math.min(c.end, d1)).es + 30)) - 6}" text-anchor="middle" style="font-weight:700;fill:var(--text)">${climbNo(c)}${nm ? ` · ${esc(nm)}` : ''}</text>`;
+  }).join('');
+  // etiquetas de muro, las mismas filas que la hoja de ruta de la vista rápida (y las de dentro de un puerto solo con el detalle ampliado)
+  const wr = S.wallsWhy ? { rows: [], inner: new Map() } : R.wallRows(S.walls, S.climbs.map((c) => ({ start: c.start, end: c.end, cat: catOf(c) })));
+  const wItems = [...wr.rows, ...(fine ? [...wr.inner.values()] : [])].filter((w) => inR(w.d)).sort((a, b) => b.avg - a.avg)
+    .map((w) => ({ ...w, name: `MURO ${int(w.avg * 100)} %`, wy: y(R.pointAt(P, w.d + (w.length || 0) / 2).es) }));
+  const tagW = (n) => n.length * 6.6 + 14;
+  const wallTags = R.placeTowns(wItems, (d) => x(d), tagW, { gap: 4, x0: L0, x1: L1 }).filter((w) => {
+    const ty = Math.max(PAD.t + 20, w.wy - 24);
+    return !numBoxes.some((b) => w.cx + w.w / 2 > b.x0 && w.cx - w.w / 2 < b.x1 && Math.abs(b.y - (ty + 8)) < 16);
+  }).map((w) => {
+    const ty = Math.max(PAD.t + 20, w.wy - 24), lx = (w.cx - w.w / 2).toFixed(1);
+    return `<g class="mtag"><line x1="${w.x.toFixed(1)}" x2="${w.x.toFixed(1)}" y1="${(ty + 15).toFixed(1)}" y2="${(w.wy - 3).toFixed(1)}" stroke="var(--bad)" stroke-width="1.5"/><rect x="${lx}" y="${ty.toFixed(1)}" width="${w.w.toFixed(1)}" height="15" fill="var(--card)" stroke="var(--navy)"/><rect x="${lx}" y="${ty.toFixed(1)}" width="4" height="15" fill="var(--bad)" stroke="var(--navy)"/><text x="${(w.cx + 2).toFixed(1)}" y="${(ty + 11).toFixed(1)}" text-anchor="middle">${w.name}</text></g>`;
   }).join('');
   // en la lupa: el % de cada tramo de 500 m (o de 250 m si es muy corta)
   let pcts = '';
@@ -1353,7 +1374,7 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
   // un rectángulo de la zona que muestra la lupa, en el perfil completo
   const zbox = !zoom && !full && S.zoomOn && S.cursorD !== null ? (() => { const [a, b] = zoomRange(); return `<rect x="${x(a)}" y="${PAD.t}" width="${Math.max(2, x(b) - x(a))}" height="${base - PAD.t}" fill="var(--accent)" opacity=".1" stroke="var(--accent)" stroke-opacity=".5"/>`; })() : '';
   return `<svg class="profile${zoom ? ' zoomsvg' : ''}" id="${id || (zoom ? 'zsvg' : 'psvg')}" data-d0="${d0}" data-d1="${d1}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${zoom ? 'Detalle ampliado del perfil' : 'Perfil de elevación'}">
-    ${yTicks.join('')}${zbox}${fills}<polyline points="${outline}" fill="none" stroke="var(--prof-line)" stroke-width="${zoom ? 2.2 : 1.6}"/>${wallLines}${townLbl}${pcts}${nums}${xTicks.join('')}${hl}<text x="${L1}" y="${base + 13}" text-anchor="end">${zoom || full ? '' : 'km'}</text>${strip}${pins}${flags}${feeds}${drops}${cur}${extra}</svg>`;
+    ${yTicks.join('')}${zbox}${fills}<polyline points="${outline}" fill="none" stroke="var(--prof-line)" stroke-width="2" stroke-linejoin="miter" stroke-miterlimit="2"/>${wallLines}${dots}${townLbl}${pcts}${nums}${wallTags}${xTicks.join('')}${hl}<text x="${L1}" y="${base + 13}" text-anchor="end">${zoom || full ? '' : 'km'}</text>${strip}${pins}${flags}${feeds}${drops}${cur}${extra}</svg>`;
 }
 /** Tramo de la lupa: el ancho elegido centrado en el punto marcado, sin salirse del track. */
 function zoomRange() {
@@ -1723,11 +1744,32 @@ function drawArrows() {
     placed.push(px);
     // finas y con el color de cómo te pilla (el de la leyenda); la fuerza y cómo te pilla salen al tocar
     const col = segColor(w);   // el mismo color que el track y la leyenda
-    const html = `<div class="warrow"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="#0B111E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+    const html = `<div class="warrow${S.mode === 'track' ? ' trk' : ''}"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="#0B111E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
     L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'warrow-wrap', iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2], html }), zIndexOffset: -500, riseOnHover: true, keyboard: false })
       .on('click', () => focusAt(d))
       .bindPopup(() => windPopup(d, w), { offset: [0, -10], autoPanPadding: [20, 20] })
       .addTo(arrowLayer);
+  }
+}
+/** Etiquetas «MURO 14 %» sobre el mapa (las mismas filas que la hoja de ruta de la vista rápida): solo con zoom cercano y apartadas de los números de subida y entre sí. Solo datos. */
+function drawWallTags() {
+  if (!wallLayer) return;
+  wallLayer.clearLayers();
+  if (!S.track || S.wallsWhy || !map?._loaded || map.getZoom() < 12) return;
+  const P = S.track.points, wr = R.wallRows(S.walls, S.climbs.map((c) => ({ start: c.start, end: c.end, cat: catOf(c) })));
+  const items = [...wr.rows, ...(map.getZoom() >= 14 ? [...wr.inner.values()] : [])].sort((a, b) => b.avg - a.avg);
+  const px = (d) => { const q = R.pointAt(P, d); return map.latLngToLayerPoint([q.lat, q.lon]); };
+  const others = S.mapClimbs ? shown().map((c) => px(c.start)) : [];
+  const placed = [];
+  for (const w of items) {
+    const at0 = px(w.d);
+    if (others.some((q) => q.distanceTo(at0) < 30) || placed.some((q) => q.distanceTo(at0) < 64)) continue;
+    placed.push(at0);
+    const q = R.pointAt(P, w.d), lab = `Muro ${int(w.avg * 100)} % en el km ${km(w.d)}`;
+    L.marker([q.lat, q.lon], { icon: L.divIcon({ className: 'mtag-wrap', iconSize: [0, 0], html: `<div class="mtag-map">MURO ${int(w.avg * 100)} %</div>` }), title: lab, alt: lab, keyboard: true, zIndexOffset: -300 })
+      .bindPopup(`<div class="wpop"><b>Muro ${pct(w.avg)} · km ${km(w.d)}</b><br>${wallLen(w.length)}${w.max > w.avg + 0.005 ? ` · máx. ${pct(w.max)}` : ''} · ${hm(at(w.d))}</div>`, { offset: [0, -14], autoPanPaddingTopLeft: [70, 20], autoPanPaddingBottomRight: [20, 20] })
+      .on('click', () => focusAt(w.d))
+      .addTo(wallLayer);
   }
 }
 /** Viento en una flecha del mapa: de dónde viene, cuánto y cómo te pilla. */

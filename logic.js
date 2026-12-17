@@ -2380,3 +2380,33 @@ export function inventoryBreakdown(totals) {
     : t.objective > 0 ? `Cuadra con el objetivo de ${t.objective} g${t.stopHc ? ` (${t.stopHc} g de ellos en paradas)` : ''}.` : '';
   return { parts, gap, extra: t.extra >= 15 ? t.extra : 0, note };
 }
+
+// ---------- Quiebros de una línea (perfil) ----------
+/**
+ * Simplifica una polilínea (Douglas–Peucker) y devuelve los índices que se quedan: los quiebros, donde cambia la pendiente.
+ * pts: [{ x, y }] en píxeles, así la tolerancia (`tol`, en píxeles) se adapta sola al zoom. Si quedan más de `maxPts`,
+ * sube la tolerancia hasta que quepan. Siempre incluye el primero y el último. Con menos de 3 puntos devuelve todos.
+ */
+export function simplifyIdx(pts = [], tol = 1.5, maxPts = Infinity) {
+  const n = pts.length;
+  if (n < 3) return pts.map((_, i) => i);
+  const run = (t) => {
+    const keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1;
+    const stack = [[0, n - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop();
+      const ax = pts[a].x, ay = pts[a].y, dx = pts[b].x - ax, dy = pts[b].y - ay, len = Math.hypot(dx, dy) || 1;
+      let md = -1, mi = -1;
+      for (let i = a + 1; i < b; i++) {
+        const dist = Math.abs(dy * (pts[i].x - ax) - dx * (pts[i].y - ay)) / len;
+        if (dist > md) { md = dist; mi = i; }
+      }
+      if (md > t) { keep[mi] = 1; stack.push([a, mi], [mi, b]); }
+    }
+    const out = []; for (let i = 0; i < n; i++) if (keep[i]) out.push(i);
+    return out;
+  };
+  let t = Math.max(0.05, tol), out = run(t);
+  for (let k = 0; k < 24 && out.length > Math.max(2, maxPts); k++) { t *= 1.5; out = run(t); }
+  return out;
+}

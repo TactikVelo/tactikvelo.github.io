@@ -50,7 +50,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .leaflet-container .leaflet-control-attribution a { color: var(--link); }
 /* barra de abajo */
 /* perfil */
-:root { --prof-base: #d7dde3; --prof-line: #1d2b36; }
+:root { --prof-base: #d7dde3; --prof-line: #0B111E; }
 /* avisos y pie */
 .warn { background: var(--warn-bg); }
 .installrow button, .installrow .btn { color: var(--text); }
@@ -858,3 +858,13 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 .qv-wakebar .btn { display: flex; align-items: center; justify-content: center; gap: .35rem; text-align: center; }
 .qv-wakebar .btn .num { font-family: var(--mono); letter-spacing: 0; white-space: nowrap; }
 @media (max-width: 380px) { .qv-th, .qv-row { grid-template-columns: 3.7rem 2.6rem 1.5rem minmax(0, 1fr); gap: .3rem; } .qv-km b { font-size: 1.08rem; } }
+
+/* Etiquetas de muro en el perfil: pegatina blanca con filete marino y barra roja a la izquierda; solo datos */
+.profile .mtag text { font: 700 10.5px var(--mono); letter-spacing: .04em; fill: var(--text); }
+
+/* Etiqueta de muro en el mapa: misma pegatina que en el perfil (blanca, filete marino, barra roja a la izquierda); solo datos */
+.mtag-wrap { background: none; border: 0; }
+.mtag-map { position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - 8px)); white-space: nowrap; padding: 5px 7px 5px 11px; background: #fff; border: 1px solid var(--navy); font: 700 11px/1.2 var(--mono); letter-spacing: .04em; color: var(--text); cursor: pointer; }
+.mtag-map::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--bad); border-right: 1px solid var(--navy); }
+.mtag-map::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 8px; background: var(--bad); transform: translateX(-50%); }
+.warrow.trk { width: 20px; height: 20px; }

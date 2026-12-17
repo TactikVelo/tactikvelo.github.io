@@ -1894,3 +1894,22 @@ test('tipo de fila para el color y el icono', () => {
   assert.equal(R.qvTone({ kind: 'finish' }), 'start');
   assert.equal(R.qvTone(null), 'other');
 });
+
+test('simplifyIdx: una recta deja solo los extremos y los quiebros se quedan', () => {
+  const recta = Array.from({ length: 50 }, (_, i) => ({ x: i * 4, y: 100 - i * 2 }));
+  assert.deepEqual(R.simplifyIdx(recta, 1.5), [0, 49]);
+  // sube 25 puntos y baja otros 25: el quiebro es el índice 25
+  const pico = Array.from({ length: 51 }, (_, i) => ({ x: i * 4, y: i <= 25 ? 100 - i * 3 : 100 - 75 + (i - 25) * 3 }));
+  assert.deepEqual(R.simplifyIdx(pico, 1.5), [0, 25, 50]);
+  assert.deepEqual(R.simplifyIdx([{ x: 0, y: 0 }, { x: 1, y: 1 }], 1.5), [0, 1]);
+  assert.deepEqual(R.simplifyIdx([], 1.5), []);
+});
+test('simplifyIdx: respeta el tope de puntos subiendo la tolerancia, sin perder los extremos', () => {
+  const ruido = Array.from({ length: 400 }, (_, i) => ({ x: i * 2, y: 120 + 30 * Math.sin(i / 7) + (i % 5) }));
+  const todo = R.simplifyIdx(ruido, 0.2);
+  assert.ok(todo.length > 40, 'con tolerancia pequeña salen muchos');
+  const tope = R.simplifyIdx(ruido, 0.2, 40);
+  assert.ok(tope.length <= 40 && tope.length >= 2);
+  assert.equal(tope[0], 0); assert.equal(tope[tope.length - 1], 399);
+  assert.deepEqual(tope, [...tope].sort((a, b) => a - b));
+});
