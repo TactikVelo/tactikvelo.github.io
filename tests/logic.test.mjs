@@ -1059,9 +1059,37 @@ test('vista rápida: alertas, tiempo por horas y filas pendientes', () => {
   const rows = [{ kind: 'start', d: 0, ms: 0 }, { kind: 'climb', d: 1000, ms: 6e5 }, { kind: 'climb-start', d: 2000, ms: 1e6 }, { kind: 'climb-top', d: 3000, ms: 1.5e6 }, { kind: 'wp', type: 'peligro', d: 3500, ms: 1.6e6 },
     { kind: 'wp', type: 'agua', d: 4000, ms: 2e6 }, { kind: 'toma', d: 5000, ms: 2.5e6 }, { kind: 'finish', d: 9000, ms: 5e6 }];
   const antes = R.quickView({ rows, now: e0 - H, start: e0, total: 5e6 });
-  assert.equal(antes.mode, 'before'); assert.deepEqual(antes.rest.map((r) => r.kind), ['start', 'climb-start', 'wp', 'toma', 'finish'], 'sin repechos, cimas ni waypoints de peligro');
+  assert.equal(antes.mode, 'before'); assert.deepEqual(antes.rest.map((r) => r.kind), ['start', 'climb-start', 'climb-top', 'wp', 'toma', 'finish'], 'sin repechos ni waypoints de peligro; la cima sí sale');
   const durante = R.quickView({ rows, now: e0 + 1.2e6, start: e0, total: 5e6 });
-  assert.equal(durante.mode, 'during'); assert.equal(durante.done, 2); assert.equal(durante.rest[0].kind, 'wp'); assert.equal(durante.rest[0].next, true);
+  assert.equal(durante.mode, 'during'); assert.equal(durante.done, 2); assert.equal(durante.rest[0].kind, 'climb-top'); assert.equal(durante.rest[0].next, true);
   const despues = R.quickView({ rows, now: e0 + 9e6, start: e0, total: 5e6 });
   assert.equal(despues.mode, 'after'); assert.equal(despues.rest.length, 0);
+});
+
+test('vista rápida 2: horas, resumen del tiempo, lo próximo y bar/reagrupa', () => {
+  const rows = [{ kind: 'toma', d: 1000, ms: 1e6, grams: 30 }, { kind: 'toma', d: 9000, ms: 4e6, grams: 40 }, { kind: 'wp', type: 'bar', d: 9500, ms: 4.2e6 }, { kind: 'wp', type: 'reagrupa', d: 9600, ms: 4.3e6 }, { kind: 'wp', type: 'peligro', d: 9700, ms: 4.4e6 }];
+  const v = R.quickView({ rows, now: null, start: 0, total: 5e6 });
+  assert.deepEqual(v.rest.map((r) => r.type || r.kind), ['toma', 'toma', 'bar', 'reagrupa'], 'bar y reagrupa salen; peligro no');
+  const hs = R.qvHours(v.rest, [{ h: 0, hc: 50, target: 60 }, { h: 1, hc: 0, target: 60 }, { h: 2, hc: 0, target: 60 }, { h: 3, hc: 40, target: 60 }, { h: 4, hc: 10, target: 20 }]);
+  assert.deepEqual(hs.map((g) => [g.h, g.rows.length, g.hc, g.target]), [[0, 1, 50, 60], [1, 3, 0, 60]], 'una toma en la hora 0 y tres filas en la 1, con los hidratos de fuelTotals');
+  assert.equal(R.wxSummary([]), null);
+  const w = R.wxSummary([{ temp: 10, wind: 20, rel: { kind: 'cara' }, rainProb: 5 }, { temp: 22, wind: 30, rel: { kind: 'favor' }, rainProb: 40 }]);
+  assert.deepEqual(w, { tmin: 10, tmax: 22, wind: 30, head: 50, rain: 40 });
+  const rest = [{ kind: 'climb-start', d: 500 }, { kind: 'refill', d: 800 }, { kind: 'toma', d: 1200 }, { kind: 'toma', d: 2000 }];
+  assert.deepEqual(R.nextUp(rest).map((x) => [x.type, x.row.d]), [['subida', 500], ['agua', 800], ['toma', 1200]]);
+  const q = R.quickView({ rows: [{ kind: 'start', d: 0, ms: 0 }, { kind: 'toma', d: 5000, ms: 1e6 }, { kind: 'toma', d: 9000, ms: 2e6 }, { kind: 'finish', d: 12000, ms: 3e6 }], now: 0, start: 0, total: 3e6, posD: 6000 });
+  assert.equal(q.done, 2); assert.equal(q.rest[0].d, 9000); assert.equal(q.rest[0].next, true, 'con GPS la siguiente es por distancia');
+});
+
+test('routePos: ida y vuelta, ventana que crece, fuera de ruta y tramo', () => {
+  // ida de 0 a 10 km hacia el este y vuelta por el mismo camino (d de 10 a 20 km)
+  const pts = []; const lat = 41.9, kx = 111320 * Math.cos(lat * Math.PI / 180);
+  for (let i = 0; i <= 20; i++) { const d = i * 1000, x = d <= 10000 ? d : 20000 - d; pts.push({ lat, lon: 0.5 + x / kx, d }); }
+  const at = (xm) => [lat, 0.5 + xm / kx];
+  assert.equal(R.routePos(pts, ...at(3000)).d, 3000, 'sin más datos: el más cercano (la ida)');
+  assert.equal(R.routePos(pts, ...at(3000), { expectD: 17000 }).d, 17000, 'a la vuelta manda el reloj');
+  assert.equal(R.routePos(pts, ...at(3000), { prevD: 16000, dtMs: 60000 }).d, 17000, 'con posición anterior en la vuelta se queda en la vuelta');
+  assert.equal(R.routePos(pts, ...at(8000), { prevD: 2000, dtMs: 30 * 60000 }).d, 8000, 'tras media hora la ventana ya llega 30 km');
+  const fuera = R.routePos(pts, lat + 0.02, 0.5 + 5000 / kx); assert.equal(fuera.outside, true); assert.ok(fuera.off > 1000);
+  assert.equal(R.routePos([], 0, 0), null);
 });

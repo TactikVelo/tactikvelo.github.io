@@ -93,7 +93,7 @@ const S = {
   climbSel: null,
   start: paramStart() || defaultStart(), stage: 'setup', range: null, climbView: 'medianas', profColor: 'subidas',
   pace: { mode: 'speed', kmh: 27, pFlat: 200, pClimb: 220, rider: 72, bike: 8, terrain: 'road', stopsPH: 0 },
-  wx: null, wxKey: '', wxErr: '', wxLoading: false,
+  wx: null, wxKey: '', wxErr: '', wxStale: null, wxLoading: false,
   view: 'completa', mode: 'viento', arrowsKm: 4, wps: [], addingWp: false,
   feeding: false, gph: 90, every: 30, feedOnMap: true, feedMode: 'smart', custom: null,
   cnames: {}, // nombres de puertos puestos a mano, por la posición de la cima
@@ -161,28 +161,50 @@ const wxAt = (d) => {
   return best;
 };
 
+/** Última previsión guardada (una sola, la de la última ruta): sirve sin cobertura si es de las mismas muestras y el mismo día. */
+const K_PREV = 'tv-prevision';
+const savedWx = (key) => { const v = store.get(K_PREV, null); return v && v.id === S.id && v.key === key && v.json ? v : null; };
+const wxWhen = (at) => `${dayName(at)} ${new Date(at).toLocaleDateString('es-ES', { day: 'numeric', month: 'numeric' })} a las ${hm(at)}`;
 async function fetchWeather() {
   const from = startOfDay(S.start), to = startOfDay(S.start) + 86400000 + S.tl.total;
   const key = wxKeyNow();
-  if (key === S.wxKey && S.wx) return;
+  if (key === S.wxKey && S.wx && !S.wxStale) return;
   if (from - Date.now() > 15 * 86400000) {
-    S.wx = null; S.wxKey = ''; S.wxErr = 'La previsión llega hasta 16 días: vuelve a mirarlo más cerca de la fecha.'; S.along = null;
+    S.wx = null; S.wxKey = ''; S.wxStale = null; S.wxErr = 'La previsión llega hasta 16 días: vuelve a mirarlo más cerca de la fecha.'; S.along = null;
     return update();
   }
+  // con red lenta o sin ella se enseña ya la guardada, y se cambia por la nueva cuando llegue
+  const old = savedWx(key);
+  if (old && (!S.wx || S.wxKey !== key)) { S.wx = old.json; S.wxKey = key; S.wxStale = old.at; retime(); }
   S.wxLoading = true; S.wxErr = ''; update();
   try {
     const res = await fetch(`${R.forecastUrl(S.samples, from, to)}&daily=sunrise,sunset`);
     const json = await res.json();
     if (!res.ok || json.error) throw new Error(json.reason || `Error ${res.status}`);
-    S.wx = json; S.wxKey = key;
+    S.wx = json; S.wxKey = key; S.wxStale = null;
+    store.set(K_PREV, { id: S.id, key, at: Date.now(), json });
   } catch (e) {
-    S.wx = null; S.wxErr = `No se ha podido cargar la previsión (${e.message}). Revisa la conexión.`;
+    const sv = savedWx(key);
+    if (sv) { S.wx = sv.json; S.wxKey = key; S.wxStale = sv.at; S.wxErr = ''; }
+    else {
+      const other = store.get(K_PREV, null);
+      S.wx = null; S.wxStale = null;
+      S.wxErr = (navigator.onLine === false ? 'Sin conexión: no hay previsión.' : `No se ha podido cargar la previsión (${e.message}). Revisa la conexión.`)
+        + (other && other.id === S.id ? ' La que tenía guardada es de otro día, sentido o tramo.' : '');
+    }
   }
   S.wxLoading = false;
   retime(); update();
   // si mientras cargaba se cambió el día, la hora o el tramo, esta previsión ya no vale: se pide la que toca
   if (!S.wxErr && key !== wxKeyNow()) fetchWeather();
 }
+/** Aviso cuando la previsión que se ve es la guardada (sin cobertura o mientras llega la nueva). */
+const wxStaleNote = () => {
+  if (!S.wxStale) return '';
+  const old = Date.now() - S.wxStale > 6 * 3600000;
+  return `<p class="${old ? 'warn' : 'hint'} wxstale">${S.wxLoading ? 'Actualizando… mientras, ' : ''}Previsión guardada el ${wxWhen(S.wxStale)}${old ? ': tiene más de 6 horas y puede haber cambiado' : ', puede haber cambiado'}.</p>`;
+};
+window.addEventListener('online', () => { if (S.stage === 'plan' && S.wxStale && !S.wxLoading) fetchWeather(); });
 
 /** Altitud del modelo del terreno para el track (Open-Meteo, de 100 en 100 puntos). */
 async function fetchDem() {
@@ -275,9 +297,13 @@ const surfKey = () => `${S.id}|${S.reversed ? 'r' : 'n'}`;
 async function fetchSurface(force = false) {
   if (S.sLoading || !S.full) return;
   const cache = store.get(K_SURF, {});
-  if (!force && cache[surfKey()]) { S.surf = cache[surfKey()]; return update(); }
-  const key = surfKey(), P = S.full.points, chunks = R.surfaceChunks(P);
-  S.sLoading = true; S.sErr = ''; S.surf = { at: Date.now(), segs: [] };
+  const have = cache[surfKey()], miss = (have?.segs || []).filter((g) => g.miss);
+  if (!force && have && !miss.length) { S.surf = have; return update(); }
+  const key = surfKey(), P = S.full.points, all = R.surfaceChunks(P);
+  // si ya hay trozos buenos guardados, se conservan y solo se piden los que faltan (los trozos son siempre los mismos para una ruta)
+  const resume = miss.length && miss.every((g) => all.some((c) => c[0] === g.d0 && c[1] === g.d1));
+  const chunks = resume ? all.filter((c) => miss.some((g) => g.d0 === c[0] && g.d1 === c[1])) : all;
+  S.sLoading = true; S.sErr = ''; S.surf = { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [] };
   const failed = []; let lastErr = '';
   for (let k = 0; k < chunks.length; k++) {
     if (key !== surfKey()) { S.sLoading = false; return; } // se ha cambiado de ruta o de sentido
@@ -288,19 +314,18 @@ async function fetchSurface(force = false) {
     const { json, error } = await overpass(R.surfaceQuery(P, d0, d1));
     if (!json) {
       // ese trozo queda «sin datos», pero se sigue con los demás
-      S.surf.segs.push({ d0, d1, cls: '' });
+      S.surf.segs.push({ d0, d1, cls: '', miss: 1 });
       failed.push(`km ${Math.round(d0 / 1000)}-${Math.round(d1 / 1000)}`); lastErr = error;
     } else S.surf.segs.push(...R.matchSurface(P, json.elements || [], d0, d1));
     if (S.mode === 'superficie' || k === chunks.length - 1) update();
   }
   S.sLoading = false; S.sProg = '';
-  if (failed.length) {
-    S.sErr = `No se ha podido saber la superficie ${failed.length === chunks.length ? 'de ninguna parte de la ruta' : `de ${failed.join(', ')}`}. ${lastErr}.`;
-    return update(); // no se guarda: al reintentar se vuelve a pedir
-  }
-  const all = { ...cache, [key]: S.surf }, keys = Object.keys(all);
-  while (keys.length > 10) delete all[keys.shift()];
-  store.set(K_SURF, all);
+  S.surf.segs.sort((a, b) => a.d0 - b.d0);
+  if (failed.length) S.sErr = `No se ha podido saber la superficie ${failed.length === all.length ? 'de ninguna parte de la ruta' : `de ${failed.join(', ')}`}. ${lastErr}. Lo que sí se ha bajado queda guardado: «Volver a buscar» pide solo lo que falta.`;
+  // se guarda también lo parcial: los trozos buenos no se vuelven a pedir
+  const saved = { ...cache, [key]: S.surf }, keys = Object.keys(saved);
+  while (keys.length > 10) delete saved[keys.shift()];
+  store.set(K_SURF, saved);
   update();
 }
 /** Tramos de firme en las distancias del track que se planifica (por si es solo un tramo). */
@@ -531,7 +556,7 @@ async function readFile(file) {
 function openRoute(name, points, settings = null) {
   const pts = Array.isArray(points[0]) ? points : R.decimate(points, 4000);
   const id = settings?.id || `r${Date.now().toString(36)}`;
-  Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', cursorD: null, tCursor: null, cmp: null });
+  Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
   if (settings) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'bgProfile', 'profAxis', 'showFont', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames']) if (settings[k] !== undefined) S[k] = settings[k];
     migrateFuel();
@@ -1961,7 +1986,7 @@ function hojaRutaInput(tomas) {
   return {
     distance: S.track.distance,
     climbs: S.climbs.map((c) => ({ start: c.start, end: c.end, len: c.length, gain: c.gain, avg: c.avg, cat: catOf(c), name: climbName(c) })),
-    tomas: tomas.map((f) => ({ d: f.d, grams: f.grams, station: f.station, items: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`) })),
+    tomas: tomas.map((f) => ({ d: f.d, grams: f.grams, station: f.station?.name ?? f.station, items: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`) })),
     refills: refillsNow().filter((r) => r.ms > 0 && r.ms < T).map((r) => ({ d: r.d, name: r.font || waterNameAt(r.d) })),
     stations: stations(), picks: picksNow(), wps: S.wps.map((w) => ({ d: w.d, name: w.name, type: w.type })),
     ele: (d) => R.pointAt(S.track.points, d).es,
@@ -2204,7 +2229,7 @@ function renderRest() {
   let wxHtml;
   if (S.wxErr) wxHtml = `<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
   else if (!S.along) wxHtml = '<p class="hint">Cargando la previsión…</p>';
-  else wxHtml = `<label class="check"><input type="checkbox" id="bgprof" ${S.bgProfile ? 'checked' : ''}> Perfil de la ruta de fondo</label>
+  else wxHtml = `${wxStaleNote()}<label class="check"><input type="checkbox" id="bgprof" ${S.bgProfile ? 'checked' : ''}> Perfil de la ruta de fondo</label>
     <div id="wcharts">${chartsHtml()}</div>
     <details class="fact"><summary><b>Ver la tabla</b></summary><div class="wrap-x"><table class="wx"><thead><tr><th>Hora</th><th>Km</th><th></th><th>Temp.</th><th>Lluvia</th><th>Viento (rachas)</th></tr></thead><tbody>
     ${S.along.filter((w) => w.wind !== undefined).map((w) => { const [ic, lab] = R.weatherLabel(w.code); return `<tr><td><b>${hm(w.eta)}</b></td><td class="k">${km(w.d)}</td><td title="${lab}">${ic}</td>
@@ -2682,7 +2707,7 @@ function renderQuick() {
   const MAXR = 8, shown = QV.all ? qv.rest : qv.rest.slice(0, MAXR), hidden = qv.rest.length - shown.length;
   const edit = (to, label) => `<button type="button" class="linkbtn qv-edit" data-act="qv-edit" data-to="${to}" aria-label="Editar ${label}">Editar</button>`;
   const rowHtml = (r) => { const { ttl, det } = hrText(r); return `<li class="qv-row${r.next ? ' next' : ''} qv-${r.kind}"><span class="qv-km num">${km(r.d)}<small> km</small></span><span class="qv-h num">${hm(at(r.d))}</span><div class="qv-t"><b>${ttl}</b>${det ? `<small>${det}</small>` : ''}${r.next ? '<em class="qv-nx">Siguiente</em>' : ''}</div></li>`; };
-  const banner = qv.mode === 'during' ? '<p class="qv-ban">En marcha · según el plan, no por GPS</p>' : qv.mode === 'after' ? '<p class="qv-ban">La salida ya ha terminado</p>' : '';
+  const banner = wxStaleNote() + (qv.mode === 'during' ? '<p class="qv-ban">En marcha · según el plan, no por GPS</p>' : qv.mode === 'after' ? '<p class="qv-ban">La salida ya ha terminado</p>' : '');
   let food = '';
   if (S.feeding) {
     const tot = R.fuelTotals(tomas, foodsById(), T, { gph: S.gph, drink: drinkObj() }), bg = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'sin bidones', ua = usedWaterNow();

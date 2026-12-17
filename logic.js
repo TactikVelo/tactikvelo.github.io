@@ -1460,18 +1460,63 @@ export function hourlyRows(along, { max = 8 } = {}) {
   const keep = pick.length > max ? pick.filter((_, k) => k === 0 || k === pick.length - 1 || k % Math.ceil(pick.length / max) === 0).slice(0, max) : pick;
   return keep.map((i) => ({ eta: a[i].eta, d: a[i].d, temp: a[i].temp, feels: a[i].feels, rainProb: a[i].rainProb ?? 0, wind: a[i].wind, kind: a[i].rel?.kind || 'lateral' }));
 }
-const QV_DROP = new Set(['climb', 'climb-top']);
-const QV_WP = new Set(['avit', 'oficial', 'agua']);
+const QV_DROP = new Set(['climb']);
+const QV_WP = new Set(['avit', 'oficial', 'agua', 'bar', 'reagrupa']);
 /**
  * Filas de la vista rápida: la hoja de ruta sin repechos, cimas ni waypoints que no sean de agua o comida.
  * Con la salida en marcha (`now` entre la salida y la llegada) separa lo ya pasado de lo que queda y marca la siguiente.
  * Las filas llevan `ms` (milisegundos desde la salida) puestos por quien llama.
  */
-export function quickView({ rows = [], now = null, start = 0, total = 0 } = {}) {
+export function quickView({ rows = [], now = null, start = 0, total = 0, posD = null } = {}) {
   const keep = rows.filter((r) => !QV_DROP.has(r.kind) && (r.kind !== 'wp' || QV_WP.has(r.type)));
   const mode = now === null || now < start ? 'before' : now > start + total ? 'after' : 'during';
   const elapsed = mode === 'during' ? now - start : -1;
-  const done = mode === 'after' ? keep.length : mode === 'during' ? keep.filter((r) => r.ms < elapsed).length : 0;
-  const rest = keep.slice(done).map((r, i) => (mode === 'during' && i === 0 ? { ...r, next: true } : r));
+  const byPos = posD !== null && Number.isFinite(posD) && mode !== 'after'; // con GPS manda dónde estás, no el reloj
+  const done = mode === 'after' ? keep.length : byPos ? keep.filter((r) => r.d < posD - 100).length : mode === 'during' ? keep.filter((r) => r.ms < elapsed).length : 0;
+  const rest = keep.slice(done).map((r, i) => (i === 0 && (mode === 'during' || byPos) ? { ...r, next: true } : r));
   return { mode, done, rest };
+}
+
+/** Reparte las filas por hora de marcha y les pone los hidratos de esa hora (los de fuelTotals, que cuentan también la bebida) frente a su objetivo. */
+export function qvHours(rows = [], hours = []) {
+  const H = Math.max(1, hours.length || 1), by = [];
+  for (const r of rows) { const h = Math.min(H - 1, Math.max(0, Math.floor((r.ms || 0) / 3600000))); (by[h] ||= { h, rows: [] }).rows.push(r); }
+  return by.filter(Boolean).map((g) => ({ ...g, hc: hours[g.h]?.hc ?? null, target: hours[g.h]?.target ?? null }));
+}
+/** Resumen del tiempo de la salida en una línea: temperatura, viento (y % de cara) y lluvia. */
+export function wxSummary(along = []) {
+  const a = (along || []).filter((w) => w.wind !== undefined);
+  if (!a.length) return null;
+  const t = a.map((w) => w.temp).filter(Number.isFinite);
+  return { tmin: t.length ? Math.min(...t) : null, tmax: t.length ? Math.max(...t) : null, wind: Math.max(...a.map((w) => w.wind)), head: Math.round((a.filter((w) => w.rel?.kind === 'cara').length / a.length) * 100), rain: Math.max(...a.map((w) => w.rainProb ?? 0)) };
+}
+/** Lo próximo que toca: la siguiente toma, el siguiente agua y la siguiente subida, por orden de kilómetro. */
+export function nextUp(rest = [], n = 3) {
+  const isToma = (r) => r.kind === 'toma' || (r.kind === 'station' && r.items?.length);
+  const isWater = (r) => r.kind === 'refill' || r.kind === 'pick' || (r.kind === 'station' && r.water) || (r.kind === 'wp' && r.type === 'agua');
+  const isClimb = (r) => r.kind === 'climb-start';
+  return [['toma', rest.find(isToma)], ['agua', rest.find(isWater)], ['subida', rest.find(isClimb)]].filter(([, r]) => r).map(([type, row]) => ({ type, row })).sort((a, b) => a.row.d - b.row.d).slice(0, n);
+}
+/**
+ * Dónde estás sobre la ruta a partir de un punto GPS. Devuelve { d, off, outside }.
+ * - Solo cuentan los puntos de la ruta a menos de `maxOff` m. Si no hay ninguno, `outside` y la `d` del más cercano.
+ * - Con una posición anterior (`prevD`) se busca en una ventana que crece con el tiempo (a 60 km/h como mucho), así
+ *   al sacar el móvil del bolsillo 30 min después no se queda «fuera de ruta»; si ahí no hay nada, se busca en toda.
+ * - En una ida y vuelta, entre los puntos cercanos manda el que toca según el reloj (`expectD`).
+ */
+export function routePos(points, lat, lon, { prevD = null, dtMs = 0, expectD = null, maxOff = 300 } = {}) {
+  if (!points?.length) return null;
+  const k = Math.cos(rad(lat)), M = 111320, off = (p) => Math.hypot((p.lat - lat) * M, (p.lon - lon) * k * M);
+  let near = null, nearOff = Infinity; const cand = [];
+  for (const p of points) { const o = off(p); if (o < nearOff) { nearOff = o; near = p; } if (o <= maxOff) cand.push({ d: p.d, o }); }
+  if (!cand.length) return { d: near.d, off: nearOff, outside: true };
+  let pool = cand, win = false;
+  if (prevD !== null && Number.isFinite(prevD)) {
+    const lo = prevD - 1000, hi = prevD + (Math.max(0, dtMs) / 1000) * 16.7 + 1000, w = cand.filter((c) => c.d >= lo && c.d <= hi);
+    if (w.length) { pool = w; win = true; }
+  }
+  let best = pool[0];
+  if (!win && Number.isFinite(expectD)) { for (const c of pool) if (Math.abs(c.d - expectD) < Math.abs(best.d - expectD)) best = c; }
+  else for (const c of pool) if (c.o < best.o) best = c;
+  return { d: best.d, off: best.o, outside: false };
 }
