@@ -81,7 +81,7 @@ details.fact p { margin: .4rem 0 0; font-size: .9rem; color: var(--muted); }
 .types button { font: inherit; text-align: left; padding: .55rem .6rem; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--card); color: var(--text); cursor: pointer; }
 .types button.on { border: 2px solid var(--accent); background: var(--accent-2); font-weight: 700; }
 dialog .dlg { padding: 1rem 1.1rem 1.2rem; }
-dialog .dlg h3 { display: flex; justify-content: space-between; align-items: center; }
+dialog .dlg h3 { display: flex; justify-content: space-between; align-items: center; font: 700 1.2rem/1.15 var(--font-display); font-stretch: 78%; letter-spacing: .04em; text-transform: uppercase; }
 .hint-map { position: absolute; z-index: 500; top: 10px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--on-accent); padding: .4rem .8rem; border-radius: var(--r-s); font-size: .85rem; font-weight: 600; }
 .map-wrap { position: relative; }
 .foot { margin: 2.5rem 0 1rem; font-size: .8rem; color: var(--muted); }
@@ -103,7 +103,7 @@ details.more summary { cursor: pointer; font-weight: 700; }
 details.more[open] > summary { margin-bottom: .4rem; }
 label.inline { flex-direction: row; align-items: center; gap: .4rem; font-weight: 600; }
 label.inline input { width: auto; flex: 1; min-width: 4rem; }
-.toma-ed { border: 1px solid var(--line); border-left: 4px solid #e6c229; border-radius: var(--r); padding: .6rem .7rem; margin: .6rem 0; background: var(--card); }
+.toma-ed { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .6rem 0; margin: .6rem 0; background: none; }
 .toma-ed .row { margin: .3rem 0; }
 .toma-ed .dot { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #e6c229; color: #111; font-weight: 700; display: grid; place-items: center; }
 .toma-ed select { width: auto; }

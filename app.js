@@ -502,7 +502,7 @@ async function installApp() {
     try { ev.prompt(); await ev.userChoice; return; } catch { /* sin aviso del navegador: instrucciones */ }
   }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  dialog.innerHTML = `<div class="dlg"><h3>Instalar TactikVelo <button class="linkbtn" data-act="close">✕</button></h3>
+  dialog.innerHTML = `<div class="dlg"><h3>Instalar TactikVelo <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     ${ios ? `<ol class="steps"><li><span class="num">01</span><span>Abre esta página en <b>Safari</b>.</span></li><li><span class="num">02</span><span>Toca <b>Compartir</b> (el cuadrado con la flecha).</span></li><li><span class="num">03</span><span>Elige <b>Añadir a pantalla de inicio</b>.</span></li></ol>`
       : `<ol class="steps"><li><span class="num">01</span><span>Abre esta página en <b>Chrome</b>.</span></li><li><span class="num">02</span><span>Toca el menú <b>⋮</b> de arriba a la derecha.</span></li><li><span class="num">03</span><span>Elige <b>Instalar aplicación</b> (o «Añadir a pantalla de inicio»).</span></li></ol>`}
     <p class="hint">Si usas otro navegador y no aparece, prueba con Chrome (Android) o Safari (iPhone).</p>
@@ -2171,7 +2171,7 @@ function tomaSheet(i) {
   const tk = feeding()[i];
   if (!tk) return;
   const timeOpts = (sel) => { let o = ''; for (let m = 5; m * 60000 < S.tl.total; m += 5) { const ms = m * 60000; o += `<option value="${ms}" ${Math.abs(ms - sel) < 150000 ? 'selected' : ''}>${hm(S.start + ms)}</option>`; } return o; };
-  dialog.innerHTML = `<div class="dlg sheet"><h3>Toma ${i + 1} · km ${km(tk.d)} <button class="linkbtn" data-act="close">✕</button></h3>
+  dialog.innerHTML = `<div class="dlg sheet"><h3>Toma ${i + 1} · km ${km(tk.d)} <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     <label class="inline">A las <select data-tomatime="${i}">${timeOpts(tk.ms)}</select></label>
     <ul class="mini-list">${tk.items.map((it, j) => `<li><div><b>${it.food?.icon || ''} ${esc(it.food?.name || '?')}</b><small class="muted">${it.food?.hc || 0} g HC${it.food?.na ? ` · ${it.food.na} mg sodio` : ''}${it.food?.caf ? ` · ${it.food.caf} mg cafeína` : ''}</small></div>
       ${it.id === R.AVIT_FOOD.id ? '' : `<span class="stepper"><button class="icon-btn" data-act="toma-item" data-i="${i}" data-j="${j}" data-n="-1">−</button><b>${it.n}</b><button class="icon-btn" data-act="toma-item" data-i="${i}" data-j="${j}" data-n="1">+</button></span>`}</li>`).join('')}</ul>
@@ -2183,7 +2183,7 @@ function tomaSheet(i) {
 /** Editor de la despensa: gramos de cada alimento, usarlo o no, añadir los tuyos y volver a los de fábrica. */
 function pantrySheet() {
   const keep = dialog.querySelector('.sheet')?.scrollTop || 0;
-  dialog.innerHTML = `<div class="dlg sheet"><h3>Alimentos y gramos <button class="linkbtn" data-act="close">✕</button></h3>
+  dialog.innerHTML = `<div class="dlg sheet"><h3>Alimentos y gramos <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     <p class="hint">Pon los valores de tu marca (vienen en el envase). HC = hidratos de carbono por unidad. Los cambios valen para el plan automático; las tomas que ya has cambiado a mano guardan los valores que tenían.</p>
     <div class="pantry-ed">${pantry().map((f) => `<div class="pe"><span class="fi">${f.icon}</span><input class="pe-name" maxlength="30" data-pf="${esc(f.id)}" data-k="name" value="${esc(f.name)}" aria-label="Nombre">
       ${f.kind === 'bebida' ? '' : `<label class="pe-on"><input type="checkbox" data-pon="${esc(f.id)}" ${f.on ? 'checked' : ''}> Lo llevo</label>`}
@@ -2411,7 +2411,7 @@ function tuboData() {
     footer: `TactikVelo · ${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` };
 }
 async function openSheet(kind) {
-  const sh = SHEETS[kind], head = `<h3>${sh.title} <button class="linkbtn" data-act="close">✕</button></h3>`;
+  const sh = SHEETS[kind], head = `<h3>${sh.title} <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>`;
   dialog.innerHTML = `<div class="dlg">${head}<p class="hint">Preparando la imagen…</p></div>`;
   if (!dialog.open) dialog.showModal();
   try {
@@ -2465,7 +2465,7 @@ async function sharedFromHash() {
     SHARED = { plan: await R.decodePlan(m[1]), code: m[1] };
   } catch (e) { history.replaceState(null, '', location.pathname + location.search); return toast(`No se ha podido abrir el enlace: ${e.message}`, true); }
   const pl = SHARED.plan;
-  dialog.innerHTML = `<div class="dlg"><h3>Plan compartido <button class="linkbtn" data-act="close">✕</button></h3>
+  dialog.innerHTML = `<div class="dlg"><h3>Plan compartido <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     <p><b>${esc(pl.name)}</b></p>
     <p class="muted">${nf1.format(pl.km)} km · salida ${dayName(pl.start)} ${new Date(pl.start).toLocaleDateString('es-ES')} a las ${hm(pl.start)}${pl.wps.length ? ` · ${pl.wps.length} aviso${pl.wps.length > 1 ? 's' : ''}` : ''}</p>
     <p class="hint">Se abrirá como una ruta nueva en este dispositivo; no cambia las que ya tienes.</p>
@@ -2482,7 +2482,7 @@ function openShared() {
 // ---------- Ficha para compartir ----------
 const CARD = { blob: null, url: '' };
 async function openCard() {
-  dialog.innerHTML = '<div class="dlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close">✕</button></h3><p class="hint">Preparando la imagen…</p></div>';
+  dialog.innerHTML = '<div class="dlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><p class="hint">Preparando la imagen…</p></div>';
   if (!dialog.open) dialog.showModal();
   const t = S.track, end = S.start + S.tl.total;
   const lines = [
@@ -2507,7 +2507,7 @@ async function openCard() {
     if (CARD.url) URL.revokeObjectURL(CARD.url);
     CARD.blob = blob; CARD.url = URL.createObjectURL(blob);
     if (!dialog.open) return;
-    dialog.innerHTML = `<div class="dlg cardlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close">✕</button></h3>
+    dialog.innerHTML = `<div class="dlg cardlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
       ${tiles ? '' : '<p class="hint">No se ha podido cargar el fondo del mapa (sin conexión con OpenStreetMap): la ruta sale sobre fondo liso.</p>'}
       <div class="cardprev"><img src="${CARD.url}" alt="Ficha de la ruta: mapa con el viento, perfil y tiempo"></div>
       <button class="btn wa block" data-act="card-share">Compartir${S.exp.cardgpx ? ' con el .gpx' : ''}</button>
@@ -2516,7 +2516,7 @@ async function openCard() {
       <button class="btn block" data-act="tubo">${ic('clip')} Chuleta de tubo: qué tomar y dónde</button>
       <button class="btn block" data-act="link-share">${ic('link')} Compartir el enlace del plan</button></div>`;
   } catch (e) {
-    dialog.innerHTML = `<div class="dlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close">✕</button></h3><p class="warn">No se ha podido crear la imagen (${esc(e.message)}).</p></div>`;
+    dialog.innerHTML = `<div class="dlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><p class="warn">No se ha podido crear la imagen (${esc(e.message)}).</p></div>`;
   }
 }
 const cardName = () => `${S.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta'}.png`;
@@ -2538,7 +2538,7 @@ async function shareCard() {
 
 function wpDialog(d) {
   let type = 'avit';
-  dialog.innerHTML = `<form class="dlg" method="dialog" id="wpform"><h3>Nuevo waypoint <small class="muted">km ${km(d)}</small> <button type="button" class="linkbtn" data-act="close">✕</button></h3>
+  dialog.innerHTML = `<form class="dlg" method="dialog" id="wpform"><h3>Nuevo waypoint <small class="muted">km ${km(d)}</small> <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     <p class="hint">Qué hay en este punto</p>
     <div class="types">${WP_TYPES.map(([id, ic, lab]) => `<button type="button" data-type="${id}" class="${id === type ? 'on' : ''}">${ic} ${lab}</button>`).join('')}</div>
     <label>Nombre del aviso<input id="wpname" maxlength="15" value="Avituallamiento"></label>
