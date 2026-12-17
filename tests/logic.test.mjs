@@ -1533,3 +1533,19 @@ test('inventory: cuenta las tomas que no van en los bolsillos (paradas y solo be
   const r = R.inventory({ tomas, totalMs: 3 * 3600000, gph: 60 });
   assert.deepEqual(r.plan, { tomas: 4, carried: 2, parada: 1, bebida: 1 });
 });
+
+test('fuelPlan no deja tomas vacías y el inventario cuadra con las tomas (cada toma con comida va a un bolsillo)', async () => {
+  const raw = await ejemplo(), tr = R.buildTrack(raw.points || raw), tl = R.timeline(tr.points, { flatKmh: 14 });
+  const foods = [{ id: 'datil', name: 'Dátiles (3)', kind: 'solido', hc: 48, na: 0, caf: 0 }, { id: 'mio-guay', name: 'Guayaba XL', kind: 'solido', hc: 40, na: 0, caf: 0 }];
+  const tomas = R.fuelPlan(tr.points, tl.t, { gph: 80, everyMin: 30, smart: true, foods });
+  assert.ok(tomas.length >= 8 && tomas.every((x) => x.items.length > 0), 'sin tomas vacías');
+  const byId = Object.fromEntries(foods.map((f) => [f.id, f]));
+  const inv = R.inventory({ tomas: tomas.map((x) => ({ ...x, items: x.items.map((i) => ({ ...i, food: byId[i.id] })) })), bottles: [], totalMs: tl.total, gph: 80 });
+  const piezas = tomas.reduce((a, x) => a + x.items.reduce((b, i) => b + i.n, 0), 0);
+  assert.equal(inv.pockets.flatMap((p) => p.items).reduce((a, i) => a + i.n, 0), piezas, 'cada pieza del plan está en un bolsillo');
+  assert.equal(inv.plan.tomas, inv.plan.carried);
+  // aunque el alimento ya no esté en la despensa, no desaparece del inventario
+  const sinFicha = R.inventory({ tomas: [{ ms: 600000, items: [{ id: 'xx', n: 2, name: 'Membrillo', hc: 30 }] }], totalMs: 3600000, gph: 30 });
+  assert.equal(sinFicha.pockets[0].items[0].n, 2);
+  assert.equal(R.inventory({ tomas: [{ ms: 1, items: [{ id: R.AVIT_FOOD.id, n: 1, hc: 60 }] }], totalMs: 3600000, gph: 80 }).totals.stopHc, 60);
+});

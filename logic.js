@@ -838,6 +838,8 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
     out.push({ ms: tm.ms, d: tm.d, moved: tm.moved, ...(tm.why ? { why: tm.why } : {}), ...(tm.stuck ? { stuck: tm.stuck } : {}), items, ...(tm.station ? { station: tm.station.name || '' } : {}) });
   });
   if (usePat) return out;
+  // una toma sin alimento (ya cubierto lo que tocaba, o sin unidades que llevar) no es una toma: no se cuenta ni se enseña
+  for (let i = out.length - 1; i >= 0; i--) if (!out[i].items.length && !out[i].station) out.splice(i, 1);
   // sales: con objetivo de sodio (mg/h), se añade una pastilla cuando lo que llevas (comida y bebida) va por debajo de lo que toca;
   // sin objetivo, cada 60 min con calor y cada 90 si no. Siempre junto a la toma más cercana y con tope de unidades.
   const salt = foods.find((f) => f.kind === 'sales');
@@ -2034,8 +2036,11 @@ export function mergeGear(prev, items, day) {
 export function inventory({ tomas = [], bottles = [], picks = [], sachets = null, totalMs = 0, gph = 0, firstStopMs = null } = {}) {
   const H = 3600000, hr = (ms) => Math.floor(ms / H) + 1;
   const all = (tomas || []).filter((tk) => (tk.items || []).length);
-  const skipped = { parada: all.filter((tk) => tk.items.every((it) => it.id === AVIT_FOOD.id)).length, bebida: all.filter((tk) => tk.items.every((it) => it.id !== AVIT_FOOD.id && (!it.food || it.food.kind === 'bebida' || !(it.n > 0)))).length };
-  const solid = (tomas || []).map((tk) => ({ ms: tk.ms, items: (tk.items || []).filter((it) => it.id !== AVIT_FOOD.id && it.food && it.food.kind !== 'bebida' && it.n > 0) })).filter((tk) => tk.items.length).sort((a, b) => a.ms - b.ms);
+  const stopHc = Math.round(all.reduce((a, tk) => a + tk.items.filter((it) => it.id === AVIT_FOOD.id).reduce((b, it) => b + (it.hc || 0), 0), 0));
+  const skipped = { parada: all.filter((tk) => tk.items.every((it) => it.id === AVIT_FOOD.id)).length, bebida: all.filter((tk) => tk.items.every((it) => it.id !== AVIT_FOOD.id && (it.food?.kind === 'bebida' || !(it.n > 0)))).length };
+  // un alimento sin ficha (borrado de la despensa) se cuenta igual, con lo que traía la toma: no se pierde del inventario
+  const asFood = (it) => it.food || { id: it.id, name: it.name || 'Alimento', hc: it.hc || 0, na: it.na || 0, kind: 'solido' };
+  const solid = (tomas || []).map((tk) => ({ ms: tk.ms, items: (tk.items || []).filter((it) => it.id !== AVIT_FOOD.id && asFood(it).kind !== 'bebida' && it.n > 0).map((it) => ({ ...it, food: asFood(it) })) })).filter((tk) => tk.items.length).sort((a, b) => a.ms - b.ms);
   // corte por la mitad de los gramos, en el hueco más grande que quede cerca de ese punto
   let cut = solid.length;
   if (solid.length >= 2) {
@@ -2065,7 +2070,7 @@ export function inventory({ tomas = [], bottles = [], picks = [], sachets = null
   const loaded = Math.round(bikeHc + pocketHc), loadedNa = Math.round(bikeNa + pocketNa);
   const warn = gph > 0 && loaded < objectiveUp * 0.9
     ? `Con lo que llevas cubres ${loaded} g de hidratos y hasta ${hasPart ? 'el primer avituallamiento' : 'la meta'} necesitas ${objectiveUp} g.` : '';
-  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], plan: { tomas: all.length, carried: solid.length, ...skipped }, totals: { hc: loaded, na: loadedNa, objective, objectiveUp, partial: hasPart }, warn };
+  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], plan: { tomas: all.length, carried: solid.length, ...skipped }, totals: { hc: loaded, na: loadedNa, objective, objectiveUp, partial: hasPart, stopHc, rest: Math.max(0, objective - loaded - stopHc) }, warn };
 }
 
 // ---------- Chuleta de tubo: tiras a escala real ----------
