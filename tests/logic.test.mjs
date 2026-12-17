@@ -1750,3 +1750,51 @@ test('el contenedor #rest no lleva data-view: el manejador de los botones de vis
   assert.ok(!css.includes('#rest[data-view'), 'el CSS de la vista rápida usa data-vista');
   assert.ok(css.includes('#rest[data-vista="rapida"]'));
 });
+
+test('servicios: tipos, consulta por trozos con la polilínea y recorte de nodos, vías y relaciones', async () => {
+  const R = await import('../logic.js');
+  assert.deepEqual(['cafe', 'bar', 'pub', 'restaurant'].map((a) => R.serviceKind({ amenity: a })), ['bar', 'bar', 'bar', 'bar']);
+  assert.equal(R.serviceKind({ amenity: 'toilets' }), 'wc'); assert.equal(R.serviceKind({ tourism: 'alpine_hut' }), 'refugio');
+  assert.equal(R.serviceKind({ shop: 'bicycle' }), 'taller'); assert.equal(R.serviceKind({ shop: 'bakery' }), 'tienda');
+  assert.equal(R.serviceKind({ amenity: 'bank' }), null); assert.equal(R.serviceKind({ shop: 'clothes' }), null); assert.equal(R.serviceKind(), null);
+  const tr = R.buildTrack(Array.from({ length: 2001 }, (_, i) => ({ lat: 41.9, lon: 0.19 + (i * 50) / 82900, ele: 300 })));   // 100 km
+  const qs = R.servicesQuery(tr.points);
+  assert.equal(qs.length, 3, '100 km en trozos de 40 km');
+  assert.ok(qs.every((q) => q.includes('around:400,') && q.includes('out center tags') && !q.includes('(41.')), 'con la polilínea, no con recuadros');
+  assert.ok(qs[0].split(',').length < 700, 'la consulta no se hace enorme');
+  const lon = (km) => 0.19 + (km * 1000) / 82900, lat = 41.9;
+  const els = [
+    { type: 'node', id: 1, lat: lat + 0.0005, lon: lon(10), tags: { amenity: 'cafe', name: 'Bar Pepe', opening_hours: 'Mo-Su 08:00-20:00' } },
+    { type: 'way', id: 2, center: { lat: lat + 0.001, lon: lon(20) }, tags: { shop: 'supermarket', name: 'Súper X' } },
+    { type: 'node', id: 3, lat: lat + 0.0003, lon: lon(30), tags: { amenity: 'toilets' } },
+    { type: 'node', id: 4, lat: lat + 0.05, lon: lon(40), tags: { amenity: 'cafe', name: 'Lejos' } },
+    { type: 'node', id: 5, lat: lat, lon: lon(50), tags: { amenity: 'bank', name: 'Banco' } },
+    { type: 'node', id: 1, lat: lat + 0.0005, lon: lon(10), tags: { amenity: 'cafe', name: 'Bar Pepe' } },
+  ];
+  const trimmed = R.trimServices(els, tr.points);
+  assert.deepEqual(trimmed.map((x) => x.i).sort(), ['node1', 'node3', 'way2'], 'sin lejanos, sin otros tipos, sin repetidos; incluye vías y baños sin nombre');
+  assert.equal(trimmed.find((x) => x.i === 'node1').h, 'Mo-Su 08:00-20:00', 'el horario se guarda tal cual');
+  assert.equal(trimmed.find((x) => x.i === 'node3').n, undefined);
+  const list = R.parseServices(trimmed, tr.points);
+  assert.deepEqual(list.map((x) => Math.round(x.d / 1000)), [10, 20, 30]); assert.equal(list[2].name, 'Baños'); assert.equal(list[2].named, false);
+  assert.ok(list.every((x) => x.off < 400));
+  const many = Array.from({ length: 300 }, (_, i) => ({ type: 'node', id: 100 + i, lat: lat + 0.0001, lon: lon(1 + i * 0.1), tags: { amenity: 'cafe', name: `Bar ${i}` } }));
+  assert.equal(R.trimServices(many, tr.points).length, 150, 'tope por tipo');
+});
+
+test('servicios: el tope por tipo se aplica una vez a toda la ruta, no por trozo', () => {
+  const pts = Array.from({ length: 200 }, (_, i) => ({ lat: 41.9, lon: 0.2 + i * 0.001, ele: 300, d: i * 83 }));
+  const mk = (n, base) => Array.from({ length: n }, (_, i) => ({ type: 'node', id: base + i, lat: 41.9 + (i % 5) * 0.0002, lon: 0.2 + (i % 150) * 0.001, tags: { amenity: 'toilets' } }));
+  const a = R.trimServices(mk(120, 1000), pts, { cap: false }), b = R.trimServices(mk(120, 2000), pts, { cap: false });
+  assert.equal(a.length, 120, 'sin tope por trozo');
+  const all = R.capServices([...a.map((x) => ({ ...x, off: 5 })), ...b.map((x) => ({ ...x, off: 5 }))]);
+  assert.ok(all.length <= 80, 'tope de baños (80) sobre el total, no 80 por trozo');
+  assert.ok(all.every((x) => !('off' in x)), 'se guarda sin el desvío');
+});
+
+test('servicios: con un tramo elegido se descartan los que quedan fuera de él', () => {
+  const pts = Array.from({ length: 100 }, (_, i) => ({ lat: 41.9, lon: 0.2 + i * 0.001, ele: 300, d: i * 83 }));
+  const items = [{ i: 'node1', la: 41.9002, lo: 0.25, k: 'bar', n: 'Dentro' }, { i: 'node2', la: 41.9002, lo: 0.9, k: 'bar', n: 'Fuera' }];
+  const r = R.parseServices(items, pts);
+  assert.deepEqual(r.map((x) => x.name), ['Dentro']);
+});

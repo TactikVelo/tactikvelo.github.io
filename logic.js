@@ -2248,3 +2248,65 @@ export function mudRisk(mm) {
 export const QUICK_HIDDEN = ['f-plan', 'f-despensa', 'f-hora', 'f-reparto', 'f-tomas', 'f-paradas', 'f-totales', 'f-enlace', 'compare'];
 /** ¿Esconde la vista rápida este bloque? (`key` es su data-sec, p. ej. «f-despensa»). */
 export const quickHides = (key) => QUICK_HIDDEN.includes(key);
+
+// ---------- Servicios cerca de la ruta (bares, tiendas, taller de bici, baños, refugios) ----------
+/** Tipos de servicio, con su nombre en pantalla. */
+export const SERVICE_KINDS = { bar: 'Bar o cafetería', tienda: 'Tienda', taller: 'Taller de bici', wc: 'Baños', refugio: 'Refugio' };
+const SERVICE_CAP = { bar: 150, tienda: 100, taller: 60, wc: 80, refugio: 60 };   // tope por tipo y ruta: lo que se guarda en el móvil queda pequeño
+/** Tipo de servicio de un elemento de OpenStreetMap según sus etiquetas, o null si no es de los que buscamos. */
+export function serviceKind(tags = {}) {
+  const a = tags.amenity, s = tags.shop, t = tags.tourism;
+  if (a === 'cafe' || a === 'bar' || a === 'pub' || a === 'restaurant') return 'bar';
+  if (a === 'toilets') return 'wc';
+  if (a === 'shelter' || t === 'alpine_hut' || t === 'wilderness_hut') return 'refugio';
+  if (s === 'bicycle') return 'taller';
+  if (s === 'supermarket' || s === 'convenience' || s === 'bakery') return 'tienda';
+  return null;
+}
+/**
+ * Consultas de Overpass para los servicios: una por trozo de la ruta (`chunk` m) y con la polilínea del propio track (`around`),
+ * no con recuadros: en una ruta en diagonal un recuadro de 40 km abarca pueblos enteros y el servidor da tiempo agotado.
+ * `around` mide la distancia al segmento entre puntos, así que basta un punto cada 500 m. Aparte de la de fuentes, para que un fallo aquí no se lleve por delante las fuentes ni los nombres de los puertos.
+ */
+export function servicesQuery(points, { chunk = 40000, radius = 400, step = 500 } = {}) {
+  const total = points[points.length - 1].d, out = [];
+  for (let d0 = 0; d0 < total; d0 += chunk) {
+    const d1 = Math.min(total, d0 + chunk), pts = [];
+    for (let d = d0; d < d1; d += step) { const p = pointAt(points, d); pts.push(`${p.lat.toFixed(5)},${p.lon.toFixed(5)}`); }
+    const e = pointAt(points, d1); pts.push(`${e.lat.toFixed(5)},${e.lon.toFixed(5)}`);
+    const ar = `(around:${radius},${pts.join(',')})`;
+    out.push(`[out:json][timeout:60];(nwr["amenity"~"^(cafe|bar|pub|restaurant|toilets|shelter)$"]${ar};nwr["shop"~"^(bicycle|supermarket|convenience|bakery)$"]${ar};nwr["tourism"~"^(alpine_hut|wilderness_hut)$"]${ar};);out center tags 1500;`);
+  }
+  return out;
+}
+/** Recorta lo que devuelve Overpass a lo que se guarda: [{ i, la, lo, k, n?, h? }] (id, coordenadas, tipo, nombre y horario tal cual, sin interpretarlo). Nodos, vías y relaciones. */
+export function trimServices(elements, points, { radius = 400, cap = true } = {}) {
+  const seen = new Set(), by = {};
+  for (const e of elements || []) {
+    const tags = e.tags || {}, k = serviceKind(tags), lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+    if (!k || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const key = `${e.type}${e.id}`;
+    if (seen.has(key)) continue; seen.add(key);
+    const p = pointAt(points, nearestD(points, lat, lon)), off = haversine(p.lat, p.lon, lat, lon);
+    if (off > radius) continue;
+    const it = { i: key, la: +lat.toFixed(5), lo: +lon.toFixed(5), k, off: Math.round(off) };
+    const n = osmName(tags); if (n) it.n = n.slice(0, 48);
+    if (tags.opening_hours) it.h = String(tags.opening_hours).slice(0, 80);
+    (by[k] ||= []).push(it);
+  }
+  const out = Object.values(by).flat();
+  return cap ? capServices(out) : out.map(({ off, ...it }) => it);
+}
+/** Tope por tipo sobre TODOS los servicios de la ruta (no por trozo): se quedan los más cercanos al track. */
+export function capServices(items) {
+  const by = {};
+  for (const it of items || []) (by[it.k] ||= []).push(it);
+  return Object.entries(by).flatMap(([k, list]) => list.sort((a, b) => (a.off ?? 0) - (b.off ?? 0)).slice(0, SERVICE_CAP[k] ?? 60)).map(({ off, ...it }) => it);
+}
+/** Los servicios guardados, con su km (`d`) y su desvío (`off`, m) sobre este track, de principio a fin. */
+export function parseServices(items, points, { radius = 450 } = {}) {
+  return (items || []).map((s) => {
+    const d = nearestD(points, s.la, s.lo), p = pointAt(points, d);
+    return { id: s.i, lat: s.la, lon: s.lo, kind: s.k, name: s.n || SERVICE_KINDS[s.k] || '', named: !!s.n, hours: s.h || '', d, off: haversine(p.lat, p.lon, s.la, s.lo) };
+  }).filter((v) => v.off <= radius).sort((a, b) => a.d - b.d);
+}

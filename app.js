@@ -92,7 +92,7 @@ const ic = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path 
 const S = {
   id: null, name: '', raw: null, reversed: false, track: null, climbs: [], samples: [], tl: null, etas: [], along: null,
   surf: null, sLoading: false, sErr: '', sProg: '',
-  eleSrc: 'file', dem: null, demLoading: false, demErr: '', fountains: null, fLoading: false, fErr: '',
+  eleSrc: 'file', dem: null, demLoading: false, demErr: '', fountains: null, fLoading: false, fErr: '', services: null, svLoading: false, svErr: '', svProg: '', svKind: 'todos', svQ: '', showServ: false,
   climbSel: null,
   start: paramStart() || defaultStart(), stage: 'setup', range: null, climbView: 'medianas', profColor: 'subidas',
   pace: { mode: 'speed', kmh: 27, pFlat: 200, pClimb: 220, rider: 72, bike: 8, terrain: 'road', stopsPH: 0 },
@@ -112,7 +112,7 @@ let map = null, mapLayer = null, arrowLayer = null, kmLayer = null, dirLayer = n
 function saveLast() {
   if (!S.id) return;
   store.set(K_LAST, { id: S.id, start: S.start, pace: S.pace, eleSrc: S.eleSrc, stage: S.stage, range: S.range, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
-    gph: S.gph, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showKm: S.showKm, feedOnMap: S.feedOnMap, zoomOn: S.zoomOn, zoomW: S.zoomW, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames });
+    gph: S.gph, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, zoomOn: S.zoomOn, zoomW: S.zoomW, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames });
 }
 function saveRecent(id, name, pts, dem = null) {
   let list = store.get(K_REC, []).filter((r) => r.id !== id);
@@ -342,12 +342,59 @@ async function fetchFountains(force = false) {
   // solo se guarda lo que sirve (agua a ≤ 600 m y nombres a ≤ 1,2 km del track, con las etiquetas justas): así no se llena el móvil
   const elements = R.trimOsm(json.elements || [], S.full.points);
   S.fountains = { at: Date.now(), elements };
+  delete cache[S.id];
   const all = { ...cache, [S.id]: S.fountains };
   const keys = Object.keys(all);
   while (keys.length > 10) delete all[keys.shift()];
   while (keys.length && !store.set(K_FONT, all)) delete all[keys.shift()];
   update();
 }
+/** Servicios cerca de la ruta (bares, tiendas, talleres, baños, refugios): consulta aparte de las fuentes y caché propia, para que un fallo aquí no pierda nada de lo otro. */
+const K_SERV = 'tv-servicios';
+let SV_TOK = 0;
+async function fetchServices(force = false) {
+  if (!S.full) return;
+  const id = S.id, cache = store.get(K_SERV, {}), have = cache[id];
+  if (have && !S.services) S.services = have; // lo guardado se ve siempre, aunque esté incompleto o no haya conexión
+  if (S.svLoading) return;
+  if (!force && have && !have.partial) { S.services = have; return update(); }
+  const qs = R.servicesQuery(S.full.points);
+  // si la caché es parcial solo se piden los trozos que faltaron (la partición es siempre la misma para una ruta)
+  const todo = have?.miss?.length && have.n === qs.length && !force ? have.miss : qs.map((_, k) => k);
+  if (navigator.onLine === false) { S.svErr = have ? 'Sin conexión: se ven los servicios que ya estaban guardados.' : 'Sin conexión: no se pueden buscar servicios ahora.'; return update(); }
+  const tok = ++SV_TOK, keep = have && todo.length < qs.length ? have.items : [], items = [...keep], bad = [];
+  S.svLoading = true; S.svErr = ''; S.svProg = ''; let lastErr = '';
+  if (S.stage === 'plan') renderRest(); // para que salga «buscando…» y no «aún no se han buscado»
+  for (let j = 0; j < todo.length; j++) {
+    if (tok !== SV_TOK || id !== S.id) return; // se ha abierto otra ruta o hay otra búsqueda en marcha: esta ya no cuenta
+    const k = todo[j];
+    S.svProg = `Buscando servicios en OpenStreetMap: trozo ${j + 1} de ${todo.length}…`; svStatus();
+    if (j) await sleep(1500); // sin prisa entre trozos: los servidores públicos limitan las consultas seguidas
+    const { json, error } = await overpass(qs[k], 60000);
+    if (tok !== SV_TOK || id !== S.id) return;
+    if (!json) { bad.push(k); lastErr = error; continue; }
+    items.push(...R.trimServices(json.elements || [], S.full.points, { cap: false }));
+  }
+  S.svLoading = false; S.svProg = '';
+  const seen = new Set(), uniq = R.capServices(items.filter((x) => !seen.has(x.i) && seen.add(x.i)));
+  if (bad.length && !uniq.length) { S.svErr = `No se han podido buscar los servicios. ${lastErr}.`; return update(); }
+  S.services = { at: Date.now(), items: uniq, ...(bad.length ? { partial: true, miss: bad, n: qs.length } : {}) };
+  if (bad.length) S.svErr = `Faltan servicios de ${bad.length === 1 ? 'un trozo' : `${bad.length} trozos`} de la ruta (${lastErr}). Pulsa «Volver a buscar»: solo se piden los que faltan.`;
+  delete cache[id]; // al final de la lista: si se llena el móvil se borran antes las rutas más viejas
+  const all = { ...cache, [id]: S.services }, keys = Object.keys(all);
+  while (keys.length > 10) delete all[keys.shift()];
+  while (keys.length && !store.set(K_SERV, all)) delete all[keys.shift()];
+  update();
+}
+let svMemo = null;
+const services = () => {
+  if (!S.services) return [];
+  if (svMemo && svMemo.src === S.services && svMemo.pts === S.track.points) return svMemo.list;
+  const list = R.parseServices(S.services.items, S.track.points);
+  svMemo = { src: S.services, pts: S.track.points, list };
+  return list;
+};
+function svStatus() { const el = document.getElementById('svstatus'); if (el) el.innerHTML = S.svProg ? `<em>${esc(S.svProg)}</em>` : ''; }
 /** Firme de la ruta (carretera, pista, sendero) desde OpenStreetMap, por trozos de ~30 km; se guarda por ruta y sentido. */
 const K_SURF = 'tv-superficie';
 const surfKey = () => `${S.id}|${S.reversed ? 'r' : 'n'}`;
@@ -639,9 +686,9 @@ function openRoute(name, points, settings = null) {
   SMART_UNDO = null;
   const pts = Array.isArray(points[0]) ? points : R.decimate(points, 4000);
   const id = settings?.id || `r${Date.now().toString(36)}`;
-  Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
+  Object.assign(S, { id, name, raw: pts, dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: (SV_TOK++, false), svKind: 'todos', svQ: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
   if (settings) {
-    for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
+    for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showServ', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
     migrateFuel();
     if (settings.flat && !settings.pace) S.pace = { ...S.pace, kmh: settings.flat }; // ajustes guardados por la versión anterior
     if (S.start < Date.now() - 8 * 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
@@ -774,7 +821,7 @@ function renderPlan() {
   headHeight();
   initMap();
   update();
-  fetchFountains().then(() => fetchSurface());
+  fetchFountains().then(() => fetchSurface()).then(() => fetchServices());
 }
 
 function update() {
@@ -1105,6 +1152,10 @@ function drawMap() {
   if (S.showFont) fountains().forEach((f) => {
     L.marker([f.lat, f.lon], { icon: L.divIcon({ className: '', iconSize: [22, 22], html: `<div class="cnum fuente">${ic('drop')}</div>` }) })
       .bindPopup(`<b>${esc(f.name || f.kind)}</b><br>km ${km(f.d)} · ${hm(at(f.d))}<br>${f.off < 30 ? 'En la ruta' : `A ${int(f.off)} m de la ruta`}`).addTo(mapLayer);
+  });
+  if (S.showServ) services().forEach((v) => {
+    L.marker([v.lat, v.lon], { icon: L.divIcon({ className: '', iconSize: [14, 14], html: `<div class="svdot k-${v.kind}"></div>` }) })
+      .bindPopup(`<b>${esc(v.name)}</b><br>${esc(R.SERVICE_KINDS[v.kind])} · km ${km(v.d)} · ${hm(at(v.d))}<br>${v.off < 30 ? 'En la ruta' : `A ${int(v.off)} m de la ruta`}${v.hours ? `<br>${esc(v.hours)}` : ''}`).addTo(mapLayer);
   });
   const s = P[0], e = P[P.length - 1];
   L.circleMarker([s.lat, s.lon], { radius: 7, color: css('--bg') || '#0B111E', weight: 3, fillColor: css('--text') || '#fff', fillOpacity: 1 }).bindTooltip('Salida').addTo(mapLayer);
@@ -1515,7 +1566,7 @@ function focusAtKeepZoom(d, d0, d1) { S.zoomLock = [d0, d1]; focusAt(d); S.zoomL
  * punto en el perfil y deja añadir un waypoint justo ahí.
  */
 /** Panel de capas del mapa y el punto en el botón cuando hay alguna apagada. */
-const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas']];
+const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['showServ', 'Servicios'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas']];
 function layersUi() {
   const lp = document.getElementById('layerpanel');
   if (lp) {
@@ -1684,6 +1735,30 @@ function fountainsPickerHtml() {
       ${list.length ? `<ul class="mini-list fuentes" id="fpick">${list.map(row).join('')}</ul>
       <p class="hint">Son las que alguien ha marcado como agua potable en OpenStreetMap: puede faltar alguna o estar cerrada. Las ves en el mapa y el perfil con la capa «Fuentes».</p>` : ''}`
       : (!S.fLoading && !S.fErr ? '<p class="hint">Aún no se han buscado.</p>' : '')}
+    </div></details>`;
+}
+
+function servicesPickerHtml() {
+  const all = services(), q = S.svQ.trim().toLowerCase(), rf = refillsNow();
+  const kinds = Object.keys(R.SERVICE_KINDS).filter((k) => all.some((v) => v.kind === k));
+  const list = all.filter((v) => S.svKind === 'todos' || v.kind === S.svKind);
+  const sum = S.services ? (all.length ? `${all.length} cerca` : 'ninguno') : S.svLoading ? 'buscando…' : 'sin buscar';
+  const row = (v) => {
+    const k = rf.findIndex((r) => Math.abs(r.d - v.d) <= 300), canFill = v.kind === 'bar' || v.kind === 'tienda';
+    const act = !canFill ? '' : k >= 0 ? `<button class="btn small" data-act="refill-del" data-i="${k}">Quitar relleno</button>` : `<button class="btn small" data-act="refill-add" data-d="${v.d}" data-name="${esc(v.name)}">Rellenar aquí</button>`;
+    const hide = q && !`${v.name} ${R.SERVICE_KINDS[v.kind]}`.toLowerCase().includes(q) ? ' hidden' : '';
+    return `<li class="tappable${k >= 0 ? ' used' : ''}"${hide}><button class="sv-item" data-act="fuente-go" data-d="${v.d}"><b>km ${km(v.d)} · ${esc(v.name)}</b><small class="muted">${hm(at(v.d))} · ${v.off < 30 ? 'en la ruta' : `a ${int(v.off)} m de la ruta`} · ${R.SERVICE_KINDS[v.kind].toLowerCase()}${v.hours ? ` · ${esc(v.hours)}` : ''}</small></button>${act}</li>`;
+  };
+  return `<details class="card2 sub fsub" data-sec="f-serv" ${isOpen('f-serv', false) ? 'open' : ''}><summary class="subhead"><h3>Servicios cerca de la ruta<small class="fsum">${sum}</small></h3><span class="ver">${verTxt('f-serv', false)}</span></summary><div class="cbody">
+    <p id="svstatus" class="hint">${S.svLoading && S.svProg ? `<em>${esc(S.svProg)}</em>` : ''}</p>
+    ${S.svErr ? `<p class="warn">${esc(S.svErr)}</p><button class="linkbtn" data-act="serv-reload">Volver a buscar</button>` : ''}
+    ${S.services ? `<p>${all.length ? `<b>${all.length}</b> sitio${all.length > 1 ? 's' : ''}` : 'Ningún sitio'} a menos de 400 m de la ruta <span class="muted">(OpenStreetMap, ${new Date(S.services.at).toLocaleDateString('es-ES')})</span>. <button class="linkbtn" data-act="serv-reload">Buscar de nuevo</button></p>
+      <p class="hint">Se guardan en este móvil: sirven sin conexión. Con la capa «Servicios» los ves en el mapa.</p>
+      ${all.length ? `<div class="seg tabs3 svkinds">${[['todos', `Todos (${all.length})`], ...kinds.map((k) => [k, `${R.SERVICE_KINDS[k]} (${all.filter((v) => v.kind === k).length})`])].map(([k, l]) => `<button type="button" data-act="serv-kind" data-k="${k}" class="${S.svKind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <input id="servq" class="svsearch" type="search" placeholder="Buscar por nombre" value="${esc(S.svQ)}" autocomplete="off">
+      <ul class="mini-list fuentes" id="spick">${list.map(row).join('')}</ul>
+      <p class="hint">Los bares y las tiendas pueden ser un sitio para rellenar el bidón; el resto es solo para saber dónde están.</p>` : ''}`
+      : (!S.svLoading && !S.svErr ? '<p class="hint">Aún no se han buscado.</p>' : '')}
     </div></details>`;
 }
 
@@ -1894,10 +1969,10 @@ function drinkToManual() {
   F.drinkMode = 'manual';
 }
 /** Añade un relleno en el km d (m). Devuelve false si ya hay uno, una parada con agua o un bidón a menos de 300 m. */
-function addRefillAt(dIn) {
+function addRefillAt(dIn, nameIn = '') {
   const F = fuel(), d = Math.max(0, Math.min(S.track.distance, dIn));
   if ([...refillsNow(), ...stationRefills(), ...picksNow()].some((r) => Math.abs(r.d - d) < 300)) return false;
-  const font = waterNameAt(d);
+  const font = nameIn || waterNameAt(d);
   F.refills.push({ ms: R.timeAt(S.track.points, S.tl.t, d), d, ...(font ? { font } : {}) }); F.refills.sort((x, y) => (x.d ?? 0) - (y.d ?? 0));
   return true;
 }
@@ -2400,6 +2475,7 @@ function fuelHtml(tomas) {
     <ul class="mini-list">${refillsNow().map((r, i) => `<li><div><b>${ic('drop')} ${r.font ? esc(r.font) : 'Relleno'}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(refillName())}</small></div><span class="unit"><input type="number" data-refkm="${i}" value="${(r.d / 1000).toFixed(1)}" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" aria-label="Km del relleno ${i + 1}" style="width:5rem"> km</span><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar el relleno ${i + 1}">✕</button></li>`).join('')}${stRef.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">${hm(S.start + x.ms)} · parada en el km ${km(x.d)}: se cuenta como relleno</small></div></li>`).join('')}</ul>
     ${!refillsNow().length && !stRef.length ? `<p class="hint">${drinkMode() === 'smart' ? 'Con tus bidones y tu ritmo no hace falta rellenar.' : 'Todavía no has marcado dónde rellenas. Añade una fuente o un km y la app calcula dónde se acaba el agua.'}</p>` : ''}
     ${fountainsPickerHtml()}
+    ${servicesPickerHtml()}
     <div class="refadd"><label>O en otro punto: km<span class="unit"><input id="refill-km" type="number" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" placeholder="p. ej. 40" style="width:5rem"> km</span></label>
       <button class="btn small" data-act="refill-pick">+ Añadir relleno</button></div>
 
@@ -2498,6 +2574,7 @@ function renderRest() {
 
   const name15 = S.name.slice(0, 15), usedF = usedFountains();
   const keepList = document.getElementById('fpick')?.scrollTop;
+  const sq = document.activeElement?.id === 'servq' ? { a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd } : null; // el campo se rehace: guardo el cursor
   el.innerHTML = `
     <details class="sec" id="sec-tiempo" data-sec="tiempo" ${S.open.tiempo ? 'open' : ''}><summary class="sechead"><span class="stepb">03</span><span class="sect"><b>Tiempo en la ruta</b><small>Viento, temperatura, lluvia, humedad y UV, kilómetro a kilómetro</small></span><span class="ver">${S.open.tiempo ? 'Cerrar' : 'Ver'}</span></summary>${wxHtml}${closeBtn('tiempo')}</details>
     <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${avit}${closeBtn('avit')}</details>
@@ -2544,6 +2621,7 @@ function renderRest() {
       ${calList().length ? `<p class="hint">Tienes ${calList().length} salida${calList().length > 1 ? 's' : ''} guardada${calList().length > 1 ? 's' : ''} para calibrar. <button class="linkbtn" data-act="cal-clear">Borrar el historial</button></p>` : ''}
     </details>`;
   if (keepList) { const fl = document.getElementById('fpick'); if (fl) fl.scrollTop = keepList; }
+  if (sq) { const q = document.getElementById('servq'); if (q) { q.focus({ preventScroll: true }); try { q.setSelectionRange(sq.a, sq.b); } catch {} } }
 }
 
 /** Selector «Puntos del track» del archivo: la ruta entera o simplificada para ciclocomputadores antiguos. */
@@ -3274,6 +3352,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'home') { closePfull(); S.track = null; S.id = null; renderHome(); window.scrollTo(0, 0); }
   else if (act === 'range-off') { setRange(null); }
   else if (act === 'fuentes-reload') fetchFountains(true);
+  else if (act === 'serv-reload') fetchServices(true);
+  else if (act === 'serv-kind') { S.svKind = b.dataset.k; renderRest(); }
   else if (act === 'fuente-go') { openProfile(); focusAt(+b.dataset.d); document.getElementById('profile').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (act === 'surf-reload') fetchSurface(true);
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
@@ -3382,7 +3462,7 @@ document.addEventListener('click', async (e) => {
     try { localStorage.setItem('pacing-route', JSON.stringify({ name: S.name || 'Mi ruta', pts: R.decimate(S.track.points, 3500) })); } catch { return toast('No se pudo pasar la ruta a Pacing'); }
     location.href = `${PACING_URL}?de=ruta`;
   }
-  else if (act === 'reverse') { SMART_UNDO = null; const off = S.range ? S.range[0] : 0, flip = (d) => S.full.distance - (d + off); S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.cursorD = null; S.tCursor = null; S.reversed = !S.reversed; if (S.fuel?.avoid) S.fuel.avoid = S.fuel.avoid.map(flip); for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: flip(w.d) })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
+  else if (act === 'reverse') { SMART_UNDO = null; const off = S.range ? S.range[0] : 0, flip = (d) => S.full.distance - (d + off); S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.cursorD = null; S.tCursor = null; S.reversed = !S.reversed; if (S.fuel?.avoid) S.fuel.avoid = S.fuel.avoid.map(flip); for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || r.font || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: flip(w.d) })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
   else if (act === 'addwp') setAdding(true);
   else if (act === 'cancelwp') setAdding(false);
   else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Rellenarás en ese avituallamiento'); } }
@@ -3503,7 +3583,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'fuel-refresh') { const F = fuel(); if (!F.tomas) return toast('El plan ya está al día con tu despensa'); if (!confirm('Se rehace el plan con los alimentos que llevas y se pierden los cambios que hayas hecho en las tomas. ¿Seguir?')) return; F.tomas = null; update(); toast('Plan rehecho con tu despensa'); }
   else if (act === 'refill-add') {
     const undo = manualTry();
-    if (!addRefillAt(+b.dataset.d)) { undo(); return toast('Ahí ya tienes un relleno o un bidón', true); }
+    if (!addRefillAt(+b.dataset.d, b.dataset.name || '')) { undo(); return toast('Ahí ya tienes un relleno o un bidón', true); }
     update(); toast('Relleno añadido: también irá como aviso al ciclocomputador');
   }
   else if (act === 'bring-add' || act === 'bring-del') {
@@ -3675,6 +3755,10 @@ document.addEventListener('change', (e) => {
   else if (t.id === 'chart-add' && t.value) { S.charts.push(t.value); saveLast(); renderCharts(); }
 });
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'servq') { // el filtro solo oculta filas: no se rehace la lista para no perder el foco del teclado
+    S.svQ = e.target.value; const q = S.svQ.trim().toLowerCase(), vs = services().filter((v) => S.svKind === 'todos' || v.kind === S.svKind);
+    document.querySelectorAll('#spick li').forEach((li, i) => { const v = vs[i]; li.hidden = !!(q && v && !`${v.name} ${R.SERVICE_KINDS[v.kind]}`.toLowerCase().includes(q)); });
+  }
   if (e.target.id === 'arrows') { S.arrowsKm = +e.target.value; document.getElementById('arrowsv').textContent = `${S.arrowsKm} km`; drawArrows(); saveLast(); } // sin rehacer el panel: así el dedo no pierde el deslizador
 });
 document.addEventListener('pointerdown', (e) => {
