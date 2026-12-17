@@ -347,7 +347,8 @@ async function overpass(query, timeoutMs = 75000, signal = null) {
 
 /** Fuentes de agua de OpenStreetMap a menos de 500 m (se guardan por ruta; «Buscar las más recientes» las vuelve a pedir). */
 const K_FONT = 'tv-osm3'; // fuentes y, en la misma consulta, collados, picos y poblaciones (puertos y perfil)
-store.del('tv-fuentes'); store.del('tv-osm2'); try { localStorage.removeItem('tv-theme'); } catch { /* sin almacenamiento */ } // el modo oscuro y «Modo sol» ya no existen; // cachés anteriores: sin ciudades ni habitantes
+store.del('tv-fuentes'); store.del('tv-osm2'); try { localStorage.removeItem('tv-theme'); } catch { /* sin almacenamiento */ } // el modo oscuro y «Modo sol» ya no existen
+// cachés anteriores: sin ciudades ni habitantes
 async function fetchFountains(force = false, sig = ROUTE_CTL.signal) {
   if (S.fLoading || !S.full) return;
   const id = S.id;
@@ -1183,8 +1184,8 @@ function drawMap() {
       .bindPopup(`<b>${esc(v.name)}</b><br>${esc(R.SERVICE_KINDS[v.kind])} · km ${km(v.d)} · ${hm(at(v.d))}<br>${v.off < 30 ? 'En la ruta' : `A ${int(v.off)} m de la ruta`}${v.hours ? `<br>${esc(v.hours)}` : ''}`).addTo(mapLayer);
   });
   const s = P[0], e = P[P.length - 1];
-  L.circleMarker([s.lat, s.lon], { radius: 7, color: css('--bg') || '#0B111E', weight: 3, fillColor: css('--text') || '#fff', fillOpacity: 1 }).bindTooltip('Salida').addTo(mapLayer);
-  L.circleMarker([e.lat, e.lon], { radius: 7, color: css('--text') || '#fff', weight: 3, fillColor: css('--bg') || '#0B111E', fillOpacity: 1 }).bindTooltip('Llegada').addTo(mapLayer);
+  L.circleMarker([s.lat, s.lon], { radius: 7, color: '#FFFFFF', weight: 3, fillColor: '#0B111E', fillOpacity: 1 }).bindTooltip('Salida').addTo(mapLayer);
+  L.circleMarker([e.lat, e.lon], { radius: 7, color: '#0B111E', weight: 3, fillColor: '#FFFFFF', fillOpacity: 1 }).bindTooltip('Llegada').addTo(mapLayer);
   cursorMarker = null;
 }
 

@@ -128,3 +128,10 @@ test('bloques plegables de las secciones 4 y 5: FA y FZ cierran bien', () => {
     assert.equal(cierres, 1, `un solo cierre final en ${a}`);
   }
 });
+
+test('el ámbar y el aviso no se pintan como fondo marrón con texto oscuro', () => {
+  const css = readFileSync(new URL('../css/estilo.css', import.meta.url), 'utf8');
+  for (const m of css.matchAll(/background:\s*var\(--warn\);[^}]*color:\s*(#[0-9a-fA-F]{3,6}|var\(--navy\))/g)) {
+    assert.fail('fondo --warn con texto oscuro: ' + m[0]);
+  }
+});
