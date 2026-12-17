@@ -1,9 +1,10 @@
 /* TactikVelo · aspecto de los componentes: tarjetas limpias, acento volt y cifras grandes. Se carga después de ruta.css. */
 .step { border-top: 0; margin: 1.5rem 0 .7rem; padding-top: 0; align-items: center; gap: .65rem; }
-.step b { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: .95rem; color: var(--on-accent); background: var(--accent); }
+.step b { width: auto; height: auto; min-width: 2.1ch; border-radius: 0; display: block; background: none; color: var(--faint); font: 700 1.1rem/1 var(--mono); }
 .step h2 { font-size: 1.05rem; letter-spacing: .03em; text-transform: uppercase; color: var(--rs-step); font-weight: 800; margin: 0; }
-.pick { border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); padding: .9rem 1rem; }
-.pick .ic { border: 0; border-radius: var(--r); background: var(--accent-2); color: var(--accent-ink); }
+.pick { border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: .9rem 0; background: none; }
+.pick + input + .pick, .pick:last-of-type { border-bottom: 1px solid var(--line); }
+.pick .ic { border: 0; border-radius: 0; background: none; color: var(--text); width: 32px; height: 32px; }
 .pick .ic svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pick::after { content: "›"; margin-left: auto; font-size: 1.8rem; line-height: 1; color: var(--muted); }
 .panel, .chosen, .resume { border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); background: var(--card); }
@@ -28,20 +29,18 @@ details.fact[data-k="lluvia"] summary b { color: var(--k-lluvia); } details.fact
 a { color: var(--link); }
 /* cabecera: pizarra con un filo de degradado de marca */
 header.top { background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 0; }
-header.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--grad-brand); opacity: .55; }
+header.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line); }
 header.top .mark { width: 34px; height: 34px; border-radius: 0; }
 header.top h1 .word { font-family: var(--font-display); font-stretch: 125%; font-weight: 800; letter-spacing: .06em; font-size: 1.15rem; color: var(--text); }
-header.top h1 .word b { font-weight: 800; background: var(--grad-brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
+header.top h1 .word b { font-weight: 800; color: var(--tick); }
 /* botón principal: volt con brillo; texto oscuro */
 .btn.primary, .btn.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: var(--glow-volt); }
 .btn { border-color: var(--line-strong); }
 .btn.ghost { border-color: transparent; }
 /* tarjetas */
-.pick, .panel, .chosen, .resume, .facts, details.fact, .daycard { background: var(--card); }
+.panel, .chosen, .resume, .facts, details.fact, .daycard { background: var(--card); }
 .pick h3, .pick b { color: var(--text); }
-.pick .ic { background: color-mix(in srgb, var(--volt) 12%, var(--card)); color: var(--volt); }
-.step b { background: var(--grad-brand); color: var(--navy); }
-.step h2 { font-family: var(--font-display); font-stretch: 115%; letter-spacing: .08em; color: var(--text); }
+.step h2 { font: 700 1.2rem/1.15 var(--font-display); font-stretch: 78%; letter-spacing: .04em; text-transform: uppercase; color: var(--text); }
 .facts b { font-family: var(--font-display); font-stretch: 100%; font-size: 1.15rem; letter-spacing: .01em; }
 .seg { background: var(--card-2); }
 .seg button { color: var(--muted); }
@@ -73,15 +72,14 @@ header.top h1 .word b { font-weight: 800; background: var(--grad-brand); -webkit
 .cardprev { background: var(--bg); }
 /* Modo sol: la marca sobre pastilla navy, y los acentos de marca solo donde se leen */
 :root[data-theme="light"] header.top .mark { background: var(--navy); border-radius: var(--r); padding: 3px; }
-:root[data-theme="light"] header.top h1 .word b { background: none; color: var(--text); -webkit-text-fill-color: currentColor; }
-:root[data-theme="light"] .pick .ic { color: var(--navy); background: var(--accent-2); }
 :root[data-theme="light"] .leaflet-container .leaflet-control-attribution { background: rgba(255, 255, 255, .8); }
 
 /* ---------- iconos de línea ---------- */
 svg.ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; }
 .btn svg.ic, .linkbtn svg.ic { margin-right: .3em; }
 .cardhead h3 svg.ic, .sect svg.ic { color: var(--link); margin-right: .15em; }
-.installrow .ic-lg svg.ic { width: 1.7em; height: 1.7em; color: var(--volt); }
+.installrow { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
+.installrow .ic-lg svg.ic { width: 1.7em; height: 1.7em; color: var(--text); }
 .cnum.fuente { background: var(--card); border-color: var(--cyan); color: var(--cyan); }
 .cnum.fuente svg.ic { width: 14px; height: 14px; margin: 0; }
 .maptools a svg.ic, .btn.icon-only svg.ic { width: 18px; height: 18px; margin: 0; vertical-align: middle; }
@@ -146,11 +144,9 @@ body.has-bar .toast { bottom: calc(96px + env(safe-area-inset-bottom)); z-index:
 @media (max-height: 520px) { body.has-bar .tabbar { display: none; } }
 body.has-bar:has(input:focus, select:focus, textarea:focus) .tabbar { display: none; }
 dialog .linkbtn[data-act=close] { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
-:root[data-theme="light"] .installrow .ic-lg svg.ic { color: var(--navy); }
 :root[data-theme="light"] .cnum.fuente { color: var(--link); border-color: var(--link); }
 .tabbar, header.top { -webkit-backdrop-filter: blur(12px); }
-.tagline { margin: .2rem 0 .4rem; font: 700 .72rem var(--font-display); font-stretch: 112%; letter-spacing: .14em; text-transform: uppercase; background: var(--grad-brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
-:root[data-theme="light"] .tagline { background: none; color: var(--muted); }
+.tagline { margin: .2rem 0 .5rem; line-height: 1.5; font: 600 .68rem/1.5 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 
 /* ---------- tarjetas de subida ---------- */
 .climbs-row { gap: .65rem; padding: .3rem .1rem .8rem; }
@@ -347,7 +343,7 @@ details.fsub ul.mini-list.fuentes { max-height: 16rem; overflow-y: auto; overscr
 [data-act=best-close], [data-pf=close] { min-width: 44px; min-height: 44px; }
 .fuelsum .hcbar i { background: var(--ok); } .fuelsum .hcbar i.lo { background: var(--warn); } .fuelsum .hcbar i.hi { background: var(--w-lateral); }
 .pill.poco { background: var(--w-poco); color: #fff; }
-.facts mark, .arrive mark { background: color-mix(in srgb, var(--warn) 35%, transparent); color: var(--text); }
+.facts mark, .arrive mark { background: none; color: var(--text); font: 700 1.6rem/1 var(--mono); letter-spacing: -.02em; padding: 0; }
 :root { --k-lateral-txt: #ffb84d; } :root[data-theme="light"] { --k-lateral-txt: #8a6a00; }
 .fline { box-shadow: var(--glow-cyan); }
 details.more > summary, details.sec details > summary:not(.subhead):not(.sechead) { padding-block: .65rem; }

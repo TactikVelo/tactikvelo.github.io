@@ -479,7 +479,7 @@ function renderHome() {
   main.innerHTML = `
     <p class="tagline">Planificador táctico de rutas · Estrategia y logística</p>
     <p class="intro">Sube el track, di cuándo sales y mira el viento, el tiempo y las subidas a la hora a la que pasas por cada sitio.</p>
-    <div class="step"><b>1</b><h2>Track</h2></div>
+    <div class="step"><b>01</b><h2>Track</h2></div>
     ${lastRoute ? `<div class="resume">¿Sigues con <b>${esc(lastRoute.name)}</b> donde lo dejaste?
       <div class="row"><button class="btn" data-act="resume">Seguir</button><button class="linkbtn" data-act="forget">No</button></div></div>` : ''}
     <button class="pick" data-act="file"><span class="ic">${svg('up')}</span><span><b>Archivo</b><span>Sube el archivo .gpx o .fit de la ruta que quieres planificar.</span></span></button>
@@ -601,14 +601,14 @@ function renderSetup() {
   const t = S.track;
   main.innerHTML = `
     <p class="intro">Sube el track, di cuándo sales y mira el viento, el tiempo y las subidas a la hora a la que pasas por cada sitio.</p>
-    <div class="step"><b>1</b><h2>Track</h2></div>
+    <div class="step"><b>01</b><h2>Track</h2></div>
     <button class="linkbtn" data-act="home">← Archivo o Recientes</button>
     <div class="chosen"><b>${esc(S.name)}</b> · ${km(t.distance)} km · ${int(t.gain)} m+${S.range ? ` <small class="muted">(solo un tramo)</small>` : ''}<br><button class="linkbtn" data-act="home">Elegir otra</button></div>
     <p class="hint">En el sentido del track. Si vas a hacerla al revés, dale la vuelta.</p>
     <button class="btn" data-act="reverse">Invertir sentido</button>
     ${eleHtml()}
-    <div class="step"><b>2</b><h2>Salida</h2></div>${salidaHtml()}
-    <div class="step"><b>3</b><h2>Ritmo</h2></div>${ritmoHtml()}
+    <div class="step"><b>02</b><h2>Salida</h2></div>${salidaHtml()}
+    <div class="step"><b>03</b><h2>Ritmo</h2></div>${ritmoHtml()}
     <div id="arrive">${arriveHtml()}</div>
     <button class="btn go" data-act="go">Ver la previsión</button>
     ${PACING_URL ? `<button class="btn block pacing-go" data-act="to-pacing">${svg('bolt')}Vatios y nutrición (Pacing)</button>` : ''}
