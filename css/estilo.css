@@ -593,3 +593,20 @@ body.menuopen { overflow: hidden; }
 .qv-foot { display: grid; gap: .4rem; margin-top: 1.1rem; }
 .qv-tot b { font-size: 1.1rem; overflow-wrap: anywhere; }
 .qv-tot b small { font-size: .7rem; }
+
+/* Agua inteligente: selector y avisos arriba del bloque */
+.smartbar { margin: .2rem 0 .6rem; }
+.smartbar .seg { max-width: 18rem; }
+.smartbar ul.plain { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .25rem; }
+
+.fuelbar { flex-wrap: wrap; }
+
+.fuelbar { flex-wrap: nowrap; }
+.fuelbar .btn.go { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 460px) {
+  .fuelbar .fb-st { display: none; }
+  .fuelbar .lbl-rf { display: none; }
+  .fuelbar [data-act="fuel-refresh"] { min-width: 44px; padding-inline: .8rem; }
+}
+.fuelbar .btn { white-space: nowrap; margin: 0; }
+@media (max-width: 460px) { .fuelbar .btn { font-size: .88rem; padding-inline: .7rem; gap: .35rem; } .fuelbar { gap: .4rem; } }

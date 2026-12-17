@@ -749,7 +749,7 @@ export function shiftForTerrain(points, t, times, { shiftMin = 8, minGapMin = 15
  * `foods`: alimentos activos (no bebidas); `stock`: { id: unidades } si solo vale lo que se lleva (si no, sin límite).
  * Devuelve [{ ms, d, moved, items: [{ id, n }] }].
  */
-export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foods = [], stock = null, drink = null, cafMax = 200, tempC = null, stations = [], pattern = null, terrain = 'road' } = {}) {
+export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foods = [], stock = null, drink = null, cafMax = 200, tempC = null, stations = [], pattern = null, terrain = 'road', naTarget = null } = {}) {
   const total = t[t.length - 1];
   // con «mi hora tipo» las tomas y sus alimentos son los tuyos, repetidos cada hora: no se elige comida ni se añaden sales o cafeína
   const every = Math.max(20, Math.min(60, Math.round(+pattern?.every) || 60)), ids = new Set(foods.map((f) => f.id));
@@ -831,19 +831,27 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
       if (left) left[f.id] = (left[f.id] || 0) - 1;
     }
     prev = new Set(items.map((x) => x.id));
-    out.push({ ms: tm.ms, d: tm.d, moved: tm.moved, items, ...(tm.station ? { station: tm.station.name || '' } : {}) });
+    out.push({ ms: tm.ms, d: tm.d, moved: tm.moved, ...(tm.why ? { why: tm.why } : {}), ...(tm.stuck ? { stuck: tm.stuck } : {}), items, ...(tm.station ? { station: tm.station.name || '' } : {}) });
   });
   if (usePat) return out;
-  // sales: cada 60 min con calor, cada 90 si no; a la toma más cercana
+  // sales: con objetivo de sodio (mg/h), se añade una pastilla cuando lo que llevas (comida y bebida) va por debajo de lo que toca;
+  // sin objetivo, cada 60 min con calor y cada 90 si no. Siempre junto a la toma más cercana y con tope de unidades.
   const salt = foods.find((f) => f.kind === 'sales');
   if (salt && out.length && total > 90 * 60000) {
-    const every = (tempC !== null && tempC >= 22 ? 60 : 90) * 60000;
-    for (let ms = every; ms < total - 15 * 60000; ms += every) {
-      if (left && (left[salt.id] || 0) <= 0) break;
-      const tk = out.reduce((b, x) => (Math.abs(x.ms - ms) < Math.abs(b.ms - ms) ? x : b), out[0]);
-      const it = tk.items.find((x) => x.id === salt.id);
-      if (it) it.n++; else tk.items.push({ id: salt.id, n: 1 });
-      if (left) left[salt.id]--;
+    const near = (ms) => out.reduce((b, x) => (Math.abs(x.ms - ms) < Math.abs(b.ms - ms) ? x : b), out[0]);
+    const addSalt = (ms) => { const tk = near(ms), it = tk.items.find((x) => x.id === salt.id); if (it) { if (it.n >= 2) return false; it.n++; } else tk.items.push({ id: salt.id, n: 1 }); if (left) left[salt.id]--; return true; };
+    if (naTarget > 0 && salt.na > 0) {
+      const have = (ms) => out.reduce((a, x) => a + (x.ms <= ms ? x.items.reduce((c, it) => { const f = foods.find((q) => q.id === it.id); return c + (f ? (f.na || 0) * it.n : 0); }, 0) : 0), 0) + (drink ? drink.naAt(ms) : 0);
+      for (let ms = 45 * 60000; ms < total - 15 * 60000; ms += 30 * 60000) {
+        const need = (naTarget * ms) / 3600000 * 0.9;
+        while (have(ms) + salt.na / 2 < need && (!left || (left[salt.id] || 0) > 0)) { if (!addSalt(ms)) break; }
+      }
+    } else {
+      const every = (tempC !== null && tempC >= 22 ? 60 : 90) * 60000;
+      for (let ms = every; ms < total - 15 * 60000; ms += every) {
+        if (left && (left[salt.id] || 0) <= 0) break;
+        addSalt(ms);
+      }
     }
   }
   // pastilla de cafeína: si no se ha llegado a la cafeína prevista con geles, una a 2/3 de la salida
@@ -1628,4 +1636,49 @@ export function routePos(points, lat, lon, { prevD = null, dtMs = 0, expectD = n
   if (!win && Number.isFinite(expectD)) { for (const c of pool) if (Math.abs(c.d - expectD) < Math.abs(best.d - expectD)) best = c; }
   else for (const c of pool) if (c.o < best.o) best = c;
   return { d: best.d, off: best.o, outside: false };
+}
+
+// ---------- Rellenos de agua inteligentes ----------
+/**
+ * Dónde rellenar los bidones para no quedarse sin agua. Simula `drinkPlan` con lo que ya hay (`fixed`: horas de los rellenos
+ * de las paradas; los bidones que se cogen por el camino van dentro de `bottles`) y, mientras se acabe el líquido, añade un
+ * relleno en el último punto de agua anterior al momento de quedarse seco (con `reserveMin` minutos de reserva), que es lo
+ * que menos paradas pide. Entre los puntos de los últimos 15 min prefiere el que cae justo antes de una subida larga, no el
+ * del fondo de una bajada fuerte y no el dudoso. `spots`: [{ ms, d, name, kind, unsure }] (fuentes y paradas con agua).
+ * Si no hay ningún punto de agua, propone un kilómetro «en un pueblo o bar» y lo avisa.
+ * Devuelve { refills: [{ ms, d?, name, kind: 'fuente' | 'km', unsure }], warnings: [{ kind: 'sin-fuente' | 'no-llega', ms }], plan }.
+ */
+export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25 } = {}) {
+  const out = [], warnings = [];
+  const run = () => drinkPlan(total, { mlh, bottles, holders, refills: [...fixed, ...out.map((r) => r.ms)], refill });
+  for (let it = 0; it < 8; it++) {
+    const plan = run();
+    if (plan.runOut === null) return { refills: out, warnings, plan };
+    const lastMs = Math.max(0, ...fixed.filter((m) => m < plan.runOut), ...out.map((r) => r.ms));
+    const limit = plan.runOut - reserveMin * 60000, from = Math.max(10 * 60000, lastMs + minGapMin * 60000);
+    if (limit < from) { warnings.push({ kind: 'no-llega', ms: plan.runOut }); break; }
+    const cand = spots.filter((s) => s.ms >= from && s.ms <= limit && s.ms < total - 10 * 60000);
+    let pick = null;
+    if (cand.length) {
+      const latest = Math.max(...cand.map((s) => s.ms));
+      const score = (s) => {
+        const c = tm ? terrainIn(tm, s.ms) : null;
+        let v = ((latest - s.ms) / 60000) * 0.5;
+        if (c && (c.cls === 'malo' || c.cls === 'prohibido')) v += 30;
+        if (c && c.before) v -= 6;
+        if (s.unsure) v += 10;
+        return v;
+      };
+      pick = cand.filter((s) => latest - s.ms <= 15 * 60000).sort((a, b) => score(a) - score(b) || b.ms - a.ms)[0];
+    }
+    if (!pick) {
+      const ms = Math.round(limit / 60000) * 60000;
+      if (ms >= total - 10 * 60000) { warnings.push({ kind: 'no-llega', ms: plan.runOut }); break; }
+      pick = { ms, kind: 'km', name: '' };
+      warnings.push({ kind: 'sin-fuente', ms });
+    }
+    out.push({ ms: pick.ms, ...(pick.d != null ? { d: pick.d } : {}), name: pick.name || '', kind: pick.kind || 'fuente', unsure: !!pick.unsure });
+    out.sort((a, b) => a.ms - b.ms);
+  }
+  return { refills: out, warnings, plan: run() };
 }

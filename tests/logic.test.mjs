@@ -1154,3 +1154,32 @@ test('tomas inteligentes: un descenso final largo adelanta la última toma', () 
   assert.ok(ult.ms <= tl.total - 5 * 60000);
   assert.ok(R.terrainIn(tm, ult.ms).cls !== 'prohibido');
 });
+
+test('rellenos inteligentes: el último punto de agua antes de quedarse seco, y el menor número de paradas', () => {
+  const H = 3600000, bottles = R.bottlesFrom([{ ml: 600, hc: 0, na: 0 }, { ml: 600, hc: 0, na: 0 }]);
+  // 500 ml/h y 1,2 l al salir: seco a las 2 h 24 min; salida de 6 h
+  const spots = [60, 100, 125, 150, 200, 250, 300].map((m) => ({ ms: m * 60000, d: m * 400, name: `F${m}`, kind: 'fuente' }));
+  const r = R.smartRefills(6 * H, { mlh: 500, bottles, holders: 2, spots });
+  assert.equal(r.plan.runOut, null);
+  assert.ok(r.refills.length >= 1 && r.refills.length <= 3, `${r.refills.length} rellenos`);
+  assert.equal(r.refills[0].ms, 125 * 60000, 'la última fuente con 15 min de reserva (seco a los 144 min)');
+  // sin fuentes conocidas: propone un km y lo avisa; sin necesidad, no propone nada
+  const sin = R.smartRefills(6 * H, { mlh: 500, bottles, holders: 2, spots: [] });
+  assert.ok(sin.refills.length >= 1 && sin.refills.every((x) => x.kind === 'km') && sin.warnings.some((w) => w.kind === 'sin-fuente'));
+  assert.deepEqual(R.smartRefills(2 * H, { mlh: 500, bottles, holders: 2, spots }).refills, []);
+  // un relleno de una parada oficial cuenta y no se duplica
+  const fx = R.smartRefills(6 * H, { mlh: 500, bottles, holders: 2, spots, fixed: [120 * 60000] });
+  assert.ok(fx.refills.every((x) => Math.abs(x.ms - 120 * 60000) >= 25 * 60000));
+  // sin bidones no hay nada que rellenar y no se cuelga
+  assert.doesNotThrow(() => R.smartRefills(6 * H, { mlh: 500, bottles: [], spots }));
+});
+
+test('sales por déficit de sodio: con objetivo se añaden las pastillas que faltan y nada más', () => {
+  const tr = perfil(100, () => 300), tl = R.timeline(tr.points, { flatKmh: 25 }); // 4 h
+  const foods = R.DEFAULT_FOODS ? R.DEFAULT_FOODS.filter((f) => ['gel', 'sales'].includes(f.id)) : [{ id: 'gel', name: 'Gel', abbr: 'Gel', kind: 'gel', hc: 25, na: 0, caf: 0 }, { id: 'sales', name: 'Sales', abbr: 'Sales', kind: 'sales', hc: 0, na: 250, caf: 0 }];
+  const cuenta = (naTarget) => R.fuelPlan(tr.points, tl.t, { gph: 60, everyMin: 30, smart: true, foods, naTarget }).flatMap((x) => x.items).filter((i) => i.id === 'sales').reduce((a, i) => a + i.n, 0);
+  const sin = cuenta(0), pocos = cuenta(300), muchos = cuenta(700);
+  assert.ok(muchos > pocos, `700 mg/h (${muchos}) debe pedir más sales que 300 (${pocos})`);
+  assert.ok(muchos * 250 <= 700 * 4 * 0.9 + 250, `no pasarse del objetivo: ${muchos * 250} mg`);
+  assert.ok(sin >= 0);
+});
