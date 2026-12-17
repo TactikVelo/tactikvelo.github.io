@@ -1682,3 +1682,67 @@ export function smartRefills(total, { mlh = 500, bottles = [], holders = null, f
   }
   return { refills: out, warnings, plan: run() };
 }
+
+// ---------- Qué ponerse (rutas largas) ----------
+/**
+ * Recomendaciones de ropa para salidas largas (desde `minMin` minutos), a partir de la previsión en cada punto de la ruta:
+ * frío al salir (y si luego se calienta, que lo lleves plegable), caídas bruscas de sensación térmica (chaleco antes de bajar),
+ * arriba de los puertos, lluvia, viento fuerte, calor, sol (UV) y noche. Orientativas: no sustituyen al criterio de cada uno.
+ * `along`: la previsión por punto (weatherAlong). `climbs`: las subidas (para mirar la cima). Devuelve
+ * [{ id, level: 'importante' | 'util', title, text, d, ms }], las más importantes primero y como mucho `max`.
+ */
+export function clothingTips(along = [], { totalMs = 0, climbs = [], minMin = 120, max = 6 } = {}) {
+  const a = (along || []).filter((w) => Number.isFinite(w?.temp) && w.wind !== undefined && Number.isFinite(w.eta));
+  if (totalMs < minMin * 60000 || a.length < 3) return [];
+  const feel = (w) => (Number.isFinite(w.feels) ? w.feels : w.temp), deg = (x) => `${Math.round(x)} °C`, kmTxt = (d) => `${(d / 1000).toFixed(d >= 100000 ? 0 : 1).replace('.', ',')}`;
+  const tips = [], t0 = a[0].eta;
+  // 1) salida fría
+  const first = a.filter((w) => w.eta - t0 <= 60 * 60000), f0 = Math.min(...first.map(feel));
+  if (f0 <= 12) {
+    const later = a.filter((w) => w.eta - t0 > 60 * 60000 && w.eta - t0 <= 150 * 60000), warm = later.length ? later.reduce((b, w) => (feel(w) > feel(b) ? w : b), later[0]) : null;
+    const gear = f0 <= 3 ? 'guantes largos, manguitos y piernitas (o culote largo), cubrebotas y un buff para el cuello' : f0 <= 8 ? 'guantes, manguitos, chaleco ligero y piernitas o culote largo' : 'manguitos y un chaleco o cortavientos plegable; guantes cortos si eres friolero';
+    const unwind = warm && feel(warm) - f0 >= 6 ? ` Hacia el km ${kmTxt(warm.d)} subirás a ${deg(feel(warm))}: lo que te sobre, plegado en los bolsillos.` : '';
+    tips.push({ id: 'frio-salida', level: f0 <= 5 ? 'importante' : 'util', title: 'Salida fría', text: `Al salir la sensación es de ${deg(f0)}: ${gear}.${unwind}`, d: 0, ms: a[0].eta });
+  }
+  // 2) caída brusca de sensación térmica: arriba de una bajada larga, la hora de la tarde o un valle
+  const drops = [];
+  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length && a[j].eta - a[i].eta <= 90 * 60000; j++) {
+    const drop = feel(a[i]) - feel(a[j]);
+    if (drop >= 6) drops.push({ i, j, drop });
+  }
+  drops.sort((x, y) => y.drop - x.drop);
+  const usedD = [];
+  for (const x of drops) {
+    if (usedD.some((d) => Math.abs(d - a[x.i].d) < 20000)) continue;
+    usedD.push(a[x.i].d);
+    const down = (a[x.i].es ?? 0) - (a[x.j].es ?? 0) > 200;
+    tips.push({ id: `bajada-${x.i}`, level: feel(a[x.j]) <= 10 ? 'importante' : 'util', title: down ? 'Chaleco antes de bajar' : 'Bajada de temperatura', text: `Del km ${kmTxt(a[x.i].d)} al ${kmTxt(a[x.j].d)} la sensación pasa de ${deg(feel(a[x.i]))} a ${deg(feel(a[x.j]))}${down ? ' al bajar' : ''}: ponte un chaleco o cortavientos en el km ${kmTxt(a[x.i].d)}, antes de empezar${down ? ' el descenso' : ''}, y no esperes a tener frío.`, d: a[x.i].d, ms: a[x.i].eta });
+    if (usedD.length >= 2) break;
+  }
+  // 3) cima de los puertos más fríos que su pie
+  const near = (d) => a.reduce((b, w) => (Math.abs(w.d - d) < Math.abs(b.d - d) ? w : b), a[0]);
+  for (const c of (climbs || []).filter((x) => x.end - x.start >= 3000 && x.gain >= 250).slice(0, 8)) {
+    const bot = near(c.start), top = near(c.end);
+    if (bot === top || feel(bot) - feel(top) < 5 || feel(top) > 14 || tips.some((t) => t.id.startsWith('bajada-') && Math.abs(t.d - c.end) < 8000)) continue;
+    tips.push({ id: `cima-${Math.round(c.end)}`, level: feel(top) <= 8 ? 'importante' : 'util', title: 'Frío en la cima', text: `Arriba del puerto del km ${kmTxt(c.end)} hará ${deg(feel(top))} de sensación (abajo, ${deg(feel(bot))}): lleva un chaleco a mano para el descenso.`, d: c.end, ms: top.eta });
+    break;
+  }
+  // 4) lluvia
+  const rainy = a.filter((w) => (w.rainProb ?? 0) >= 40 || (w.rain ?? 0) >= 0.3);
+  if (rainy.length) {
+    const pm = Math.max(...rainy.map((w) => w.rainProb ?? 0)), r0 = rainy[0], r1 = rainy[rainy.length - 1], cold = Math.min(...rainy.map(feel)) <= 12;
+    tips.push({ id: 'lluvia', level: pm >= 70 ? 'importante' : 'util', title: 'Lluvia', text: `Hay hasta un ${Math.round(pm)} % de probabilidad de lluvia entre el km ${kmTxt(r0.d)} y el ${kmTxt(r1.d)}: impermeable ligero plegable${pm >= 70 ? ', guardabarros y guantes que no se empapen' : ''}${cold ? '; con este frío, mejor chaleco debajo' : ''}.`, d: r0.d, ms: r0.eta });
+  }
+  // 5) viento fuerte
+  const gustMax = Math.max(...a.map((w) => w.gust ?? w.wind ?? 0)), windMax = Math.max(...a.map((w) => w.wind ?? 0));
+  if (gustMax >= 45 || windMax >= 30) tips.push({ id: 'viento', level: gustMax >= 60 ? 'importante' : 'util', title: 'Viento fuerte', text: `Rachas de hasta ${Math.round(gustMax)} km/h: un cortavientos ligero pesa poco y se nota mucho, sobre todo en las bajadas y si pasas calor al subir.`, d: 0, ms: t0 });
+  // 6) calor y sol
+  const tmax = Math.max(...a.map((w) => w.temp)), hot = a.find((w) => w.temp >= 28 || feel(w) >= 30), uv = Math.max(...a.map((w) => w.uv ?? 0));
+  if (hot) tips.push({ id: 'calor', level: tmax >= 33 ? 'importante' : 'util', title: 'Calor', text: `Se llega a ${deg(tmax)}: ropa clara y transpirable, casco ventilado, un bidón de más (o un relleno extra) y algo para refrescarte en las fuentes.`, d: hot.d, ms: hot.eta });
+  if (uv >= 6) tips.push({ id: 'sol', level: uv >= 8 ? 'importante' : 'util', title: 'Sol fuerte', text: `Índice UV de hasta ${Math.round(uv)}: crema solar 30+ antes de salir y de nuevo a las 2 horas, gafas y, si te molesta el sol en la cara, gorra bajo el casco.`, d: 0, ms: t0 });
+  // 7) noche
+  const dark = a.find((w) => w.isDay === 0 || w.isDay === false);
+  if (dark) tips.push({ id: 'noche', level: 'importante', title: 'Luces', text: `Hacia el km ${kmTxt(dark.d)} ya es de noche: luces delante y detrás cargadas y chaleco o prendas reflectantes.`, d: dark.d, ms: dark.eta });
+  const order = { importante: 0, util: 1 };
+  return tips.sort((x, y) => order[x.level] - order[y.level] || x.d - y.d).slice(0, max);
+}

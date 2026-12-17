@@ -1183,3 +1183,28 @@ test('sales por déficit de sodio: con objetivo se añaden las pastillas que fal
   assert.ok(muchos * 250 <= 700 * 4 * 0.9 + 250, `no pasarse del objetivo: ${muchos * 250} mg`);
   assert.ok(sin >= 0);
 });
+
+test('ropa: solo en salidas largas y con lo que dice la previsión', () => {
+  const H = 3600000, mk = (i, o = {}) => ({ d: i * 10000, es: 500, eta: i * H / 2, temp: 14, feels: 14, wind: 8, gust: 14, rainProb: 0, rain: 0, uv: 2, isDay: 1, ...o });
+  const frio = Array.from({ length: 10 }, (_, i) => mk(i, { temp: i < 2 ? 3 : 15, feels: i < 2 ? 1 : 15 }));
+  assert.deepEqual(R.clothingTips(frio, { totalMs: 90 * 60000 }), [], 'una salida de 90 min no lleva recomendaciones');
+  const t = R.clothingTips(frio, { totalMs: 5 * H });
+  const sal = t.find((x) => x.id === 'frio-salida');
+  assert.ok(sal && sal.level === 'importante' && /guantes largos/.test(sal.text) && /plegado/.test(sal.text), sal?.text);
+  // caída brusca: chaleco antes de bajar
+  const baja = Array.from({ length: 10 }, (_, i) => mk(i, { es: i < 4 ? 1800 : 400, temp: i < 4 ? 12 : 20, feels: i < 4 ? 9 : 20 }));
+  baja[3].feels = 15; baja[4].feels = 8; baja[4].temp = 10;
+  const t2 = R.clothingTips(baja.map((w, i) => ({ ...w, es: i < 4 ? 1800 : 400 })), { totalMs: 5 * H });
+  assert.ok(t2.some((x) => x.id.startsWith('bajada-') && /chaleco/.test(x.text)));
+  // lluvia, calor + sol, noche
+  const duro = Array.from({ length: 10 }, (_, i) => mk(i, { temp: 34, feels: 36, uv: 9, rainProb: i === 5 ? 80 : 0, isDay: i > 7 ? 0 : 1 }));
+  const ids = R.clothingTips(duro, { totalMs: 6 * H, max: 9 }).map((x) => x.id);
+  for (const k of ['lluvia', 'calor', 'sol', 'noche']) assert.ok(ids.includes(k), `falta ${k}: ${ids}`);
+  // tope y orden: lo importante primero
+  const todo = R.clothingTips(duro, { totalMs: 6 * H, max: 3 });
+  assert.equal(todo.length, 3);
+  assert.ok(todo.every((x) => x.level === 'importante'));
+  // sin datos, no se rompe
+  assert.deepEqual(R.clothingTips([], { totalMs: 5 * H }), []);
+  assert.doesNotThrow(() => R.clothingTips([{ d: 0 }, { d: 1 }, { d: 2 }], { totalMs: 5 * H }));
+});

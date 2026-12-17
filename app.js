@@ -199,6 +199,13 @@ async function fetchWeather() {
   // si mientras cargaba se cambió el día, la hora o el tramo, esta previsión ya no vale: se pide la que toca
   if (!S.wxErr && key !== wxKeyNow()) fetchWeather();
 }
+/** Qué ponerse en salidas largas (a partir de 2 h): frío al salir, chaleco antes de bajar, lluvia, calor, sol y noche. */
+const clothTips = () => (S.along && S.tl ? R.clothingTips(S.along, { totalMs: S.tl.total, climbs: S.climbs || [] }) : []);
+function clothingHtml() {
+  const t = clothTips();
+  if (!t.length) return '';
+  return `<div class="cloth"><div class="lbl">Qué ponerse</div><ul class="tips">${t.map((x) => `<li class="tip ${x.level}"><b>${esc(x.title)}</b><small class="muted num">${x.d > 0 ? `km ${km(x.d)} · ` : ''}${hm(x.ms)}</small><p>${esc(x.text)}</p></li>`).join('')}</ul><p class="hint">Orientativo: ajústalo a lo friolero o caluroso que seas.</p></div>`;
+}
 /** Aviso cuando la previsión que se ve es la guardada (sin cobertura o mientras llega la nueva). */
 const wxStaleNote = () => {
   if (!S.wxStale) return '';
@@ -2276,7 +2283,7 @@ function renderRest() {
   let wxHtml;
   if (S.wxErr) wxHtml = `<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
   else if (!S.along) wxHtml = '<p class="hint">Cargando la previsión…</p>';
-  else wxHtml = `${wxStaleNote()}<label class="check"><input type="checkbox" id="bgprof" ${S.bgProfile ? 'checked' : ''}> Perfil de la ruta de fondo</label>
+  else wxHtml = `${wxStaleNote()}${clothingHtml()}<label class="check"><input type="checkbox" id="bgprof" ${S.bgProfile ? 'checked' : ''}> Perfil de la ruta de fondo</label>
     <div id="wcharts">${chartsHtml()}</div>
     <details class="fact"><summary><b>Ver la tabla</b></summary><div class="wrap-x"><table class="wx"><thead><tr><th>Hora</th><th>Km</th><th></th><th>Temp.</th><th>Lluvia</th><th>Viento (rachas)</th></tr></thead><tbody>
     ${S.along.filter((w) => w.wind !== undefined).map((w) => { const [ic, lab] = R.weatherLabel(w.code); return `<tr><td><b>${hm(w.eta)}</b></td><td class="k">${km(w.d)}</td><td title="${lab}">${ic}</td>
@@ -2744,7 +2751,7 @@ function openQuick(from) {
   clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvOpen() && document.visibilityState === 'visible') renderQuick(); }, 60000);
   qvWake();
 }
-const QVS = { wx: false, pack: false }; // plegables abiertos: se conservan al repintar
+const QVS = { wx: false, pack: false, cloth: false }; // plegables abiertos: se conservan al repintar
 /** Lo que llevas, en una línea por alimento (suma de las tomas). */
 function qvPack(tomas) {
   const by = new Map();
@@ -2809,7 +2816,8 @@ function renderQuick() {
     ? `<p class="qv-line num">${int(ws.tmin)}–${int(ws.tmax)} °C · viento hasta ${int(ws.wind)} km/h${ws.head ? `, ${ws.head} % de cara` : ''} · lluvia ${int(ws.rain)} %</p>
       <details class="qv-d" data-qk="wx" ${QVS.wx ? 'open' : ''}><summary>Hora a hora</summary><div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${w.temp == null ? '–' : int(w.temp) + '°'}</td><td>${int(w.wind)} km/h <small>${w.kind ? KIND_SHORT(w.kind) : ''}</small></td><td class="num">${int(w.rainProb ?? 0)} %</td></tr>`).join('')}</tbody></table></div></details>`
     : `<p class="qv-line">${S.wxErr ? esc(S.wxErr) : 'Sin previsión todavía.'}</p>`;
-  const pack = tomas.length ? qvPack(tomas) : [];
+  const pack = tomas.length ? qvPack(tomas) : [], cl = clothTips();
+  const clothHtml = cl.length ? `<details class="qv-d" data-qk="cloth" ${QVS.cloth ? 'open' : ''}><summary>Qué ponerse</summary>${cl.map((x) => `<p class="qv-line"><b>${esc(x.title)}</b>${x.d > 0 ? ` · km ${km(x.d)}` : ''} · ${hm(x.ms)}<br>${esc(x.text)}</p>`).join('')}</details>` : '';
   const packHtml = pack.length ? `<details class="qv-d" data-qk="pack" ${QVS.pack ? 'open' : ''}><summary>Qué llevas</summary><p class="qv-line">${pack.join(' · ')}</p>${tot ? water : ''}</details>` : '';
 
   const keep = dlg.querySelector('.qv-body')?.scrollTop || 0;
@@ -2825,6 +2833,7 @@ function renderQuick() {
       ${road}
       <div class="qv-head"><h3>Tiempo</h3>${edit('sec-tiempo', 'el tiempo', 'wx')}</div>
       ${wxHtml}
+      ${clothHtml}
       ${packHtml}
       <div class="qv-foot">
         ${geo ? `<button type="button" class="btn block" data-act="qv-gps" data-k="gps" aria-pressed="${!!(G && G.want)}">${G && G.want ? 'Dejar de seguir mi posición' : 'Ver dónde voy'}</button><p class="hint">Tu posición no sale del móvil ni se guarda.</p>` : ''}

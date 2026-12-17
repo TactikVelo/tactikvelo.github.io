@@ -610,3 +610,12 @@ body.menuopen { overflow: hidden; }
 }
 .fuelbar .btn { white-space: nowrap; margin: 0; }
 @media (max-width: 460px) { .fuelbar .btn { font-size: .88rem; padding-inline: .7rem; gap: .35rem; } .fuelbar { gap: .4rem; } }
+
+/* Qué ponerse */
+.cloth { margin: .2rem 0 .8rem; }
+ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .6rem; }
+.tip { border-left: 2px solid var(--line-strong); padding: .05rem 0 .05rem .7rem; }
+.tip.importante { border-left-color: var(--text); }
+.tip b { font: 800 .82rem var(--font-display, var(--font)); text-transform: uppercase; letter-spacing: .08em; }
+.tip small { margin-left: .5rem; }
+.tip p { margin: .15rem 0 0; font-size: .92rem; line-height: 1.4; }
