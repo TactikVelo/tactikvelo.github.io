@@ -303,7 +303,7 @@ ol.steps li { margin: .35rem 0; }
 details > summary .when-open { display: none; }
 details[open] > summary .when-open { display: inline; }
 details[open] > summary .when-closed { display: none; }
-details.sub > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+details.sub > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 details.sub > summary::-webkit-details-marker { display: none; }
 details.sub > summary h3 { margin: 0; }
 .subhead .ver { font-size: .85rem; color: var(--muted); }

@@ -64,5 +64,18 @@ test('plegables: cada «Cerrar esta sección» tiene su sección y el mapa arran
   const initMap = app.slice(app.indexOf('function initMap()'), app.indexOf('function initMap()') + 600);
   assert.match(initMap, /map\.setView\(/, 'initMap necesita una vista inicial para que invalidateSize funcione');
   assert.match(app.slice(app.indexOf('function renderPlan()'), app.indexOf('function renderPlan()') + 120), /fitted = false/);
-  assert.match(app.slice(app.indexOf('function drawMap()')), /getContainer\(\)\.clientWidth > 0/);
+  const dm = app.indexOf('function drawMap()');
+  assert.match(app.slice(dm, dm + 700), /getContainer\(\)\.clientWidth > 0/);
+});
+
+test('bloques plegables de las secciones 4 y 5: FA y FZ cierran bien', () => {
+  const app = read('app.js');
+  const regiones = [['function fuelHtml(', 'function tomaSheet('], ["id=\"sec-export\"", "id=\"sec-compare\""]];
+  for (const [a, b] of regiones) {
+    const r = app.slice(app.indexOf(a), app.indexOf(b));
+    const abren = (r.match(/\$\{FA\(/g) || []).length, primeros = (r.match(/, true, true\)\}/g) || []).length, cierres = (r.match(/\$\{FZ\}/g) || []).length;
+    assert.ok(abren >= 2, `faltan bloques en ${a}`);
+    assert.equal(primeros, 1, `un solo primer bloque en ${a}`);
+    assert.equal(cierres, 1, `un solo cierre final en ${a}`);
+  }
 });
