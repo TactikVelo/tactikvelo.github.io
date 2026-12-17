@@ -307,3 +307,7 @@ details.fsub .fuelsum { background: none; box-shadow: none; padding: 0; margin: 
 .fn.tight small { display: none; }
 .fn.tight b { font-size: .74rem; }
 .bsets { margin: .5rem 0; }
+
+.subhead .fsum { display: block; font: 600 .74rem var(--font); color: var(--muted); letter-spacing: 0; margin-top: .1rem; }
+details.fsub[open] > summary .fsum { display: none; }
+.fsub-all { gap: .4rem; margin: .4rem 0 0; }

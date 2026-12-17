@@ -83,7 +83,7 @@ test('bloques plegables de las secciones 4 y 5: FA y FZ cierran bien', () => {
   const regiones = [['function fuelHtml(', 'function tomaSheet('], ["id=\"sec-export\"", "id=\"sec-compare\""]];
   for (const [a, b] of regiones) {
     const r = app.slice(app.indexOf(a), app.indexOf(b));
-    const abren = (r.match(/\$\{FA\(/g) || []).length, primeros = (r.match(/, true, true\)\}/g) || []).length, cierres = (r.match(/\$\{FZ\}/g) || []).length;
+    const abren = (r.match(/\$\{FA\(/g) || []).length, primeros = (r.match(/, true, true[,)]/g) || []).length, cierres = (r.match(/\$\{FZ\}/g) || []).length;
     assert.ok(abren >= 2, `faltan bloques en ${a}`);
     assert.equal(primeros, 1, `un solo primer bloque en ${a}`);
     assert.equal(cierres, 1, `un solo cierre final en ${a}`);
