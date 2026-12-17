@@ -971,7 +971,8 @@ test('fluidRange: rango por temperatura, sin saltos y con topes de seguridad', (
     if (prev) { assert.ok(r.mid >= prev.mid && r.hi >= prev.hi, `monótono a ${t}`); assert.ok(r.hi - prev.hi <= 50 && r.mid - prev.mid <= 50, `sin saltos a ${t}`); }
     prev = r;
   }
-  const hot = R.fluidRange(38, 'high'); assert.ok(hot.hi <= 1200 && hot.mid <= 900);
+  for (const sw of ['low', 'normal', 'high']) for (let x = -5; x <= 45; x += 0.5) { const r = R.fluidRange(x, sw); assert.ok(r.lo <= r.mid && r.mid <= r.hi && r.mid <= 900, `${sw} a ${x}: ${JSON.stringify(r)}`); }
+  const hot = R.fluidRange(38, 'high'); assert.ok(hot.hi <= 1200 && hot.mid <= 900 && hot.lo <= hot.mid);
   assert.ok(R.fluidRange(28, 'low').mid <= R.fluidRange(28).mid && R.fluidRange(28).mid <= R.fluidRange(28, 'high').mid);
   assert.deepEqual(R.fluidRange(20, 'raro'), R.fluidRange(20));
   assert.equal(R.drinkPerHour(null), 500); assert.equal(R.drinkPerHour(28), R.fluidRange(28).mid);
@@ -983,5 +984,5 @@ test('drinkPlan: holders explícito marca el exceso y no cambia el plan por defe
   assert.equal(a.over, 0); assert.equal(c.over, 2); assert.equal(c.holders, 2); assert.equal(c.runOut, a.runOut);
   // sustitución al coger un bidón con los sitios llenos
   const withPick = (hold) => R.drinkPlan(6 * H, { mlh: 600, bottles: [...b(2), { ml: 750, ml0: 750, hc: 0, na: 0, pickMs: 2 * H }], holders: hold });
-  assert.ok(withPick(3).capacity === withPick(2).capacity);
+  assert.ok(withPick(3).runOut === null || withPick(2).runOut === null || withPick(3).runOut >= withPick(2).runOut, 'con más sitios no se acaba antes');
 });

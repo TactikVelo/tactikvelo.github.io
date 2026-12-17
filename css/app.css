@@ -310,3 +310,7 @@ details.sub > summary h3 { margin: 0; }
 .secbtns { text-align: right; font-size: .85rem; margin-top: .4rem; }
 .closesec { display: block; margin: .8rem 0 .2rem auto; }
 .prof-actions { justify-content: flex-end; margin: .2rem 0; }
+
+/* Agua: botones y segmentos con área táctil de 44 px, y el alta de rellenos en columna */
+.refadd { display: flex; flex-direction: column; gap: .5rem; margin-top: .5rem; }
+.refadd .btn.small, .mini-list .btn.small, .sodio .seg.mini button, details.fsub .row .btn.small { min-height: 44px; }

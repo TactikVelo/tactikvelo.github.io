@@ -1360,6 +1360,6 @@ export function fluidRange(tempC, sweat = 'normal') {
     lo = l0 + (l1 - l0) * f; hi = h0 + (h1 - h0) * f;
   }
   const cap = m > 1 ? 1200 : 1000;
-  lo = Math.max(250, Math.min(cap, r50(lo * m))); hi = Math.max(lo, Math.min(cap, r50(hi * m)));
+  lo = Math.max(250, Math.min(cap, 900, r50(lo * m))); hi = Math.max(lo, Math.min(cap, r50(hi * m)));
   return { lo, hi, mid: Math.min(900, r50((lo + hi) / 2)) };
 }
