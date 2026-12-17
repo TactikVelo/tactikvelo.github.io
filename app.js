@@ -335,10 +335,10 @@ async function fetchFountains(force = false) {
   if (S.fLoading || !S.full) return;
   const cache = store.get(K_FONT, {});
   if (!force && cache[S.id]) { S.fountains = cache[S.id]; return; }
-  S.fLoading = true; S.fErr = ''; renderFountains();
+  S.fLoading = true; S.fErr = ''; if (S.stage === 'plan') renderRest();
   const { json, error } = await overpass(R.fountainsQuery(S.full.points));
   S.fLoading = false;
-  if (!json) { S.fErr = `No se han podido buscar las fuentes en OpenStreetMap. ${error}.`; return renderFountains(); }
+  if (!json) { S.fErr = `No se han podido buscar las fuentes en OpenStreetMap. ${error}.`; if (S.stage === 'plan') renderRest(); return; }
   // solo se guarda lo que sirve (agua a ≤ 600 m y nombres a ≤ 1,2 km del track, con las etiquetas justas): así no se llena el móvil
   const elements = R.trimOsm(json.elements || [], S.full.points);
   S.fountains = { at: Date.now(), elements };
@@ -767,7 +767,6 @@ function renderPlan() {
       </div>
     </details>
     <details class="card2 sub fsub" id="climbs" data-sec="subclimbs" ${isOpen('subclimbs', true) ? 'open' : ''}></details>
-    <div id="fountains"></div>
     ${closeBtn('mapa')}
     </details>
     <div id="rest"></div>
@@ -786,7 +785,7 @@ function update() {
   if (BEST.open && dialog.open) renderBest();
   if (qvOpen()) renderQuick();
   if (S.stage !== 'plan') return renderSetup();
-  renderTop(); renderSummary(); renderLegend(); drawMap(); windBadge(); if (S.windAnim) { windAnimToggle(); windCanvasReset(); } renderProfile(); renderClimbs(); renderFountains(); renderRest();
+  renderTop(); renderSummary(); renderLegend(); drawMap(); windBadge(); if (S.windAnim) { windAnimToggle(); windCanvasReset(); } renderProfile(); renderClimbs(); renderRest();
   document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.mode));
 }
 
@@ -1542,7 +1541,7 @@ function closeLayers(focus) {
 function layersApplied() {
   saveLast(); layersUi();
   if (!S.mapArrows && S.windAnim) { S.windAnim = false; windAnimStop(); }
-  drawMap(); renderProfile(); renderFountains();
+  drawMap(); renderProfile();
 }
 
 /** Flechitas del sentido sobre el track en modo «Track»: separadas unos 90 px, con cualquier zoom. */
@@ -1667,22 +1666,23 @@ function focusAt(d) {
 }
 
 const avoided = (d) => fuel().avoid.some((a) => Math.abs(a - d) < 50);
-function renderFountains() {
-  const el = document.getElementById('fountains');
-  if (!el) return;
+/** «Puntos de agua» dentro de Bidones y agua: estado de la búsqueda, y cada fuente con «Rellenar aquí» (o «Quitar relleno» si ya hay uno). */
+function fountainsPickerHtml() {
   const list = S.fountains ? fountains() : [];
   const when = S.fountains ? new Date(S.fountains.at).toLocaleDateString('es-ES') : '';
-  const sum = S.fountains ? `${list.length ? `${list.length} fuente${list.length > 1 ? 's' : ''}` : 'ninguna'}${S.showFont ? ' · en mapa y perfil' : ' · ocultas'}` : S.fLoading ? 'buscando…' : 'sin buscar';
-  el.innerHTML = `${S.fLoading ? '<p class="hint">Buscando fuentes de agua en OpenStreetMap… (puede tardar unos segundos por cada 30 km)</p>' : ''}
-    ${S.fErr ? `<p class="warn">${esc(S.fErr)}</p>` : ''}
-    <details class="card2 sub fsub" data-sec="f-fuentes" ${isOpen('f-fuentes', false) ? 'open' : ''}><summary class="subhead"><h3>Fuentes de agua<small class="fsum">${sum}</small></h3><span class="ver">${verTxt('f-fuentes', false)}</span></summary><div class="subbody">
-    <label class="check sw"><input type="checkbox" id="showfont" ${S.showFont ? 'checked' : ''}> Ver las fuentes en el mapa y el perfil</label>
-    ${S.fountains ? `<p>${list.length ? `<b>${list.length}</b> fuente${list.length > 1 ? 's' : ''}` : 'Ninguna fuente'} a menos de 500 m de la ruta <span class="muted">(OpenStreetMap, ${when})</span>.
-      <button class="linkbtn" data-act="fuentes-reload">Buscar las más recientes</button></p>
-      ${list.length ? `
-        <ul class="mini-list fuentes">${list.map((f) => `<li class="tappable${avoided(f.d) ? ' avoided' : ''}"><button class="sv-item" data-act="fuente-go" data-d="${f.d}">
-        <b>km ${km(f.d)} · ${esc(f.name || f.kind)}</b><small class="muted">${hm(at(f.d))} · ${f.off < 30 ? 'en la ruta' : `a ${int(f.off)} m de la ruta`}${f.name ? ` · ${f.kind.toLowerCase()}` : ''}${f.unsure ? ' · puede no tener agua siempre' : ''}</small></button>${S.feeding ? `<button class="btn small" data-act="refill-add" data-d="${f.d}">Rellenar aquí</button>` : ''}<button type="button" class="chipbtn fav" data-act="fuente-avoid" data-d="${f.d}" aria-pressed="${avoided(f.d)}">${avoided(f.d) ? 'Usarla' : 'No usar'}</button></li>`).join('')}</ul>
-        <p class="hint">Son las que alguien ha marcado como agua potable en OpenStreetMap: puede faltar alguna o estar cerrada. Si conoces una que no sale, se puede añadir en openstreetmap.org.</p>` : ''}`
+  const rf = refillsNow();
+  const sum = S.fountains ? (list.length ? `${list.length} fuente${list.length > 1 ? 's' : ''}` : 'ninguna') : S.fLoading ? 'buscando…' : 'sin buscar';
+  const row = (f) => {
+    const k = rf.findIndex((r) => Math.abs(r.d - f.d) <= 300), isAv = avoided(f.d);
+    const act = isAv ? '' : k >= 0 ? `<button class="btn small" data-act="refill-del" data-i="${k}">Quitar relleno</button>` : `<button class="btn small" data-act="refill-add" data-d="${f.d}">Rellenar aquí</button>`;
+    return `<li class="tappable${isAv ? ' avoided' : ''}${k >= 0 ? ' used' : ''}"><button class="sv-item" data-act="fuente-go" data-d="${f.d}"><b>km ${km(f.d)} · ${esc(f.name || f.kind)}</b><small class="muted">${hm(at(f.d))} · ${f.off < 30 ? 'en la ruta' : `a ${int(f.off)} m de la ruta`}${f.name ? ` · ${f.kind.toLowerCase()}` : ''}${f.unsure ? ' · puede no tener agua siempre' : ''}</small></button>${act}<button type="button" class="chipbtn fav" data-act="fuente-avoid" data-d="${f.d}" aria-pressed="${isAv}">${isAv ? 'Usarla' : 'No usar'}</button></li>`;
+  };
+  return `<details class="card2 sub fsub" data-sec="f-agua" ${isOpen('f-agua', false) ? 'open' : ''}><summary class="subhead"><h3>Puntos de agua<small class="fsum">${sum}</small></h3><span class="ver">${verTxt('f-agua', false)}</span></summary><div class="cbody">
+    ${S.fLoading ? '<p class="hint">Buscando fuentes de agua en OpenStreetMap… (puede tardar unos segundos por cada 30 km)</p>' : ''}
+    ${S.fErr ? `<p class="warn">${esc(S.fErr)}</p><button class="linkbtn" data-act="fuentes-reload">Volver a buscar</button>` : ''}
+    ${S.fountains ? `<p>${list.length ? `<b>${list.length}</b> fuente${list.length > 1 ? 's' : ''}` : 'Ninguna fuente'} a menos de 500 m de la ruta <span class="muted">(OpenStreetMap, ${when})</span>. <button class="linkbtn" data-act="fuentes-reload">Buscar las más recientes</button></p>
+      ${list.length ? `<ul class="mini-list fuentes" id="fpick">${list.map(row).join('')}</ul>
+      <p class="hint">Son las que alguien ha marcado como agua potable en OpenStreetMap: puede faltar alguna o estar cerrada. Las ves en el mapa y el perfil con la capa «Fuentes».</p>` : ''}`
       : (!S.fLoading && !S.fErr ? '<p class="hint">Aún no se han buscado.</p>' : '')}
     </div></details>`;
 }
@@ -2399,8 +2399,8 @@ function fuelHtml(tomas) {
     <div class="lbl">Dónde rellenas</div>
     <ul class="mini-list">${refillsNow().map((r, i) => `<li><div><b>${ic('drop')} ${r.font ? esc(r.font) : 'Relleno'}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(refillName())}</small></div><span class="unit"><input type="number" data-refkm="${i}" value="${(r.d / 1000).toFixed(1)}" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" aria-label="Km del relleno ${i + 1}" style="width:5rem"> km</span><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar el relleno ${i + 1}">✕</button></li>`).join('')}${stRef.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">${hm(S.start + x.ms)} · parada en el km ${km(x.d)}: se cuenta como relleno</small></div></li>`).join('')}</ul>
     ${!refillsNow().length && !stRef.length ? `<p class="hint">${drinkMode() === 'smart' ? 'Con tus bidones y tu ritmo no hace falta rellenar.' : 'Todavía no has marcado dónde rellenas. Añade una fuente o un km y la app calcula dónde se acaba el agua.'}</p>` : ''}
-    <div class="refadd"><label>Añadir relleno en<select id="refill-src">${fountains().slice(0, 40).map((f) => `<option value="${Math.round(f.d)}">${esc(f.name || 'Fuente')} · km ${km(f.d)}</option>`).join('')}<option value="km">Otro km…</option></select></label>
-      <label>Km<span class="unit"><input id="refill-km" type="number" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" placeholder="p. ej. 40" style="width:5rem"> km</span></label>
+    ${fountainsPickerHtml()}
+    <div class="refadd"><label>O en otro punto: km<span class="unit"><input id="refill-km" type="number" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" placeholder="p. ej. 40" style="width:5rem"> km</span></label>
       <button class="btn small" data-act="refill-pick">+ Añadir relleno</button></div>
 
     ${FA('totales', 'Totales y sodio', true, false, `${int(tot.hc)} g de hidratos · ${int(tot.na)} mg de sodio`, 'Resultado')}
@@ -2496,6 +2496,7 @@ function renderRest() {
       <button class="btn go block" data-act="feed-on">Calcular el plan</button></div>`;
 
   const name15 = S.name.slice(0, 15), usedF = usedFountains();
+  const keepList = document.getElementById('fpick')?.scrollTop;
   el.innerHTML = `
     <details class="sec" id="sec-tiempo" data-sec="tiempo" ${S.open.tiempo ? 'open' : ''}><summary class="sechead"><span class="stepb">03</span><span class="sect"><b>Tiempo en la ruta</b><small>Viento, temperatura, lluvia, humedad y UV, kilómetro a kilómetro</small></span><span class="ver">${S.open.tiempo ? 'Cerrar' : 'Ver'}</span></summary>${wxHtml}${closeBtn('tiempo')}</details>
     <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${avit}${closeBtn('avit')}</details>
@@ -2541,6 +2542,7 @@ function renderRest() {
       <div id="cmpres">${cmpHtml()}</div>
       ${calList().length ? `<p class="hint">Tienes ${calList().length} salida${calList().length > 1 ? 's' : ''} guardada${calList().length > 1 ? 's' : ''} para calibrar. <button class="linkbtn" data-act="cal-clear">Borrar el historial</button></p>` : ''}
     </details>`;
+  if (keepList) { const fl = document.getElementById('fpick'); if (fl) fl.scrollTop = keepList; }
 }
 
 /** Selector «Puntos del track» del archivo: la ruta entera o simplificada para ciclocomputadores antiguos. */
@@ -3464,7 +3466,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'fluid-auto') { fuel().mlh = null; update(); }
   else if (act === 'sweatml') { store.set(K_SWEAT_ML, b.dataset.v); update(); }
   else if (act === 'refill-pick') {
-    const v = document.getElementById('refill-src')?.value, kmTxt = document.getElementById('refill-km')?.value, d = (v === 'km' || kmTxt) ? Math.round(parseFloat(kmTxt) * 1000) : +v;
+    const kmTxt = document.getElementById('refill-km')?.value, d = Math.round(parseFloat(String(kmTxt).replace(',', '.')) * 1000);
     if (!Number.isFinite(d) || d <= 0 || d > S.track.distance) return toast('Pon un km dentro de la ruta', true);
     const undo = manualTry();
     if (!addRefillAt(d)) { undo(); return toast('Ahí ya tienes un relleno, una parada o un bidón', true); }
@@ -3667,7 +3669,6 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.exp) S.exp[t.dataset.exp] = t.checked;
   else if (t.dataset.expn) { S.exp[t.dataset.expn] = +t.value; update(); }
   else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }
-  else if (t.id === 'showfont') { S.showFont = t.checked; layersApplied(); }
   else if (t.id === 'windanim') { S.windAnim = t.checked; t.closest('.lchip')?.classList.toggle('on', t.checked); saveLast(); windAnimToggle(); }
   else if (t.dataset.chart !== undefined) { S.charts[+t.dataset.chart] = t.value; saveLast(); renderCharts(); }
   else if (t.id === 'chart-add' && t.value) { S.charts.push(t.value); saveLast(); renderCharts(); }
