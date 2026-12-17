@@ -133,8 +133,6 @@ export function climbCategory(c) {
 
 /** Color de cada categoría (la misma escala en el perfil, el mapa y las tarjetas). */
 export const CAT_COLOR = { '': '#9ccc65', 4: '#2e9e4f', 3: '#e6c229', 2: '#f08c2a', 1: '#d9342b', HC: '#8b1a1a' };
-/** Escala para daltonismo: un solo tono (morado) de claro a oscuro. */
-export const CAT_COLOR_CB = { '': '#d9d3ef', 4: '#ab9ddb', 3: '#8571c4', 2: '#6449a8', 1: '#45288a', HC: '#2a1460' };
 export const catLabel = (c) => (c === '' ? 'Sin categoría' : c === 'HC' ? 'Especial (HC)' : `${c}ª categoría`);
 /** Filtros de la lista: todas; medianas y grandes (con categoría o ≥ 40 m de desnivel); solo grandes (con categoría). */
 export function climbFilter(climbs, which) {

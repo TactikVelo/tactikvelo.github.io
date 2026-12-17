@@ -9,10 +9,11 @@ const main = document.getElementById('main');
 const dialog = document.getElementById('dialog');
 dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+try { localStorage.removeItem('tv-daltonismo'); } catch { /* sin almacenamiento */ } // el modo daltonismo ya no existe
 // Datos de la versión anterior (claves ruta-*): se copian una sola vez a tv-* sin borrar las originales.
 try {
   if (localStorage.getItem('tv-importado') === null) {
-    for (const k of ['recientes', 'ultima', 'despensa', 'calibrado', 'daltonismo', 'superficie']) {
+    for (const k of ['recientes', 'ultima', 'despensa', 'calibrado', 'superficie']) {
       const v = localStorage.getItem(`ruta-${k}`); if (v !== null && localStorage.getItem(`tv-${k}`) === null) localStorage.setItem(`tv-${k}`, v);
     }
     localStorage.setItem('tv-importado', '1');
@@ -100,7 +101,7 @@ const S = {
   exp: { wps: true, climbs: false, tomas: false, times: false, fuentes: true, walls: true }, walls: [], wallsWhy: '', cursorD: null,
   charts: ['viento', 'temp', 'lluvia', 'humedad', 'uv'], bgProfile: true, tCursor: null,
   profAxis: 'km', showFont: true, showKm: false, zoomOn: false, zoomW: 5, zoomLock: null,
-  mapFood: true, mapWps: true, mapClimbs: true, mapArrows: true, windAnim: false, open: {}, cb: (() => { try { return localStorage.getItem('tv-daltonismo') === '1'; } catch { return false; } })(),
+  mapFood: true, mapWps: true, mapClimbs: true, mapArrows: true, windAnim: false, open: {},
 };
 let meMarker = null;
 let map = null, mapLayer = null, arrowLayer = null, kmLayer = null, dirLayer = null, cursorMarker = null, fitted = false;
@@ -309,8 +310,8 @@ function surfSegs() {
   return S.surf.segs.map((g) => ({ d0: Math.max(0, g.d0 - off), d1: Math.min(len, g.d1 - off), cls: g.cls })).filter((g) => g.d1 > g.d0);
 }
 const SURF = { carretera: 'Carretera', pista: 'Pista', sendero: 'Sendero', '': 'Sin datos' };
-const SURF_COL = { std: { carretera: '#4b5563', pista: '#b5651d', sendero: '#2e7d32', '': '#8793A0' }, cb: { carretera: '#4b5563', pista: '#e69f00', sendero: '#56b4e9', '': '#8793A0' } };
-const surfColor = (c) => (S.cb ? SURF_COL.cb : SURF_COL.std)[c];
+const SURF_COL = { carretera: '#4b5563', pista: '#b5651d', sendero: '#2e7d32', '': '#8793A0' };
+const surfColor = (c) => SURF_COL[c];
 function surfStatus() { const el = document.getElementById('surfstatus'); if (el) el.innerHTML = S.sProg ? `<em>${esc(S.sProg)}</em>` : S.sErr ? `<span class="bad">${esc(S.sErr)}</span> <button class="linkbtn" data-act="surf-reload">Reintentar</button>` : ''; }
 
 /** Nombre de una subida: el tuyo si lo has puesto, si no el de OpenStreetMap (collado, pico o pueblo), o ''. */
@@ -510,7 +511,7 @@ async function installApp() {
   if (!dialog.open) dialog.showModal();
 }
 const foot = () => `<p class="foot">Previsión: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.
-  El track y tus ajustes se guardan solo en este dispositivo. · <button class="linkbtn" data-act="cb">Colores para daltonismo: ${S.cb ? 'sí' : 'no'}</button> · <button class="linkbtn" data-act="sol">Modo sol: ${document.documentElement.dataset.theme === 'light' ? 'sí' : 'no'}</button></p>`;
+  El track y tus ajustes se guardan solo en este dispositivo. · <button class="linkbtn" data-act="sol">Modo sol: ${document.documentElement.dataset.theme === 'light' ? 'sí' : 'no'}</button></p>`;
 
 async function readFile(file) {
   try {
@@ -820,12 +821,9 @@ function setAdding(on) {
   document.getElementById('maphint').hidden = !on;
   if (on) document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
-// colores del track: normales o para daltonismo (azul y naranja en vez de verde y rojo)
-const PAL = {
-  std: { cara: '#d92d20', lateral: '#f08c2a', favor: '#16a34a', poco: '#9aa4ad', cold: [235, 80, 48], hot: [0, 80, 48] },
-  cb: { cara: '#d55e00', lateral: '#e6b300', favor: '#0072b2', poco: '#9aa4ad', cold: [210, 75, 42], hot: [28, 95, 50] },
-};
-const pal = () => (S.cb ? PAL.cb : PAL.std);
+// colores del track
+const PAL = { cara: '#d92d20', lateral: '#f08c2a', favor: '#16a34a', poco: '#9aa4ad', cold: [235, 80, 48], hot: [0, 80, 48] };
+const pal = () => PAL;
 /** Escala de temperatura de la propia ruta (de su mínima a su máxima), para que se vean las diferencias. */
 function tempRange() {
   const v = (S.along || []).map((w) => w.temp).filter((x) => x !== undefined && x !== null);
@@ -837,7 +835,7 @@ function tempColor(t) {
   const [lo, hi] = tempRange(), f = Math.max(0, Math.min(1, (t - lo) / (hi - lo))), { cold, hot } = pal();
   return `hsl(${Math.round(cold[0] + (hot[0] - cold[0]) * f)} ${Math.round(cold[1] + (hot[1] - cold[1]) * f)}% ${Math.round(cold[2] + (hot[2] - cold[2]) * f)}%)`;
 }
-const gustColor = (g) => { const f = Math.max(0, Math.min(1, g / 60)); return S.cb ? `hsl(${Math.round(210 - 182 * f)} 85% 45%)` : `hsl(${Math.round(120 - 120 * f)} 75% 42%)`; };
+const gustColor = (g) => { const f = Math.max(0, Math.min(1, g / 60)); return `hsl(${Math.round(120 - 120 * f)} 75% 42%)`; };
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 function segColor(w) {
   if (!w || w.wind === undefined) return css('--w-poco') || '#8A94A6';
@@ -942,7 +940,6 @@ const DRAG = { side: null, d: null };
 const shown = () => R.climbFilter(S.climbs, S.climbView);
 const climbNo = (c) => S.climbs.indexOf(c) + 1;
 const catOf = (c) => R.climbCategory(c);
-// las categorías llevan siempre su color de siempre (verde, amarillo, naranja, rojo): además van rotuladas («3ª», número), así que el modo daltonismo no las tiñe de lila
 const catColor = (c) => R.CAT_COLOR[catOf(c)];
 const catInk = (c) => (['2', '3', '4', ''].includes(catOf(c)) ? '#111' : '#fff');
 /** Posición en el perfil: por distancia («por km») o por tiempo de paso («por horas»). */
@@ -2599,7 +2596,6 @@ function menuHtml() {
     ${sec('sec-compare', '06', 'Después de la salida')}
     <div class="mh">Ajustes</div>
     ${act('sol', `<span>Modo sol</span>${st(document.documentElement.dataset.theme === 'light')}`)}
-    ${act('cb', `<span>Colores para daltonismo</span>${st(S.cb)}`)}
     ${act('sec-all', '<span>Plegar todas las secciones</span>', 'data-v="0"')}
     ${act('sec-all', '<span>Abrir todas las secciones</span>', 'data-v="1"')}
     ${isStandalone() ? '' : act('install', '<span>Instalar la app</span>')}
@@ -2827,7 +2823,6 @@ document.addEventListener('click', async (e) => {
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = sol ? '#F4F6FA' : '#0B111E';
     S.track ? render() : renderHome();
   }
-  else if (act === 'cb') { S.cb = !S.cb; try { localStorage.setItem('tv-daltonismo', S.cb ? '1' : '0'); } catch { /* sin almacenamiento */ } S.track ? render() : renderHome(); }
   else if (act === 'prof-axis') { S.profAxis = b.dataset.v; saveLast(); renderProfile(); }
   else if (act === 'sec-close') { const el = document.getElementById(`sec-${b.dataset.k}`); if (el) { el.open = false; el.scrollIntoView({ block: 'start' }); el.querySelector(':scope > summary')?.focus({ preventScroll: true }); } }
   else if (act === 'fsub-all') {
