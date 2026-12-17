@@ -34,9 +34,9 @@ test('contraste del texto (WCAG AA, 4,5:1) en modo oscuro y en modo sol', () => 
 test('contraste de los colores de datos: textos 4,5:1 y gráficos 3:1 sobre el fondo y la tarjeta, en los dos temas', () => {
   const textos = ['k-viento-txt', 'k-temp-txt', 'k-luz-txt', 'faint'], graficos = ['k-viento', 'k-temp', 'k-lluvia', 'k-luz'];
   for (const [nombre, b] of [['oscuro', bloque(':root {')], ['sol', bloque(':root[data-theme="light"] {')]]) {
-    for (const f of ['bg', 'card']) {
+    for (const f of ['bg', 'card', 'surface']) {
       for (const t of textos) { const c = contraste(variable(b, t), variable(b, f)); assert.ok(c >= 4.5, `${nombre}: --${t} sobre --${f} = ${c.toFixed(2)}:1`); }
-      for (const t of graficos) { const c = contraste(variable(b, t), variable(b, f)); assert.ok(c >= 3, `${nombre}: --${t} sobre --${f} = ${c.toFixed(2)}:1`); }
+      if (f !== 'surface') for (const t of graficos) { const c = contraste(variable(b, t), variable(b, f)); assert.ok(c >= 3, `${nombre}: --${t} sobre --${f} = ${c.toFixed(2)}:1`); }
     }
   }
 });

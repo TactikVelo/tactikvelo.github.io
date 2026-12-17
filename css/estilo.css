@@ -71,13 +71,11 @@ header.top h1 .word b { font-weight: 800; background: var(--grad-brand); -webkit
 .layerpanel { background: var(--card); color: var(--text); border: 1px solid var(--line-strong); }
 .layerpanel label, .layerpanel label.check, .layerpanel label.row { color: var(--text); }
 .cardprev { background: var(--bg); }
-details.fact[data-k="luz"] summary b { color: var(--k-luz); }
 /* Modo sol: la marca sobre pastilla navy, y los acentos de marca solo donde se leen */
 :root[data-theme="light"] header.top .mark { background: var(--navy); border-radius: 9px; padding: 3px; }
 :root[data-theme="light"] header.top h1 .word b { background: none; color: var(--text); -webkit-text-fill-color: currentColor; }
 :root[data-theme="light"] .pick .ic { color: var(--navy); background: var(--accent-2); }
 :root[data-theme="light"] .leaflet-container .leaflet-control-attribution { background: rgba(255, 255, 255, .8); }
-:root[data-theme="light"] details.fact[data-k="luz"] summary b { color: #8a6a00; }
 
 /* ---------- iconos de línea ---------- */
 svg.ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; }

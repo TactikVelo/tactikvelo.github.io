@@ -447,7 +447,7 @@ function dayChart(day, h, sel) {
   const line = (vals, y, color) => `<polyline points="${idx.map(([ms], k) => `${xs(ms).toFixed(1)},${y(vals[k]).toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2"/>`;
   const ticks = [0, 6, 12, 18].map((hh) => `<text x="${xs(day + hh * 3600000)}" y="${DH - 6}" text-anchor="middle">${String(hh).padStart(2, '0')}:00</text><line x1="${xs(day + hh * 3600000)}" x2="${xs(day + hh * 3600000)}" y1="${DP.t}" y2="${base}" stroke="var(--line)"/>`).join('');
   const lt = [tLo, (tLo + tHi) / 2, tHi].map((v) => `<text x="${DP.l - 4}" y="${yT(v) + 3}" text-anchor="end" style="fill:var(--k-temp-txt)">${int(v)}°</text>`).join('');
-  const rt = [0, wHi / 2, wHi].map((v) => `<text x="${DW - DP.r + 4}" y="${yW(v) + 3}" style="fill:var(--k-viento)">${int(v)}</text>`).join('');
+  const rt = [0, wHi / 2, wHi].map((v) => `<text x="${DW - DP.r + 4}" y="${yW(v) + 3}" style="fill:var(--k-viento-txt)">${int(v)}</text>`).join('');
   const cur = sel !== null && sel >= day && sel <= day + 86400000 ? `<line x1="${xs(sel)}" x2="${xs(sel)}" y1="${DP.t - 8}" y2="${base}" stroke="var(--text)" stroke-dasharray="4 3"/>` : '';
   return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día">${ticks}${light}${bars}${line(temps, yT, 'var(--k-temp)')}${line(winds, yW, 'var(--k-viento)')}${lt}${rt}${cur}</svg>`;
 }
@@ -1589,8 +1589,8 @@ const keepOwn = () => !fuel().tomas || confirm('Esto rehace el plan automático 
 const CHARTS = {
   viento: { col: ['--k-viento', '--k-viento'], title: 'Viento', series: [['wind', 'Viento', 'km/h'], ['gust', 'Rachas', 'km/h']] },
   temp: { col: ['--k-temp', '--k-temp'], title: 'Temperatura', series: [['temp', 'Temperatura', '°C'], ['feels', 'Sensación térmica', '°C']] },
-  lluvia: { col: ['--k-lluvia', '--k-viento'], title: 'Precipitación y nubes', series: [['rainProb', 'Prob. precipitación', '%'], ['clouds', 'Cobertura de nubes', '%']], range: [0, 100] },
-  humedad: { col: ['--k-lluvia', '--k-viento'], title: 'Humedad y punto de rocío', series: [['hum', 'Humedad', '%'], ['dew', 'Punto de rocío', '°C']] },
+  lluvia: { col: ['--k-lluvia', '--muted'], title: 'Precipitación y nubes', series: [['rainProb', 'Prob. precipitación', '%'], ['clouds', 'Cobertura de nubes', '%']], range: [0, 100] },
+  humedad: { col: ['--k-lluvia', '--k-temp'], title: 'Humedad y punto de rocío', series: [['hum', 'Humedad', '%'], ['dew', 'Punto de rocío', '°C']] },
   uv: { col: ['--k-luz'], title: 'Índice UV y luz diurna', series: [['uv', 'Índice UV', '']], daylight: true },
   mm: { col: ['--k-lluvia'], title: 'Lluvia acumulada por hora', series: [['rain', 'Precipitación', 'mm']], min0: true },
 };
