@@ -1075,7 +1075,7 @@ test('vista rápida 2: horas, resumen del tiempo, lo próximo y bar/reagrupa', (
   assert.equal(R.wxSummary([]), null);
   const w = R.wxSummary([{ temp: 10, wind: 20, rel: { kind: 'cara' }, rainProb: 5 }, { temp: 22, wind: 30, rel: { kind: 'favor' }, rainProb: 40 }]);
   assert.deepEqual(w, { tmin: 10, tmax: 22, wind: 30, head: 50, rain: 40 });
-  const rest = [{ kind: 'climb-start', d: 500 }, { kind: 'refill', d: 800 }, { kind: 'toma', d: 1200 }, { kind: 'toma', d: 2000 }];
+  const rest = [{ kind: 'climb-start', d: 500 }, { kind: 'refill', d: 800 }, { kind: 'toma', d: 1000, items: [] }, { kind: 'toma', d: 1200, items: [{ id: 'gel', n: 1 }] }, { kind: 'toma', d: 2000, items: [{ id: 'gel', n: 1 }] }];
   assert.deepEqual(R.nextUp(rest).map((x) => [x.type, x.row.d]), [['subida', 500], ['agua', 800], ['toma', 1200]]);
   const q = R.quickView({ rows: [{ kind: 'start', d: 0, ms: 0 }, { kind: 'toma', d: 5000, ms: 1e6 }, { kind: 'toma', d: 9000, ms: 2e6 }, { kind: 'finish', d: 12000, ms: 3e6 }], now: 0, start: 0, total: 3e6, posD: 6000 });
   assert.equal(q.done, 2); assert.equal(q.rest[0].d, 9000); assert.equal(q.rest[0].next, true, 'con GPS la siguiente es por distancia');
@@ -1318,4 +1318,16 @@ test('bidones inteligentes: casos límite (sin objetivo, más sitios que bidones
   const bot = R.bottlesFrom([{ ml: 600, hc: 60, na: 600 }]), agua = { hc: 0, na: 0, ml: 500 };
   const sp = R.drinkPlan(3 * H, { mlh: 600, bottles: bot, holders: 1, refills: [1 * H], refill: agua });
   assert.ok(Math.abs(sp.hcAt(1 * H) - 60) < 0.5 && Math.abs(sp.hcAt(3 * H) - sp.hcAt(1 * H)) < 0.01, 'tras el relleno de agua ya no entran hidratos');
+});
+
+test('vista rápida: qué filas piden hacer algo', () => {
+  assert.equal(R.qvActionable({ kind: 'toma', items: [] }), false);
+  assert.equal(R.qvActionable({ kind: 'toma' }), false, 'sin items tampoco');
+  assert.equal(R.qvActionable({ kind: 'toma', items: [{ id: 'gel', n: 1 }] }), true);
+  assert.equal(R.qvActionable({ kind: 'station', stop: 0, water: false, items: [] }), false);
+  assert.equal(R.qvActionable({ kind: 'station', stop: 5, water: false }), true);
+  assert.equal(R.qvActionable({ kind: 'station', stop: 0, water: true }), true);
+  assert.equal(R.qvActionable({ kind: 'station', stop: 0, water: false, items: [{ id: 'gel', n: 1 }] }), true);
+  for (const k of ['start', 'finish', 'climb-start', 'climb-top', 'climb', 'refill', 'pick', 'wp']) assert.equal(R.qvActionable({ kind: k }), true, k);
+  assert.equal(R.qvActionable(null), false);
 });

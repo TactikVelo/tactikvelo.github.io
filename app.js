@@ -100,7 +100,7 @@ const S = {
   cnames: {}, // nombres de puertos puestos a mano, por la posición de la cima
   fuel: null, // avituallamiento de la ruta: bidones, rellenos, lo que se lleva y las tomas (null = por defecto)
   exp: { wps: true, climbs: false, tomas: false, times: false, fuentes: true, walls: true }, walls: [], wallsWhy: '', cursorD: null,
-  charts: ['viento', 'temp', 'lluvia', 'humedad', 'uv'], bgProfile: true, tCursor: null,
+  charts: ['viento', 'temp', 'lluvia'], bgProfile: true, tCursor: null,
   profAxis: 'km', showFont: true, showKm: false, zoomOn: false, zoomW: 5, zoomLock: null,
   mapFood: true, mapWps: true, mapClimbs: true, mapArrows: true, windAnim: false, open: {},
 };
@@ -2010,14 +2010,16 @@ function chartsHtml() {
     return `<div class="wblock">
       <div class="whead"><select data-chart="${ci}" aria-label="Cambiar gráfica">${Object.entries(CHARTS).map(([k, v]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${v.title}</option>`).join('')}</select>
         <button class="linkbtn small" data-act="chart-del" data-i="${ci}">Ocultar</button></div>
-      <div class="legend">${c.series.map(([, l], si) => `<span><i class="${si ? 'dash' : ''}" style="${si ? 'color' : 'background'}:${serCol(c, si)}"></i>${l}</span>`).join('')}${c.daylight ? '<span><i style="background:var(--k-luz)"></i>Luz diurna</span>' : ''}${S.bgProfile ? ['cara', 'lateral', 'poco', 'favor'].map((k) => sw(windTint(k), `Viento: ${KIND[k].toLowerCase()}`)).join('') : ''}</div>
+      <div class="legend">${c.series.map(([, l], si) => `<span><i class="${si ? 'dash' : ''}" style="${si ? 'color' : 'background'}:${serCol(c, si)}"></i>${l}</span>`).join('')}${c.daylight ? '<span><i style="background:var(--k-luz)"></i>Luz diurna</span>' : ''}</div>
       ${read}${chartSvg(id)}</div>`;
   }).join('');
   const left = Object.keys(CHARTS).filter((k) => !S.charts.includes(k));
   const [z0, z1] = cwin(), zoomed = !!S.cwin;
   const zbar = `<div class="czbar" role="group" aria-label="Zoom de las gráficas"><button type="button" data-act="cz-out" aria-label="Alejar">−</button><button type="button" data-act="cz-in" aria-label="Acercar">+</button><button type="button" data-act="cz-prev" aria-label="Ir hacia atrás" ${zoomed ? '' : 'disabled'}>‹</button><button type="button" data-act="cz-next" aria-label="Ir hacia delante" ${zoomed ? '' : 'disabled'}>›</button><button type="button" data-act="cz-all" ${zoomed ? '' : 'disabled'}>Toda la ruta</button></div>
     <p class="hint czhint">${zoomed ? `Ves de ${hm(S.start + z0)} a ${hm(S.start + z1)} (km ${km(dAt(z0))} a ${km(dAt(z1))}). ` : ''}Pellizca con dos dedos para acercar, o usa los botones.</p>`;
-  return `${zbar}${blocks}<div class="row" style="margin-top:.6rem">${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
+  const windLeg = S.bgProfile && S.charts.length ? `<div class="legend wleg"><span class="muted">Fondo, viento:</span>${['cara', 'lateral', 'poco', 'favor'].map((k) => sw(windTint(k), KIND[k].toLowerCase())).join('')}</div>` : '';
+  const more = ['humedad', 'uv'].some((k) => !S.charts.includes(k)) ? '<button type="button" class="btn small ghost" data-act="chart-more">Más datos (humedad, UV)</button> ' : '';
+  return `${zbar}${windLeg}${blocks}<div class="row" style="margin-top:.6rem">${more}${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
     <button class="linkbtn" data-act="chart-all">Ver todos</button>` : ''}</div>`;
 }
 function renderCharts() { const el = document.getElementById('wcharts'); if (el && S.along) el.innerHTML = chartsHtml(); }
@@ -2828,7 +2830,7 @@ function openQuick(from) {
   clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvOpen() && document.visibilityState === 'visible') renderQuick(); }, 60000);
   qvWake();
 }
-const QVS = { wx: false, pack: false, cloth: false }; // plegables abiertos: se conservan al repintar
+const QVS = { wx: false, pack: false, cloth: false, all: false }; // plegables abiertos: se conservan al repintar
 /** Lo que llevas, en una línea por alimento (suma de las tomas). */
 function qvPack(tomas) {
   const by = new Map();
@@ -2880,10 +2882,16 @@ function renderQuick() {
   }
 
   // hoja de ruta completa, por horas de marcha
-  const groups = R.qvHours(qv.rest, tot ? tot.hours : []);
-  const hourHtml = groups.map((g) => { const a0 = S.start + g.h * 3600000, bz = tot && g.hc !== null ? `<span class="qv-hq num${g.target > 20 && g.hc < 0.8 * g.target ? ' low' : ''}">${int(g.hc)} / ${int(g.target)} g</span>` : ''; return `<li class="qv-hour"><div class="qv-hh"><b>Hora ${g.h + 1}</b><span class="num">${hm(a0)}–${hm(Math.min(end, a0 + 3600000))}</span>${bz}</div><ol class="qv-rows">${g.rows.map(rowHtml).join('')}</ol></li>`; }).join('');
+  const hiddenN = qv.rest.filter((r) => !R.qvActionable(r)).length, showAll = QVS.all || !hiddenN;
+  let groups = R.qvHours(qv.rest, tot ? tot.hours : []);
+  if (!showAll) {   // se agrupa con todo (la hora floja se sigue viendo) y después se esconde lo que no pide nada
+    let needNext = qv.rest.some((r) => r.next) && !qv.rest.some((r) => r.next && R.qvActionable(r));
+    groups = groups.map((g) => ({ ...g, rows: g.rows.filter(R.qvActionable).map((r) => (needNext ? (needNext = false, { ...r, next: true }) : r)) }));
+  }
+  const hourHtml = groups.map((g) => { const a0 = S.start + g.h * 3600000, bz = tot && g.hc !== null ? `<span class="qv-hq num${g.target > 20 && g.hc < 0.8 * g.target ? ' low' : ''}">${int(g.hc)} / ${int(g.target)} g</span>` : ''; return `<li class="qv-hour"><div class="qv-hh"><b>Hora ${g.h + 1}</b><span class="num">${hm(a0)}–${hm(Math.min(end, a0 + 3600000))}</span>${bz}</div><ol class="qv-rows">${g.rows.length ? g.rows.map(rowHtml).join('') : '<li class="qv-quiet">Nada que hacer</li>'}</ol></li>`; }).join('');
   const road = `<div class="qv-head"><h3>Hoja de ruta</h3>${edit(S.feeding ? 'f-tomas' : 'sec-avit', 'las tomas', 'road')}</div>
     ${S.feeding ? '' : `<p class="qv-line">Plan de comida apagado. <button type="button" class="linkbtn" data-act="qv-edit" data-k="cfg" data-to="sec-avit">Configurar</button></p>`}
+    ${hiddenN ? `<p class="qv-line"><button type="button" class="linkbtn" data-act="qv-allrows" data-k="allrows" aria-pressed="${!!QVS.all}">Mostrar puntos sin acción (${hiddenN})</button></p>` : ''}
     ${qv.done ? `<p class="qv-done">${qv.done} ya pasad${qv.done === 1 ? 'a' : 'as'}</p>` : ''}
     <ol class="qv-hours" aria-label="Hoja de ruta por horas">${hourHtml || '<li class="qv-none">Nada pendiente</li>'}</ol>`;
 
@@ -3038,6 +3046,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'qv-open') openQuick(b);
   else if (act === 'qv-close') document.getElementById('qv')?.close();
   else if (act === 'qv-gps') { if (QV.gps && QV.gps.want) qvGpsStop(true); else qvGpsStart(); renderQuick(); }
+  else if (act === 'qv-allrows') { QVS.all = !QVS.all; renderQuick(); }
   else if (act === 'qv-edit') { document.getElementById('qv')?.close(); goTo(b.dataset.to); }
   else if (act === 'qv-wake') { const on = !store.get('tv-wake', false); store.set('tv-wake', on); if (on) await qvWake(); else qvRelease(); renderQuick(); }
   else if (act === 'change-route') { S.stage = 'setup'; saveLast(); render(); window.scrollTo(0, 0); }
@@ -3144,6 +3153,7 @@ document.addEventListener('click', async (e) => {
     S.wps.splice(+b.dataset.i, 1); map?.closePopup(); retime(); update();
   }
   else if (act === 'chart-del') { S.charts.splice(+b.dataset.i, 1); saveLast(); renderCharts(); }
+  else if (act === 'chart-more') { for (const k of ['humedad', 'uv']) if (!S.charts.includes(k)) S.charts.push(k); saveLast(); renderCharts(); }
   else if (act === 'chart-all') { S.charts = Object.keys(CHARTS); saveLast(); renderCharts(); }
   else if (act === 'retry') { S.wxKey = ''; fetchWeather(); }
   else if (act === 'feed-on') { S.feeding = true; S.exp.tomas = true; update(); }

@@ -647,3 +647,6 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .brandbtn[aria-expanded="true"] .burger i:nth-child(2), .burger.x i:nth-child(2) { opacity: 0; }
 .brandbtn[aria-expanded="true"] .burger i:nth-child(3), .burger.x i:nth-child(3) { transform: translateY(-5.5px) rotate(-45deg); }
 @media (prefers-reduced-motion: reduce) { .burger i { transition: none; } }
+
+.wleg { margin: .2rem 0 .5rem; } .wleg .muted { color: var(--muted); }
+.qv-quiet { color: var(--muted); font-size: .8rem; padding: .3rem .1rem; list-style: none; }

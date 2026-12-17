@@ -79,3 +79,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ## Cabecera
 - El disparador del menú es la marca (`#menubtn`) con un icono de tres líneas a la izquierda (`.burger`, solo CSS, 20 px dentro de un botón de 44 px); con el menú abierto pasa a aspa y el chevrón ya no existe.
+
+## Divulgación progresiva (tiempo y vista rápida)
+- Sección 03: la leyenda del fondo de viento sale una sola vez arriba de las gráficas (dentro de `chartsHtml()`, solo con «Perfil de fondo»); cada gráfica solo nombra sus series. Por defecto viento, temperatura y lluvia/nubes; «Más datos (humedad, UV)» añade las otras dos.
+- Vista rápida: se esconden los puntos sin acción (`R.qvActionable`: toma sin alimentos, parada sin parada/agua/comida). Se agrupa por horas con todas las filas y se filtra después, así una hora floja sigue viéndose; la marca «siguiente» pasa a la primera fila visible. Botón «Mostrar puntos sin acción (N)» (`QVS.all`, en memoria). `nextUp` ya no cuenta tomas vacías.

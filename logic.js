@@ -1612,9 +1612,16 @@ export function wxSummary(along = []) {
   const t = a.map((w) => w.temp).filter(Number.isFinite);
   return { tmin: t.length ? Math.min(...t) : null, tmax: t.length ? Math.max(...t) : null, wind: Math.max(...a.map((w) => w.wind)), head: Math.round((a.filter((w) => w.rel?.kind === 'cara').length / a.length) * 100), rain: Math.max(...a.map((w) => w.rainProb ?? 0)) };
 }
+/** ¿La fila pide hacer algo (comer, beber, rellenar, subir…)? Una toma sin alimentos o una parada sin parada, agua ni comida no. */
+export function qvActionable(r) {
+  if (!r) return false;
+  if (r.kind === 'toma') return (r.items?.length || 0) > 0;
+  if (r.kind === 'station') return (r.stop || 0) > 0 || r.water !== false || (r.items?.length || 0) > 0;
+  return true;
+}
 /** Lo próximo que toca: la siguiente toma, el siguiente agua y la siguiente subida, por orden de kilómetro. */
 export function nextUp(rest = [], n = 3) {
-  const isToma = (r) => r.kind === 'toma' || (r.kind === 'station' && r.items?.length);
+  const isToma = (r) => (r.kind === 'toma' && r.items?.length) || (r.kind === 'station' && r.items?.length);   // una toma vacía no es nada que comer
   const isWater = (r) => r.kind === 'refill' || r.kind === 'pick' || (r.kind === 'station' && r.water) || (r.kind === 'wp' && r.type === 'agua');
   const isClimb = (r) => r.kind === 'climb-start';
   return [['toma', rest.find(isToma)], ['agua', rest.find(isWater)], ['subida', rest.find(isClimb)]].filter(([, r]) => r).map(([type, row]) => ({ type, row })).sort((a, b) => a.row.d - b.row.d).slice(0, n);
