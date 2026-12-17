@@ -1422,7 +1422,9 @@ export function hojaRutaRows({ distance, climbs = [], tomas = [], refills = [], 
   });
   const used = new Set();
   for (const s of stations) {
-    const k = tomas.findIndex((t, j) => t.station !== undefined && !used.has(j) && Math.abs(t.d - s.d) < 300);
+    const free = (t, j) => t.station !== undefined && !used.has(j) && Math.abs(t.d - s.d) < 300;
+    let k = tomas.findIndex((t, j) => free(t, j) && s.name && t.station === s.name);   // mismo nombre primero
+    if (k < 0) k = tomas.findIndex((t, j) => free(t, j) && !stations.some((o) => o !== s && o.name && o.name === t.station));   // por cercanía, sin quitarle la toma a otra parada con su nombre
     if (k >= 0) used.add(k);
     rows.push({ kind: 'station', d: s.d, ref: s.i, name: s.name, stop: s.stop || 0, water: s.water !== false, items: k >= 0 ? tomas[k].items : [], grams: k >= 0 ? tomas[k].grams : 0, tomaRef: k >= 0 ? k : null });
   }
@@ -1431,5 +1433,5 @@ export function hojaRutaRows({ distance, climbs = [], tomas = [], refills = [], 
   picks.forEach((p, i) => rows.push({ kind: 'pick', d: p.d, ref: i, ml: p.ml, name: p.name || '' }));
   wps.filter((w) => w.type !== 'oficial').forEach((w, i) => rows.push({ kind: 'wp', d: w.d, ref: i, name: w.name, type: w.type }));
   rows.push({ kind: 'finish', d: distance });
-  return rows.filter((r) => Number.isFinite(r.d)).sort((a, b) => a.d - b.d || HR_ORDER.indexOf(a.kind) - HR_ORDER.indexOf(b.kind));
+  return rows.filter((r) => Number.isFinite(r.d) && r.d >= 0 && r.d <= distance).sort((a, b) => a.d - b.d || HR_ORDER.indexOf(a.kind) - HR_ORDER.indexOf(b.kind));
 }

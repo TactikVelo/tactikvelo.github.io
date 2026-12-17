@@ -1037,3 +1037,11 @@ test('hoja de ruta: filas por km, subida con categoría en dos filas, repecho en
   assert.equal(rows.find((r) => r.kind === 'climb-top').ele, 720);
   assert.equal(rows.filter((r) => r.kind === 'wp').length, 1, 'las paradas oficiales no salen como waypoint');
 });
+
+test('hoja de ruta: descarta lo que cae fuera de la ruta y empareja la toma con la parada del mismo nombre', async () => {
+  const R = await import('../logic.js');
+  const rows = R.hojaRutaRows({ distance: 10000, wps: [{ d: 12000, name: 'Fuera', type: 'bar' }, { d: -5, name: 'Antes', type: 'bar' }],
+    stations: [{ i: 0, d: 5000, name: 'A' }, { i: 1, d: 5100, name: 'B' }], tomas: [{ d: 5050, items: ['Gel'], grams: 25, station: 'B' }] });
+  assert.deepEqual(rows.map((r) => r.kind), ['start', 'station', 'station', 'finish']);
+  assert.deepEqual(rows.filter((r) => r.kind === 'station').map((r) => r.items.length), [0, 1], 'la toma va a la parada B');
+});

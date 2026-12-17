@@ -1991,7 +1991,7 @@ function hojaRutaHtml(tomas) {
     else if (r.kind === 'wp') { ttl = esc(r.name || 'Waypoint'); }
     else if (r.kind === 'finish') { ttl = 'Meta'; det = `${km(S.track.distance)} km`; }
     const w = r.kind === 'start' || r.kind === 'finish' ? null : wxAt(r.d);
-    const meteo = w && w.wind !== undefined ? `<span class="hr-w">${int(w.wind)} km/h ${kindTxt(w.rel.kind)} · ${int(w.temp)} °C</span>` : '';
+    const meteo = w && w.wind !== undefined ? `<span class="hr-w">${int(w.wind)} km/h ${kindTxt(w.rel.kind)}${w.temp !== null && w.temp !== undefined ? ` · ${int(w.temp)} °C` : ''}</span>` : '';
     return `<li class="hr-row hr-${r.kind}"><button type="button" class="hr-b" data-act="hr-go" data-d="${Math.round(r.d)}"><span class="hr-km num">KM ${km(r.d)} <i>//</i> ${hm(at(r.d))}</span><b class="hr-t">${ttl}</b>${det ? `<small class="hr-d">${det}</small>` : ''}${meteo}</button>${edit !== null && edit !== undefined ? `<button type="button" class="hr-edit" data-act="toma-open" data-i="${edit}">Cambiar</button>` : ''}</li>`;
   }).join('');
   return `<ol class="hr" aria-label="Hoja de ruta de la salida, por kilómetros">${lis}</ol>`;

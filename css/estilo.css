@@ -433,7 +433,7 @@ details.fact p { padding-bottom: .6rem; }
 details.card2.sub.fsub { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 0; margin: 0; }
 details.fsub > summary { min-height: 52px; align-items: center; }
 details.fsub > summary h3 { font: 700 1rem/1.15 var(--font-display); font-stretch: 78%; text-transform: uppercase; letter-spacing: .04em; }
-details.fsub > summary h3::before { counter-increment: fb; content: counter(fb, decimal-leading-zero) " // "; font: 700 .8rem var(--mono); letter-spacing: 0; color: var(--faint); }
+#sec-avit details.fsub > summary h3::before, #sec-export details.fsub > summary h3::before { counter-increment: fb; content: counter(fb, decimal-leading-zero) " // "; font: 700 .8rem var(--mono); letter-spacing: 0; color: var(--faint); }
 details.fsub > summary .fsum { font: 600 .74rem var(--mono); color: var(--muted); letter-spacing: 0; text-transform: none; }
 details.fsub > summary .ver { font-size: 0; }
 details.fsub > summary .ver::before { content: "+"; font: 600 1.1rem var(--mono); color: var(--muted); }
@@ -476,3 +476,5 @@ details.fsub > .subbody { padding: .4rem 0 1rem; }
 .avit-empty .steps li { margin: 0; }
 .fsub-all { gap: 1.2rem; }
 .fsub-all .chipbtn { min-height: 44px; padding: 0; background: none; border: 0; color: var(--text); font-size: .8rem; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: .2em; }
+
+.hr-t, .hr-d { overflow-wrap: anywhere; }
