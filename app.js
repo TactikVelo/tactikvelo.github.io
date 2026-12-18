@@ -878,7 +878,6 @@ function renderPlan() {
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
       <div class="chiprow seg mini chips" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
-      <button type="button" class="btn block qv-go erbtn" data-act="er-open">${ic('panel')} En ruta · mapa y panel</button>
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
       <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button></div>
@@ -1100,12 +1099,18 @@ function initMap() {
   const Tools = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
     const box = L.DomUtil.create('div', 'leaflet-bar maptools');
     box.innerHTML = `<a href="#" role="button" data-act="map-full" title="Pantalla completa" aria-label="Mapa a pantalla completa">${ic('expand')}</a>
-      <a href="#" role="button" data-act="map-me" title="Dónde estoy" aria-label="Dónde estoy">${ic('locate')}</a>
-      <a href="#" role="button" data-act="er-open" class="ertool" title="En ruta: mapa y panel" aria-label="Abrir el modo En ruta">${ic('panel')}</a>`;
+      <a href="#" role="button" data-act="map-me" title="Dónde estoy" aria-label="Dónde estoy">${ic('locate')}</a>`;
     L.DomEvent.disableClickPropagation(box);
     return box;
   } });
   new Tools().addTo(map);
+  // «En ruta» con su palabra, aparte de los iconos: así se encuentra sin adivinar qué hace un símbolo
+  new (L.Control.extend({ options: { position: 'topleft' }, onAdd() {
+    const box = L.DomUtil.create('div', 'leaflet-bar ertoolbar');
+    box.innerHTML = `<a href="#" role="button" data-act="er-open" title="En ruta: mapa y panel" aria-label="Abrir el modo En ruta">${ic('panel')}<span>En ruta</span></a>`;
+    L.DomEvent.disableClickPropagation(box);
+    return box;
+  } }))().addTo(map);
   // «Capas»: todo lo que se dibuja sobre el recorrido y sus ajustes, en un solo sitio (también a pantalla completa)
   const Layers = L.Control.extend({ options: { position: 'topright' }, onAdd() {
     const box = L.DomUtil.create('div', 'leaflet-bar maplayers');
@@ -1168,10 +1173,11 @@ function headShare() {
 const sw = (c, l) => `<span><i style="background:${c}"></i>${l}</span>`;
 function renderLegend() {
   const el = document.getElementById('legend');
-  const ms = document.getElementById('mapsum'); if (ms) ms.textContent = S.mode === 'track' ? 'Track en un color; el viento, en flechas' : `Coloreado por ${({ viento: 'viento', rachas: 'rachas', temp: 'temperatura', superficie: 'firme' })[S.mode] || 'viento'}`;
+  const ms = document.getElementById('mapsum'); if (ms) ms.textContent = ({ track: 'Track', viento: 'Viento', rachas: 'Rachas', temp: 'Temperatura', superficie: 'Firme' })[S.mode] || 'Viento';
   const p = pal();
+  const arrows = () => (S.mapArrows ? `<b>Flechas</b>${sw(p.cara, 'De cara')}${sw(p.lateral, 'Lateral')}${sw(p.poco, 'Poco')}${sw(p.favor, 'A favor')}` : '');
   if (S.mode === 'track') {
-    el.innerHTML = `<b>Track</b>${sw('#D2FF00', 'Tu ruta, con flechas de sentido')}<br><b>Flechas</b><span>hacia dónde sopla el viento, con el color de cómo te pilla; toca una para verlo</span>`;
+    el.innerHTML = `<b>Track</b>${sw('#D2FF00', 'Tu ruta')}${arrows()}`;
   } else if (S.mode === 'superficie') {
     el.innerHTML = `<b>Track</b>${['carretera', 'pista', 'sendero', ''].map((k) => sw(surfColor(k), SURF[k])).join('')}`;
   } else if (S.mode === 'temp') {
@@ -1180,8 +1186,8 @@ function renderLegend() {
   } else if (S.mode === 'rachas') el.innerHTML = `<span>0 km/h</span><span class="scale" style="background:linear-gradient(90deg,${gustColor(0)},${gustColor(30)},${gustColor(60)})"></span><span>60+ km/h</span>`;
   else {
     const a = (S.along || []).filter((w) => w.wind !== undefined);
-    const rng = a.length ? ` (${int(Math.min(...a.map((w) => w.wind)))} a ${int(Math.max(...a.map((w) => w.wind)))} km/h)` : '';
-    el.innerHTML = `<b>Flechas</b><span>hacia dónde sopla${rng}; toca una para ver cómo te pilla</span><br><b>Track</b>${sw(p.cara, 'De cara')}${sw(p.lateral, 'Lateral')}${sw(p.poco, 'Poco viento')}${sw(p.favor, 'Favorable')}`;
+    const lo = a.length ? int(Math.min(...a.map((w) => w.wind))) : 0, hi = a.length ? int(Math.max(...a.map((w) => w.wind))) : 0, rng = a.length ? ` (${lo === hi ? hi : `${lo} a ${hi}`} km/h)` : '';
+    el.innerHTML = `<b>Track</b>${sw(p.cara, 'De cara')}${sw(p.lateral, 'Lateral')}${sw(p.poco, 'Poco')}${sw(p.favor, 'A favor')}${rng ? `<span class="num">${rng.trim().slice(1, -1)}</span>` : ''}`;
   }
   surfStatus();
 }
@@ -1680,7 +1686,7 @@ function focusAtKeepZoom(d, d0, d1) { S.zoomLock = [d0, d1]; focusAt(d); S.zoomL
  */
 /** Panel de capas del mapa y el punto en el botón cuando hay alguna apagada. */
 /** Las 4 capas que importan, siempre a la vista sobre el mapa. El resto de capas queda en «Más». */
-const CHIPS = [['showFont', 'Fuentes'], ['mapArrows', 'Viento'], ['mapClimbs', 'Puertos'], ['showKm', 'Km']];
+const CHIPS = [['showFont', 'Fuentes'], ['mapArrows', 'Flechas'], ['mapClimbs', 'Puertos'], ['showKm', 'Km']];
 const chipRowHtml = () => CHIPS.map(([k, l]) => `<button type="button" data-chip="${k}" aria-pressed="${!!S[k]}">${l}</button>`).join('');
 const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['showServ', 'Servicios'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas']];
 function layersUi() {

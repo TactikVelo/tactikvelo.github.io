@@ -941,7 +941,12 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 #er-road .qv-body { padding-bottom: .8rem; }
 #er-road .qv-wakebar { padding-bottom: .5rem; }
 
-/* Botón «En ruta» en la tarjeta del mapa; dentro del modo ya no hace falta */
-.btn.block.erbtn { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0 0 .5rem; min-height: 40px; padding-top: .35rem; padding-bottom: .35rem; font-size: .9rem; font-weight: 600; }
-.erbtn svg { width: 18px; height: 18px; }
-.enruta .ertool { display: none; }
+/* «En ruta» en la barra del mapa: icono con texto, como el resto de controles neutros; dentro del modo ya no hace falta */
+.leaflet-bar.ertoolbar a { width: auto; min-width: 44px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: .35rem; font: 600 .85rem var(--font); }
+.leaflet-bar.ertoolbar a svg { flex: none; width: 18px; height: 18px; }
+#surfstatus:empty { display: none; }
+.legend .num { font-family: var(--mono); }
+.enruta .ertoolbar { display: none; }
+/* El control de modo se entiende solo: la etiqueta «Colorear por» queda para lectores de pantalla */
+.colorby { margin: .2rem 0 .4rem; }
+.colorby > .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
