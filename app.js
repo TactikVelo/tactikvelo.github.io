@@ -808,12 +808,13 @@ const paceQ = () => {
 const PQ_FIX = { mode: ['data-pace-mode="power"', 'Pasar a potencia'], terrain: ['data-terrain="gravel"', 'Poner Gravel'], ele: ['data-elesrc="dem"', 'Usar la del terreno'], goto: ['data-act="goto" data-to="sec-compare"', 'Subir una salida'] };
 function paceQualityHtml() {
   const q = paceQ();
-  if (q.allOk) return '<p class="pq-ok">Todo confirmado. El tiempo sale de tus datos.</p>';
+  const fixBtn = (i) => { const f = i.fix.mode ? PQ_FIX.mode : i.fix.terrain ? PQ_FIX.terrain : i.fix.ele ? PQ_FIX.ele : i.fix.goto ? PQ_FIX.goto : null; return f ? `<button type="button" class="rb" ${f[0]}>${f[1]}</button>` : ''; };
   const confirm = q.items.some((i) => i.fix.ok);
-  const btns = q.items.map((i) => (i.fix.mode ? PQ_FIX.mode : i.fix.terrain ? PQ_FIX.terrain : i.fix.ele ? PQ_FIX.ele : i.fix.goto ? PQ_FIX.goto : null)).filter(Boolean);
-  return `<div class="pq" role="group" aria-label="Qué falta para afinar el ritmo"><p class="lbl">Para afinar el tiempo</p>
-    <ul>${q.items.map((i) => `<li>${esc(i.text)}</li>`).join('')}</ul>
-    <div class="pq-act">${confirm ? '<button type="button" class="rb" data-act="pace-ok">Está bien así</button>' : ''}${btns.map((f) => `<button type="button" class="rb" ${f[0]}>${f[1]}</button>`).join('')}</div></div>`;
+  const todo = q.allOk ? '<p class="pq-ok">Todo confirmado. El tiempo sale de tus datos.</p>'
+    : `<p class="lbl">Para afinar el tiempo</p><ul>${q.items.map((i) => `<li>${esc(i.text)}</li>`).join('')}</ul>
+    <div class="pq-act">${confirm ? '<button type="button" class="rb" data-act="pace-ok">Está bien así</button>' : ''}${q.items.map(fixBtn).join('')}</div>`;
+  const tips = q.tips.length ? `<ul class="pq-tips">${q.tips.map((i) => `<li><span>${esc(i.text)}</span>${fixBtn(i)}</li>`).join('')}</ul>` : '';
+  return `<div class="pq" role="group" aria-label="Ritmo: qué falta y consejos">${todo}${tips}</div>`;
 }
 function ritmoHtml() {
   const p = S.pace;

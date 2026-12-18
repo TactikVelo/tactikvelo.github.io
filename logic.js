@@ -2474,21 +2474,21 @@ export function paceOk(ok) {
  * Lo que falta para que el tiempo previsto sea fiable. Solo lo que el modelo usa de verdad:
  * en velocidad media el peso no cuenta (80 kg fijos); el viento, el rebufo y el calor no entran.
  * `ok` marca qué ha confirmado el usuario (que el valor coincida con el de fábrica no cuenta como confirmado).
- * Devuelve { items: [{ id, text, fix }], allOk }. `fix` es una acción: { mode }, { terrain }, { ele: 'dem' }, { ok: true } o { goto }.
+ * Devuelve { items, tips, allOk }: `items` es lo que falta confirmar (decide `allOk` y la marca «sin afinar»); `tips` son consejos que no se resuelven confirmando (pasar a potencia, subir una salida) y no cuentan. `fix` es una acción: { mode }, { terrain }, { ele: 'dem' }, { ok: true } o { goto }.
  */
 export function paceQuality({ pace, calibrated = false, ridesOther = false, eleSrc = 'file', eleNoise = 0, unpavedPct = null } = {}) {
-  const items = [], ok = paceOk(pace?.ok), power = pace?.mode === 'power';
+  const items = [], tips = [], ok = paceOk(pace?.ok), power = pace?.mode === 'power';
   const ter = TERRAIN[pace?.terrain] ? pace.terrain : 'road';
   if (power) {
     if (!ok.pFlat || !ok.pClimb) items.push({ id: 'watts', text: 'Confirma tus vatios medios en llano y en subida.', fix: { ok: true } });
     if (!ok.rider || !ok.bike) items.push({ id: 'kg', text: 'Confirma tu peso con la ropa y el de la bici con bidones.', fix: { ok: true } });
   } else {
     if (!ok.kmh) items.push({ id: 'kmh', text: 'Confirma tu velocidad media en llano.', fix: { ok: true } });
-    items.push({ id: 'mode', text: 'Con velocidad media, las subidas usan 80 kg fijos.', fix: { mode: 'power' } });
+    tips.push({ id: 'mode', text: 'Con velocidad media, las subidas usan 80 kg fijos.', fix: { mode: 'power' } });
   }
   if (unpavedPct !== null && unpavedPct >= 30 && ter === 'road') items.push({ id: 'terrain', text: `El ${Math.round(unpavedPct)} % es pista o sendero y tienes Carretera.`, fix: { terrain: 'gravel' } });
   else if (!ok.terrain) items.push({ id: 'terrain', text: 'Confirma el terreno (resistencia, aire y velocidad máxima).', fix: { ok: true } });
-  if (!calibrated) items.push({ id: 'cal', text: ridesOther ? 'Tus salidas guardadas no valen para este modo y terreno. Sube una de este tipo.' : 'Sube una salida tuya y el ritmo se ajusta a lo que haces de verdad.', fix: { goto: 'sec-compare' } });
+  if (!calibrated) tips.push({ id: 'cal', text: ridesOther ? 'Tus salidas guardadas no valen para este modo y terreno. Sube una de este tipo.' : 'Sube una salida tuya y podrás ajustar el ritmo a lo que haces de verdad.', fix: { goto: 'sec-compare' } });
   if (eleSrc === 'file' && eleNoise >= 4) items.push({ id: 'ele', text: `La altitud del archivo tiene ruido (±${Math.round(eleNoise)} m) y falsea las pendientes.`, fix: { ele: 'dem' } });
-  return { items, allOk: items.length === 0 };
+  return { items, tips, allOk: items.length === 0 };
 }
