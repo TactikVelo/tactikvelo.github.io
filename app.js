@@ -877,7 +877,7 @@ function renderPlan() {
       <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['track', 'Track'], ['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
-      <div class="chiprow" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
+      <div class="chiprow seg mini chips" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
       <button type="button" class="btn block qv-go erbtn" data-act="er-open">${ic('panel')} En ruta · mapa y panel</button>
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
@@ -1681,7 +1681,7 @@ function focusAtKeepZoom(d, d0, d1) { S.zoomLock = [d0, d1]; focusAt(d); S.zoomL
 /** Panel de capas del mapa y el punto en el botón cuando hay alguna apagada. */
 /** Las 4 capas que importan, siempre a la vista sobre el mapa. El resto de capas queda en «Más». */
 const CHIPS = [['showFont', 'Fuentes'], ['mapArrows', 'Viento'], ['mapClimbs', 'Puertos'], ['showKm', 'Km']];
-const chipRowHtml = () => CHIPS.map(([k, l]) => `<button type="button" class="chipbtn" data-chip="${k}" aria-pressed="${!!S[k]}">${l}</button>`).join('');
+const chipRowHtml = () => CHIPS.map(([k, l]) => `<button type="button" data-chip="${k}" aria-pressed="${!!S[k]}">${l}</button>`).join('');
 const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['showServ', 'Servicios'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas']];
 function layersUi() {
   const lp = document.getElementById('layerpanel');
@@ -3589,7 +3589,7 @@ function enrutaEnter(from) {
   ER.from = from || null; ER.prof = null;
   const root = document.createElement('div'); root.id = 'enruta'; root.className = 'enruta'; root.setAttribute('role', 'region'); root.setAttribute('aria-label', 'En ruta');
   root.innerHTML = `<div class="er-top"><button type="button" class="erexit" data-act="er-exit" aria-label="Salir del modo En ruta">${ic('close')}<span>Salir</span></button><b class="er-name">${esc(S.name)}</b>
-      <div class="chiprow er-chips" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div></div>
+      <div class="chiprow seg mini chips er-chips" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div></div>
     <div class="er-map" id="er-map"></div>
     <section class="er-sheet" id="er-sheet" data-state="collapsed" aria-label="Datos del punto elegido">
       <div class="er-handle" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Panel: arrastra o pulsa Intro para cambiar su altura" aria-valuetext="Cerrado"><i></i><a class="er-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>

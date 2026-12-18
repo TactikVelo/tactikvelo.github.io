@@ -207,3 +207,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 - «En ruta» también se abre desde la tarjeta del mapa (sección 02): botón «En ruta · mapa y panel» bajo los chips de capas y un icono en la barra de herramientas del mapa (junto a pantalla completa y «Dónde estoy»). Dentro del modo ese icono se oculta.
 - Los botones de los chips y «Salir» declaran `font-family`, `font-weight` y `font-size` por separado: un `font:` abreviado con `var(--x, inherit)` es inválido y se ignora entero.
+
+- Los chips de capas son el mismo control segmentado de siempre (`.seg.mini.chips`, activo = `--accent`), sin clase propia: antes tenían un `.chipbtn` que pisaba el `.chipbtn` que ya usan «Cambiar nombre», «Quitar», «+ Añadir…» y otros, y los hacía enormes. No vuelvas a definir `.chipbtn` en bloques nuevos.
+- Medidas de los controles nuevos: 40 px de alto, texto de .85–.9rem en peso 600, sin mayúsculas ni espaciado de letras. Las barras de herramientas de Leaflet siguen en 44 px.

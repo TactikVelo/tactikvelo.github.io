@@ -883,11 +883,11 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 
 .brief .tline { margin: .1rem 0 .6rem; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 
-/* Chips de capas sobre el mapa: rectos, 1 px; pulsado = marino con texto blanco (solo para este estado) */
-.chiprow { display: flex; gap: 6px; margin: .5rem 0; }
-.chipbtn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 4px; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 2px; font-family: var(--font); font-weight: 700; font-size: clamp(.62rem, 3.2vw, .78rem); line-height: 1; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
-.chipbtn[aria-pressed="true"] { background: #0B111E; color: #fff; border-color: #0B111E; }
-.chipbtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+/* Chips de capas: el mismo control segmentado de siempre (.seg.mini), activo = acento; así no pesan más que «Colorear por» */
+.seg.chips { margin: .5rem 0; }
+.seg.chips button { min-height: 40px; padding: .3rem .2rem; font-size: .85rem; min-width: 0; }
+.seg.chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.seg.chips button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 
 /* Gráficas del tiempo apiladas: un solo eje de km, una sola línea vertical de 1 px que cruza todas */
 .wstack { position: relative; touch-action: pan-y; }
@@ -908,12 +908,11 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 /* ---- Modo «En ruta»: mapa a pantalla completa y panel inferior de tres alturas ---- */
 .enruta { position: fixed; inset: 0; z-index: 12; background: var(--bg); color: var(--text); overflow: hidden; }
 .er-top { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; padding: calc(.4rem + env(safe-area-inset-top)) .6rem .4rem; background: var(--card); border-bottom: 1px solid var(--line-strong); }
-.erexit { min-height: 44px; display: inline-flex; align-items: center; gap: .35rem; padding: 0 .7rem; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 2px; font-family: var(--font); font-weight: 700; font-size: .78rem; line-height: 1; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.erexit { min-height: 40px; display: inline-flex; align-items: center; gap: .35rem; padding: 0 .7rem; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-s); font-family: var(--font); font-weight: 600; font-size: .85rem; cursor: pointer; }
 .erexit svg { width: 18px; height: 18px; }
 .er-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--head, inherit); text-transform: uppercase; letter-spacing: .04em; }
-.er-chips { flex: 1 1 100%; margin: 0; }
+.seg.chips.er-chips { flex: 1 1 100%; margin: 0; }
 #er-charts .wstackinfo { display: none; }
-.er-chips .chipbtn { min-height: 40px; }
 .er-map { position: absolute; top: 0; left: 0; right: 0; bottom: 136px; }
 .er-map .map-wrap { height: 100%; isolation: isolate; }
 .er-map #map { height: 100%; margin: 0; border: 0; border-radius: 0; }
@@ -943,6 +942,6 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 #er-road .qv-wakebar { padding-bottom: .5rem; }
 
 /* Botón «En ruta» en la tarjeta del mapa; dentro del modo ya no hace falta */
-.erbtn { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0 0 .5rem; }
+.btn.block.erbtn { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0 0 .5rem; min-height: 40px; padding-top: .35rem; padding-bottom: .35rem; font-size: .9rem; font-weight: 600; }
 .erbtn svg { width: 18px; height: 18px; }
 .enruta .ertool { display: none; }
