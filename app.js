@@ -2203,7 +2203,7 @@ function tacticaOwn() {
   const F = fuel();
   return [F.tomas ? 'tus tomas' : '', F.hourOn ? 'tu hora tipo (se desactiva)' : '', drinkMode() === 'manual' && F.refills.length ? 'tus rellenos' : '', F.bottlesMode === 'manual' ? 'tus bidones' : '', meanTemp() !== null && F.mlh ? 'tus ml/h' : '', meanTemp() !== null && !F.naAuto && F.naTarget ? 'tu sodio' : ''].filter(Boolean);
 }
-/** «Crear táctica»: si no hay nada tuyo, lo hace todo sin preguntar; si lo hay, deja elegir entre rehacer solo las tomas o todo. */
+/** «Crear tu TactikVelo»: si no hay nada tuyo, lo hace todo sin preguntar; si lo hay, deja elegir entre rehacer solo las tomas o todo. */
 function tacticaStart(fromHeader = false) {
   if (!S.track) return;
   const own = tacticaOwn(), F = fuel();
@@ -2734,14 +2734,14 @@ function fuelHtml(tomas) {
       ${hp.slots.some((x) => x.min < 10) ? '<p class="hint info" data-info="hora-min10">En la primera hora no se pone ninguna toma antes del minuto 10 (acabas de salir); a partir de la segunda hora sí salen. Tampoco se pone ninguna en los últimos 10 minutos.</p>' : ''}
       ${hp.slots.length ? `<p class="hint">Cada hora: <b>${int(hpHc)} g</b> de comida${hcPerH ? ` + unos ${int(hcPerH)} g/h de bebida` : ''} = <b>${int(hpHc + hcPerH)} g</b> de tu objetivo de ${S.gph} g/h.</p>` : '<p class="hint">Añade una toma y los alimentos que sueles tomar a ese minuto de cada hora (por ejemplo, a los 15 min, 2 dátiles).</p>'}
       ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
-      ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Crear táctica».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
+      ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Crear tu TactikVelo».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
       <label class="check"><input type="checkbox" data-hour="terrain" ${hp.terrain ? 'checked' : ''}> Mover cada toma hasta 8 min para no caer en una bajada ni en una rampa dura</label>` : '<p class="hint">Si solo llevas dos o tres alimentos, defines una hora y se repite: así sabes qué toca a cada minuto.</p>'}`;
   const repartoFA = `${FA('reparto', 'Reparto de las tomas', true, false, F.tomas ? 'a mano' : hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'reparto inteligente' : `cada ${S.every} min`)}`;
   const nT = `${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g`;
   const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano: tus cambios de despensa y de objetivo no llegan a las tomas hasta que crees la táctica.</span>`
     : TAC_AT[S.id] ? `<span class="fb-st">Táctica creada ${hm(TAC_AT[S.id])} · ${nT}</span>` : `<span class="fb-st">Plan al día · ${nT}</span>`;
   return `
-    <div class="fuelbar"><button class="btn small go" data-act="tactica">${svg('bolt')}<span>Crear táctica</span></button>${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'táctica'}</button>` : ''}${fbSt}</div>
+    <div class="fuelbar"><button class="btn small go" data-act="tactica">${svg('bolt')}<span>Crear tu TactikVelo</span></button>${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'táctica'}</button>` : ''}${fbSt}</div>
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
     <div class="row fsub-all">${foldBtns('fsub-all', 'bloques')}</div>
     ${planHtml}
@@ -2767,7 +2767,7 @@ function fuelHtml(tomas) {
     <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`}
     ${hpUse ? '' : `<details class="more"><summary>Cómo hace el plan</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.feedMode === 'smart' && S.fuelCad ? S.fuelCad : S.every} minutos${S.feedMode === 'smart' ? (S.fuelCad && S.fuelCad !== S.every ? ` (ajustado a lo que llevas, para repartir unidades enteras; tú tienes puesto ${S.every})` : '') + '. Cada toma va donde mejor sienta: rodando en llano o en una bajada suave, y unos 5 a 30 minutos antes de un puerto largo, para llegar con energía. Se mueve (hasta unos 20 minutos) para no caer en una bajada rápida ni en una rampa dura, y los huecos quedan parejos' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; si marcas pastillas de sales, las reparte para llegar a tu objetivo de sodio (o, sin objetivo, una cada hora con calor y cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>`}
     ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
-    ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Crear táctica» para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
+    ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Crear tu TactikVelo» para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
 
     ${FA('paradas', 'Paradas y avituallamientos', sts.length > 0, false, sts.length ? `${sts.length} parada${sts.length === 1 ? '' : 's'}` : 'ninguna', 'En la ruta')}
@@ -2929,7 +2929,7 @@ function renderRest0() {
   const tomas = S.feeding ? feeding() : [];
   const avit = S.feeding ? fuelHtml(tomas) : `<div class="avit-empty"><span class="eyebrow">Tu salida dura</span><b class="num">${dur(S.tl.total)}</b>
       <ol class="steps"><li><span class="num">01</span>Objetivo de hidratos por hora</li><li><span class="num">02</span>Lo que llevas: despensa y bidones</li><li><span class="num">03</span>Qué tomar y cuándo, en la hoja de ruta</li></ol>
-      <button class="btn go block" data-act="tactica">${svg('bolt')}<span>Crear táctica</span></button>
+      <button class="btn go block" data-act="tactica">${svg('bolt')}<span>Crear tu TactikVelo</span></button>
       <button class="btn ghost block" data-act="feed-on" style="margin-top:.5rem">Ajustarlo yo primero</button></div>`;
 
   const name15 = S.name.slice(0, 15), usedF = usedFountains();
@@ -3443,7 +3443,7 @@ function closeMenu() {
 function planChrome(on) {
   document.getElementById('menubtn').hidden = !on; document.querySelector('.brandstatic').hidden = on;
   const c = document.getElementById('change'); c.hidden = !on; if (!c.firstChild) c.innerHTML = ic('share');
-  const t = document.getElementById('tacbtn'); t.hidden = !on; if (!t.firstChild) t.innerHTML = `${ic('bolt')}<span>Táctica</span>`;
+  const t = document.getElementById('tacbtn'); t.hidden = !on; if (!t.firstChild) t.innerHTML = `${ic('bolt')}<span>Crear</span>`;
   if (!on) closeMenu();
 }
 /** Va a una sección o a uno de sus bloques, abriéndolos antes y sin dejarlos tapados por la cabecera. */
