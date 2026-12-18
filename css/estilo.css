@@ -882,3 +882,9 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 .cnum.wp svg.ic { width: 14px; height: 14px; margin: 0; color: var(--text); }
 
 .brief .tline { margin: .1rem 0 .6rem; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+
+/* Chips de capas sobre el mapa: rectos, 1 px; pulsado = marino con texto blanco (solo para este estado) */
+.chiprow { display: flex; gap: 6px; margin: .5rem 0; }
+.chipbtn { flex: 1 1 0; min-height: 44px; padding: 0 8px; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 2px; font: 700 .78rem/1 var(--sans, inherit); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.chipbtn[aria-pressed="true"] { background: #0B111E; color: #fff; border-color: #0B111E; }
+.chipbtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

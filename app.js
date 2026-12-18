@@ -873,6 +873,7 @@ function renderPlan() {
       <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['track', 'Track'], ['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
+      <div class="chiprow" id="chiprow" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
       <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button></div>
@@ -1101,7 +1102,7 @@ function initMap() {
   // «Capas»: todo lo que se dibuja sobre el recorrido y sus ajustes, en un solo sitio (también a pantalla completa)
   const Layers = L.Control.extend({ options: { position: 'topright' }, onAdd() {
     const box = L.DomUtil.create('div', 'leaflet-bar maplayers');
-    box.innerHTML = `<a href="#" role="button" data-act="layers" title="Qué se ve en el mapa" aria-label="Capas: qué se ve en el mapa" aria-expanded="false" aria-controls="layerpanel" class="layersbtn">Capas ▾<i class="dot" hidden></i></a><div class="layerpanel" id="layerpanel" hidden></div>`;
+    box.innerHTML = `<a href="#" role="button" data-act="layers" title="Más capas del mapa" aria-label="Más capas del mapa" aria-expanded="false" aria-controls="layerpanel" class="layersbtn">Más ▾<i class="dot" hidden></i></a><div class="layerpanel" id="layerpanel" hidden></div>`;
     L.DomEvent.disableClickPropagation(box); L.DomEvent.disableScrollPropagation(box);
     L.DomEvent.on(box, 'pointerdown touchstart mousedown', L.DomEvent.stopPropagation); // arrastrar el deslizador no mueve el mapa
     return box;
@@ -1671,6 +1672,9 @@ function focusAtKeepZoom(d, d0, d1) { S.zoomLock = [d0, d1]; focusAt(d); S.zoomL
  * punto en el perfil y deja añadir un waypoint justo ahí.
  */
 /** Panel de capas del mapa y el punto en el botón cuando hay alguna apagada. */
+/** Las 4 capas que importan, siempre a la vista sobre el mapa. El resto de capas queda en «Más». */
+const CHIPS = [['showFont', 'Fuentes'], ['mapArrows', 'Viento'], ['mapClimbs', 'Puertos'], ['showKm', 'Km']];
+const chipRowHtml = () => CHIPS.map(([k, l]) => `<button type="button" class="chipbtn" data-chip="${k}" aria-pressed="${!!S[k]}">${l}</button>`).join('');
 const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['showServ', 'Servicios'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas']];
 function layersUi() {
   const lp = document.getElementById('layerpanel');
@@ -1684,6 +1688,7 @@ function layersUi() {
       <div class="lfoot"><button type="button" class="linkbtn" data-act="layers-none">Solo el recorrido</button><button type="button" class="linkbtn" data-act="layers-all">Todo</button></div>`;
     if (had) lp.querySelector(had)?.focus({ preventScroll: true });
   }
+  document.querySelectorAll('#chiprow [data-chip]').forEach((b) => b.setAttribute('aria-pressed', String(!!S[b.dataset.chip])));
   const dot = document.querySelector('.layersbtn .dot');
   if (dot) dot.hidden = LAYERS.every(([k]) => S[k]);
   const btn = document.querySelector('.layersbtn'); if (btn) btn.setAttribute('aria-expanded', String(!!lp && !lp.hidden));
@@ -3507,12 +3512,16 @@ document.addEventListener('click', async (e) => {
     if (row && !e.target.closest('button, a, input, select, summary') && S.track) {
       const d = +row.dataset.d;
       if (Number.isFinite(d)) {
-        focusAt(Math.max(0, Math.min(S.track.distance, d)));
+        const dd0 = Math.max(0, Math.min(S.track.distance, d));
+        focusAt(dd0);
+        if (map?._loaded) { const q = R.pointAt(S.track.points, dd0); map.panTo([q.lat, q.lon], { animate: false }); } // al cerrar la vista rápida el mapa ya está en ese punto
         document.querySelectorAll('.qv-row.pick').forEach((x) => { x.classList.remove('pick'); x.removeAttribute('data-pick'); });
         row.classList.add('pick'); row.setAttribute('data-pick', `Punto elegido · km ${km(d)}`);
       }
     }
   }
+  const chip = e.target.closest('[data-chip]');
+  if (chip && LAYERS.some(([k]) => k === chip.dataset.chip)) { S[chip.dataset.chip] = !S[chip.dataset.chip]; layersApplied(); return; }
   const mode = e.target.closest('[data-mode]');
   if (mode) { S.mode = mode.dataset.mode; return update(); }
   const view = e.target.closest('[data-view]');
