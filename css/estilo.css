@@ -950,3 +950,21 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 /* El control de modo se entiende solo: la etiqueta «Colorear por» queda para lectores de pantalla */
 .colorby { margin: .2rem 0 .4rem; }
 .colorby > .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Ritmo: qué falta para afinarlo (etiqueta neutra, no es una alerta) */
+.ritmo > summary .pq-tag { margin-left: auto; margin-right: .3rem; font: 600 .72rem var(--font); color: var(--muted); white-space: nowrap; }
+.ritmo > summary .pq-tag + * { flex: none; }
+.pq { margin: .2rem 0 .6rem; padding-bottom: .6rem; border-bottom: 1px solid var(--line); }
+.pq ul { list-style: none; margin: 0 0 .55rem; padding: 0; display: grid; gap: .3rem; }
+.pq li { position: relative; padding-left: .9rem; font-size: .83rem; line-height: 1.35; }
+.pq li::before { content: ""; position: absolute; left: 0; top: .55em; width: 5px; height: 5px; background: var(--muted); }
+.pq-act { display: flex; flex-wrap: wrap; gap: .4rem; }
+.pq-act .rb { min-height: 40px; }
+.pq-ok { margin: .2rem 0 .6rem; font-size: .82rem; color: var(--muted); }
+.qvrow { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .75rem; }
+.qvrow .btn.block { margin: 0; }
+@media (max-width: 380px) {
+  .ritmo > summary { flex-wrap: wrap; row-gap: 0; padding-top: .35rem; padding-bottom: .35rem; }
+  .ritmo > summary b { font-size: .85rem; flex: 1 1 0; }
+  .ritmo > summary .pq-tag { order: 5; flex-basis: 100%; margin: 0; }
+}

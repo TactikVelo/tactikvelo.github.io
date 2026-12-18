@@ -2002,3 +2002,40 @@ test('kpiLine: km, altitud y viento con su procedencia, y omite lo que no hay', 
   assert.equal(R.kpiLine({ km: 5, wind: 12 }), 'KM 5,0 // VIENTO 12 km/h');
   assert.equal(R.kpiLine({}), '');
 });
+
+test('paceQuality: velocidad media pide confirmar y avisa del peso fijo, sin pedir peso', () => {
+  const q = R.paceQuality({ pace: { mode: 'speed', terrain: 'road', ok: { kmh: false, terrain: true } }, calibrated: true });
+  const ids = q.items.map((i) => i.id);
+  assert.deepEqual(ids, ['kmh', 'mode']);
+  assert.equal(q.allOk, false);
+  assert.ok(!ids.includes('kg'));
+});
+test('paceQuality: lo confirmado con el valor de fábrica no cuenta como pendiente', () => {
+  const q = R.paceQuality({ pace: { mode: 'power', terrain: 'road', ok: { pFlat: true, pClimb: true, rider: true, bike: true, terrain: true } }, calibrated: true });
+  assert.deepEqual(q.items, []);
+  assert.equal(q.allOk, true);
+});
+test('paceQuality: en potencia pide vatios y pesos por separado', () => {
+  const q = R.paceQuality({ pace: { mode: 'power', terrain: 'road', ok: { pFlat: true, pClimb: false, rider: false, bike: true, terrain: true } }, calibrated: true });
+  assert.deepEqual(q.items.map((i) => i.id), ['watts', 'kg']);
+});
+test('paceQuality: mucha pista con Carretera propone Gravel; con Gravel ya no avisa', () => {
+  const base = { pace: { mode: 'power', ok: R.paceOk(undefined) }, calibrated: true, unpavedPct: 41 };
+  const a = R.paceQuality({ ...base, pace: { ...base.pace, terrain: 'road' } });
+  assert.equal(a.items[0].id, 'terrain'); assert.deepEqual(a.items[0].fix, { terrain: 'gravel' });
+  assert.equal(R.paceQuality({ ...base, pace: { ...base.pace, terrain: 'gravel' } }).allOk, true);
+  assert.equal(R.paceQuality({ ...base, unpavedPct: 12, pace: { ...base.pace, terrain: 'road' } }).allOk, true);
+});
+test('paceQuality: calibración de otro modo no cuenta, y la altitud con ruido propone la del terreno', () => {
+  const p = { mode: 'power', terrain: 'road', ok: R.paceOk(undefined) };
+  const a = R.paceQuality({ pace: p, calibrated: false, ridesOther: true });
+  assert.match(a.items[0].text, /no valen para este modo/);
+  const b = R.paceQuality({ pace: p, calibrated: true, eleSrc: 'file', eleNoise: 6 });
+  assert.deepEqual(b.items.map((i) => i.id), ['ele']);
+  assert.equal(R.paceQuality({ pace: p, calibrated: true, eleSrc: 'dem', eleNoise: 6 }).allOk, true);
+});
+test('paceOk: sin dato (ajustes antiguos o enlace) todo cuenta como confirmado', () => {
+  assert.ok(Object.values(R.paceOk(undefined)).every(Boolean));
+  assert.ok(Object.values(R.paceOk({ kmh: 'sí' })).every((v) => v === false));
+  assert.equal(R.paceOk({ kmh: true }).kmh, true);
+});

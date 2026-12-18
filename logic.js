@@ -1287,7 +1287,7 @@ export async function decodePlan(code) {
   const str = (v, m) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, m) : '');
   const pc = head.pace && typeof head.pace === 'object' ? head.pace : {};
   const pace = { mode: pc.mode === 'power' ? 'power' : 'speed', kmh: num(pc.kmh, 10, 50, 27), pFlat: num(pc.pFlat, 60, 500, 200), pClimb: num(pc.pClimb, 60, 600, 220),
-    rider: num(pc.rider, 30, 150, 72), bike: num(pc.bike, 5, 30, 8), terrain: TERRAIN[pc.terrain] ? pc.terrain : 'road', stopsPH: [0, 5, 10, 15].includes(pc.stopsPH) ? pc.stopsPH : 0 };
+    rider: num(pc.rider, 30, 150, 72), bike: num(pc.bike, 5, 30, 8), terrain: TERRAIN[pc.terrain] ? pc.terrain : 'road', stopsPH: [0, 5, 10, 15].includes(pc.stopsPH) ? pc.stopsPH : 0, ok: paceOk(undefined) };
   let total = 0; for (let i = 1; i < pts.length; i++) total += haversine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
   if (total < 200) throw new Error('enlace dañado');
   const sc = typeof head.dist === 'number' && head.dist >= 200 && head.dist < 3e6 ? total / head.dist : 1; // de la distancia de la ruta real a la de la simplificada
@@ -2461,4 +2461,34 @@ export function kpiLine({ km, ele, wind, from } = {}) {
   if (Number.isFinite(ele)) out.push(`ALT. ${Math.round(ele)} m`);
   if (Number.isFinite(wind)) out.push(`VIENTO ${Math.round(wind)} km/h${from ? ` ${from}` : ''}`);
   return out.join(' // ');
+}
+
+// ---------- Ritmo: qué falta para afinarlo ----------
+const PACE_OK_KEYS = ['kmh', 'pFlat', 'pClimb', 'rider', 'bike', 'terrain'];
+/** Qué ajustes de ritmo ha confirmado el usuario. Sin dato (ajustes de antes o enlace de otra persona) vale todo como confirmado: solo avisa lo que se ha dejado de verdad por defecto. */
+export function paceOk(ok) {
+  const has = ok && typeof ok === 'object';
+  return Object.fromEntries(PACE_OK_KEYS.map((k) => [k, has ? ok[k] === true : true]));
+}
+/**
+ * Lo que falta para que el tiempo previsto sea fiable. Solo lo que el modelo usa de verdad:
+ * en velocidad media el peso no cuenta (80 kg fijos); el viento, el rebufo y el calor no entran.
+ * `ok` marca qué ha confirmado el usuario (que el valor coincida con el de fábrica no cuenta como confirmado).
+ * Devuelve { items: [{ id, text, fix }], allOk }. `fix` es una acción: { mode }, { terrain }, { ele: 'dem' }, { ok: true } o { goto }.
+ */
+export function paceQuality({ pace, calibrated = false, ridesOther = false, eleSrc = 'file', eleNoise = 0, unpavedPct = null } = {}) {
+  const items = [], ok = paceOk(pace?.ok), power = pace?.mode === 'power';
+  const ter = TERRAIN[pace?.terrain] ? pace.terrain : 'road';
+  if (power) {
+    if (!ok.pFlat || !ok.pClimb) items.push({ id: 'watts', text: 'Confirma tus vatios medios en llano y en subida.', fix: { ok: true } });
+    if (!ok.rider || !ok.bike) items.push({ id: 'kg', text: 'Confirma tu peso con la ropa y el de la bici con bidones.', fix: { ok: true } });
+  } else {
+    if (!ok.kmh) items.push({ id: 'kmh', text: 'Confirma tu velocidad media en llano.', fix: { ok: true } });
+    items.push({ id: 'mode', text: 'Con velocidad media, las subidas usan 80 kg fijos.', fix: { mode: 'power' } });
+  }
+  if (unpavedPct !== null && unpavedPct >= 30 && ter === 'road') items.push({ id: 'terrain', text: `El ${Math.round(unpavedPct)} % es pista o sendero y tienes Carretera.`, fix: { terrain: 'gravel' } });
+  else if (!ok.terrain) items.push({ id: 'terrain', text: 'Confirma el terreno (resistencia, aire y velocidad máxima).', fix: { ok: true } });
+  if (!calibrated) items.push({ id: 'cal', text: ridesOther ? 'Tus salidas guardadas no valen para este modo y terreno. Sube una de este tipo.' : 'Sube una salida tuya y el ritmo se ajusta a lo que haces de verdad.', fix: { goto: 'sec-compare' } });
+  if (eleSrc === 'file' && eleNoise >= 4) items.push({ id: 'ele', text: `La altitud del archivo tiene ruido (±${Math.round(eleNoise)} m) y falsea las pendientes.`, fix: { ele: 'dem' } });
+  return { items, allOk: items.length === 0 };
 }

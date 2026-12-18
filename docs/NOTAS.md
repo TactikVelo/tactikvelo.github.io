@@ -210,3 +210,15 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 - Los chips de capas son el mismo control segmentado de siempre (`.seg.mini.chips`, activo = `--accent`), sin clase propia: antes tenían un `.chipbtn` que pisaba el `.chipbtn` que ya usan «Cambiar nombre», «Quitar», «+ Añadir…» y otros, y los hacía enormes. No vuelvas a definir `.chipbtn` en bloques nuevos.
 - Medidas de los controles nuevos: 40 px de alto, texto de .85–.9rem en peso 600, sin mayúsculas ni espaciado de letras. Las barras de herramientas de Leaflet siguen en 44 px.
+
+## Cabecera del plan y «Ritmo» (dic 2026)
+- Orden de la sección 1: datos (KPI, veredicto, avisos) → **Ritmo** (abierto por defecto; clave `ritmo2`, la vieja `ritmo` se ignora) → fila de salida (−15/+15/Invertir) → sugerencia → «Vista rápida» y «En ruta» en una fila de dos → vista Sencilla/Rápida/Completa.
+- «Para afinar el tiempo» sale de `R.paceQuality` (pura, con pruebas). Solo pide lo que el modelo usa: en velocidad media NO se pide peso (la masa va fija a 80 kg); viento, rebufo, calor y fatiga no entran en el cálculo y no se listan.
+- «Confirmado» no es «distinto del valor de fábrica»: `S.pace.ok` guarda qué ha tocado o aceptado el usuario (editar un campo, pulsar un terreno, «Está bien así», aplicar una calibración). Ajustes guardados sin `ok` y enlaces de otra persona cuentan como confirmados (`R.paceOk(undefined)`), así que no marcan «sin afinar» a quien ya tenía su ritmo.
+- Se sugiere Gravel si ≥30 % del firme conocido (≥50 % del track con datos) es pista o sendero y el terreno es Carretera.
+- La etiqueta «sin afinar» es gris, no ámbar: no es una alerta.
+
+## Tarjeta del mapa
+- «En ruta» solo está una vez en la tarjeta: botón propio en el mapa (`.ertoolbar`, con su palabra). Más el de la sección 1 y el del menú. No volver a poner un botón grande en la tarjeta.
+- La leyenda no lleva frases explicativas; en modo Track muestra también los colores de las flechas si la capa «Flechas» está activa.
+- Al probar en Playwright, el arnés fija 412 px: usar `page.setViewportSize` para comprobar 390 y 320 px de verdad.
