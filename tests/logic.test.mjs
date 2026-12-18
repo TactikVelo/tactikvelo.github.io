@@ -2179,3 +2179,89 @@ test('las paradas de rellenar alargan la ruta y desplazan la hora de lo que vien
   assert.equal(R.timeAt(t.points, con.t, 19000), R.timeAt(t.points, sin.t, 19000), 'antes de la primera parada nada cambia');
   assert.ok(Math.abs(R.timeAt(t.points, con.t, 30000) - R.timeAt(t.points, sin.t, 30000) - 5 * 60000) < 1, 'entre las dos, 5 min más');
 });
+
+// ---- Viento y densidad del aire en el tiempo (fase 2b) ----
+const llano = () => perfil(40, () => 300);   // 40 km al este, llano
+const T0 = Date.UTC(2026, 5, 20, 6, 0);       // 08:00 hora de España
+const opts = { mode: 'power', pFlat: 180, pClimb: 220, pDown: 100, rider: 72, bike: 8, terrain: 'road' };
+test('powerFor: sin viento da lo de siempre; de cara pide más potencia y a favor menos', () => {
+  const v = 8, base = R.powerFor(v, 0, { mass: 80 });
+  assert.equal(R.powerFor(v, 0, { mass: 80, wind: 0 }), base);
+  assert.ok(R.powerFor(v, 0, { mass: 80, wind: 4 }) > base);
+  assert.ok(R.powerFor(v, 0, { mass: 80, wind: -4 }) < base);
+  assert.ok(R.powerFor(v, 0, { mass: 80, rho: 1.0 }) < base, 'aire menos denso, menos potencia');
+});
+test('timeline con envAt: calma con la misma densidad = sin envAt; de cara va más lento y a favor más rápido', () => {
+  const a = llano(), sin = R.timeline(a.points, opts).total;
+  assert.equal(R.timeline(a.points, { ...opts, envAt: () => ({ wind: 0, rho: 1.2 }) }).total, sin);
+  const cara = R.timeline(a.points, { ...opts, envAt: () => ({ wind: 5, rho: 1.2 }) }).total;
+  const favor = R.timeline(a.points, { ...opts, envAt: () => ({ wind: -5, rho: 1.2 }) }).total;
+  assert.ok(cara > sin * 1.15 && favor < sin * 0.9, `${cara} ${sin} ${favor}`);
+  assert.equal(R.timeline(a.points, opts).wind, false); assert.equal(R.timeline(a.points, { ...opts, envAt: () => ({ wind: 0, rho: 1.2 }) }).wind, true);
+});
+test('timeline con envAt: con un viento de cola fortísimo la velocidad sale bien y se acota', () => {
+  const a = llano(), r = R.timeline(a.points, { ...opts, envAt: () => ({ wind: -15, rho: 1.2 }) });
+  const kmh = (a.distance / r.total) * 3600;
+  assert.ok(kmh > 30 && kmh <= 60, `${kmh}`);
+});
+test('timeline con envAt: se pregunta por la hora de reloj de cada tramo, con las paradas ya hechas', () => {
+  const a = llano(), calls = [];
+  const dw = [{ d: 10000, min: 30 }];
+  R.timeline(a.points, { ...opts, dwells: dw, envAt: (d, tMs) => { calls.push([d, tMs]); return { wind: 0, rho: 1.2 }; } });
+  const antes = calls.filter(([d]) => d < 9900), despues = calls.filter(([d]) => d > 10100);
+  assert.ok(antes.every(([, t]) => t < 30 * 60000), 'antes de la parada, sin su rato');
+  assert.ok(despues[0][1] >= 30 * 60000, 'tras la parada, con su rato');
+  // pasa el mismo viento a las mismas horas de reloj: el viento que sube a las 09:00 se nota más si hay una parada antes
+  const subeLas = 3600000, env = (d, t) => ({ wind: t >= subeLas ? 5 : 0, rho: 1.2 });
+  const sinP = R.timeline(a.points, { ...opts, envAt: env }).total, conP = R.timeline(a.points, { ...opts, dwells: [{ d: 5000, min: 60 }], envAt: env }).total;
+  assert.ok(conP - sinP > 60 * 60000 + 60000, `la parada empuja el resto al viento: ${(conP - sinP) / 60000} min`);
+});
+test('airDensity: 1.225 a nivel del mar a 15 °C y un 14-16 % menos a 1.500 m', () => {
+  assert.ok(Math.abs(R.airDensity(0, 15) - 1.225) < 0.002);
+  const r = R.airDensity(1500, 20) / R.airDensity(0, 20);
+  assert.ok(r > 0.82 && r < 0.86, `${r}`);
+  assert.ok(R.airDensity(1500) < R.airDensity(0), 'sin temperatura usa la atmósfera estándar');
+  assert.ok(R.airDensity(500, -5) > R.airDensity(500, 30), 'más frío, aire más denso');
+  assert.ok(Number.isFinite(R.airDensity(NaN, NaN)));
+});
+test('airEnv: lee la previsión en la hora de reloj de cada tramo y solo cuenta el viento de cara', () => {
+  const samples = [{ d: 0 }, { d: 20000 }, { d: 40000 }];
+  const hours = Array.from({ length: 12 }, (_, i) => Math.floor(T0 / 1000) + i * 3600);
+  const mk = (kmh, dir) => ({ hourly: { time: hours, wind_speed_10m: hours.map((_, i) => (i >= 4 ? kmh : 0)), wind_direction_10m: hours.map(() => dir), temperature_2m: hours.map(() => 20) } });
+  const resp = [mk(30, 90), mk(30, 90), mk(30, 90)];
+  const env = R.airEnv(samples, resp, T0);
+  assert.equal(env(1000, 0, 90, 300).wind, 0, 'a las 08:00 aún no sopla');
+  const cara = env(1000, 5 * 3600000, 90, 300).wind;   // rumbo este, el viento viene del este: de cara
+  assert.ok(Math.abs(cara - (30 / 3.6) * R.WIND_AT_RIDER) < 0.05, `${cara}`);
+  assert.ok(env(1000, 5 * 3600000, 270, 300).wind < -5, 'rumbo oeste: de cola');
+  assert.ok(Math.abs(env(1000, 5 * 3600000, 0, 300).wind) < 0.05, 'rumbo norte: lateral, no frena');
+  assert.ok(env(1000, 0, 90, 1500).rho < env(1000, 0, 90, 0).rho, 'más alto, menos denso');
+  assert.deepEqual(Object.keys(R.airEnv([], resp, T0)(0, 0, 0, 0)).sort(), ['rho', 'wind']);
+});
+test('el viento previsto cambia el tiempo de la ruta: salir antes del viento fuerte es más rápido', () => {
+  const a = llano(), samples = R.samplePoints(a.points, { max: 5, minStep: 2000 });
+  const hours = Array.from({ length: 30 }, (_, i) => Math.floor(T0 / 1000) + (i - 4) * 3600);
+  const resp = samples.map(() => ({ hourly: { time: hours, wind_speed_10m: hours.map((h) => (h * 1000 >= T0 + 2 * 3600000 ? 35 : 0)), wind_direction_10m: hours.map(() => 90), temperature_2m: hours.map(() => 20) } }));
+  const tl = (st) => R.timeline(a.points, R.paceTimeline({ ftp: 250, intent: 'z2' }, [], { envAt: R.airEnv(samples, resp, st) })).total;
+  assert.ok(tl(T0 + 3 * 3600000) > tl(T0) * 1.1, 'con el viento fuerte desde el principio tarda más');
+  assert.equal(R.paceTimeline({ ftp: 250, intent: 'z2' }).envAt, null, 'sin previsión no hay aire');
+});
+test('airEnv: el resultado no cambia por memoizar y la previsión parcial repite el último valor', () => {
+  const samples = [{ d: 0 }], hours = Array.from({ length: 5 }, (_, i) => Math.floor(T0 / 1000) + i * 3600);
+  const resp = [{ hourly: { time: hours, wind_speed_10m: hours.map(() => 20), wind_direction_10m: hours.map(() => 90), temperature_2m: hours.map(() => 15) } }];
+  const env = R.airEnv(samples, resp, T0), a = env(100, 3600000, 90, 100), b = env(100, 3600000, 90, 100);
+  assert.deepEqual(a, b);
+  const tarde = env(100, 30 * 3600000, 90, 100);   // mucho después de la última hora de la previsión
+  assert.ok(Math.abs(tarde.wind - a.wind) < 1e-9, 'repite el último valor, como weatherAlong');
+  assert.ok(Math.abs(a.wind - (20 / 3.6) * R.WIND_AT_RIDER) < 0.05);
+  assert.ok(Number.isFinite(R.airEnv(samples, [{ hourly: { time: hours } }], T0)(100, 0, 90, 100).rho), 'sin viento en la previsión no revienta');
+  assert.equal(R.airEnv(samples, [{}], T0)(100, 0, 90, 100).wind, 0);
+});
+test('timeline: varias paradas desordenadas se suman en el orden de entrada y dan lo mismo que antes', () => {
+  const a = perfil(40, (k) => 300 + 120 * Math.sin(k / 5));
+  const x = R.timeline(a.points, { ...opts, dwells: [{ d: 30000, min: 7 }, { d: 10000, min: 5 }, { d: 20000, min: 11 }] });
+  const y = R.timeline(a.points, { ...opts, dwells: [{ d: 10000, min: 5 }, { d: 20000, min: 11 }, { d: 30000, min: 7 }] });
+  assert.ok(Math.abs(x.total - y.total) < 1e-6, 'el orden de la lista no mueve el total');
+  assert.deepEqual(x.t.dw.map((w) => w.d), [10000, 20000, 30000], 't.dw sale ordenado por distancia');
+  assert.ok(Math.abs(x.total - (R.timeline(a.points, { ...opts }).total + 23 * 60000)) < 1e-6, 'las tres paradas suman 23 min');
+});

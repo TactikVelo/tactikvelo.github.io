@@ -1472,12 +1472,61 @@ export function paceWatts(pace) {
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
 /** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
-export function paceTimeline(pace, dwells = []) {
+export function paceTimeline(pace, dwells = [], { envAt } = {}) {
   const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
   const d = p.drift && p.drift.on ? p.drift : null;
   return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
-    terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells,
+    terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null,
     drift: d ? { f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
+}
+/** Densidad del aire (kg/m³) a la altitud `ele` (m) y la temperatura `tempC`; sin temperatura, la de la atmósfera estándar. */
+export function airDensity(ele, tempC) {
+  const h = Number.isFinite(ele) ? Math.max(-100, Math.min(5000, ele)) : 0;
+  const p = 101325 * (1 - 2.25577e-5 * h) ** 5.25588;
+  const T = (Number.isFinite(tempC) ? tempC : 15 - 0.0065 * h) + 273.15;
+  return p / (287.05 * T);
+}
+/** El viento a 10 m (el que da la previsión) es más fuerte que el que nota quien va en bici a 1-2 m del suelo. */
+export const WIND_AT_RIDER = 0.7;
+/**
+ * Entorno de cada tramo para `timeline` (`envAt`): viento de cara (m/s) y densidad del aire a la hora de paso.
+ * `samples` (con `d`) y `response` (una respuesta de Open-Meteo por muestra) son los de `weatherAlong`; `startMs`,
+ * la hora de salida. Solo cuenta el viento de cara o de cola (el lateral no frena). Cada tramo usa la muestra más cercana.
+ */
+export function airEnv(samples, response, startMs) {
+  const list = Array.isArray(response) ? response : [response];
+  let k = 0;
+  const uv = new Map(), memo = new Map();   // componentes del viento por muestra (una vez) y resultados ya calculados
+  const comps = (j, h) => {
+    if (!uv.has(j)) {
+      const sp = h.wind_speed_10m || [], dr = h.wind_direction_10m || [];
+      uv.set(j, { u: dr.map((x, i) => (sp[i] ?? 0) * Math.sin(rad(x ?? 0))), v: dr.map((x, i) => (sp[i] ?? 0) * Math.cos(rad(x ?? 0))) });
+    }
+    return uv.get(j);
+  };
+  return (d, tMs, heading, ele) => {
+    if (!samples.length) return { wind: 0, rho: airDensity(ele) };
+    while (k + 1 < samples.length && Math.abs(samples[k + 1].d - d) <= Math.abs(samples[k].d - d)) k++;
+    while (k > 0 && Math.abs(samples[k - 1].d - d) < Math.abs(samples[k].d - d)) k--;
+    const h = list[k]?.hourly;
+    if (!h || !h.time?.length) return { wind: 0, rho: airDensity(ele) };
+    // el viento no cambia en 5 minutos, 5° de rumbo o 50 m de altitud: se calcula una vez por cada hueco
+    const mk = Math.round(tMs / 300000), hk = Math.round(heading / 5), ek = Math.round(ele / 50), key = `${k}|${mk}|${hk}|${ek}`;
+    const hit = memo.get(key);
+    if (hit) return hit;
+    const ms = startMs + mk * 300000, hd = hk * 5;
+    const { u, v } = comps(k, h);
+    const speed = u.length ? Math.hypot(interpHourly(h.time, u, ms) ?? 0, interpHourly(h.time, v, ms) ?? 0) : null;
+    let dir = null;
+    if (u.length && speed > 1e-6) dir = (deg(Math.atan2(interpHourly(h.time, u, ms), interpHourly(h.time, v, ms))) + 360) % 360;
+    // la rapidez se toma del módulo del vector interpolado (como `interpDirection`); sin dirección, no hay viento que contar
+    const sp = h.wind_speed_10m ? interpHourly(h.time, h.wind_speed_10m, ms) : null;
+    const temp = h.temperature_2m ? interpHourly(h.time, h.temperature_2m, ms) : null;
+    const head = sp == null || dir == null ? 0 : windRelative(hd, dir, sp).head;
+    const out = { wind: (head / 3.6) * WIND_AT_RIDER, rho: airDensity(ek * 50, temp) };
+    memo.set(key, out);
+    return out;
+  };
 }
 /** Ritmo guardado antes (velocidad media o vatios sueltos) o incompleto → ritmo con FTP/perfil. Una media pasa a vatios
  *  en dos puntos (llano y subida del 5 %) para conservar a la vez la velocidad en llano y el tiempo en las subidas de antes;

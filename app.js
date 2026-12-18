@@ -183,16 +183,18 @@ function withBase(fn) {
 }
 /** Paradas de rellenar de ahora ([{ d, min }]): solo con el avituallamiento activo y `refillMin` > 0. Se calculan con el tiempo base. */
 const refillStopList = () => withBase(() => (S.feeding && S.pace.refillMin > 0 ? R.refillDwells(refillsNow().map((r) => r.d), dwellsNow(), S.pace.refillMin) : []));
+/** Aire de cada tramo (viento de cara y densidad) según la previsión a la hora de paso; solo si la previsión es de estos puntos y este día. */
+const envFor = (start) => (S.wx && S.wxKey === wxKeyNow() ? { envAt: R.airEnv(S.samples, S.wx, start) } : {});
 function retime() {
   const P = S.track.points, base = dwellsNow(), weather = () => (S.wx && S.wxKey === wxKeyNow() ? R.weatherAlong(S.samples, S.etas, S.wx) : null);
   // 1.º recorrido: solo las paradas que ya tienen su rato (bares, avituallamientos de carrera). Con él se deciden los rellenos.
-  S.tlBase = R.timeline(P, R.paceTimeline(S.pace, base));
+  S.tlBase = R.timeline(P, R.paceTimeline(S.pace, base, envFor(S.start)));
   S.tl = S.tlBase; S.etas = etasFor(S.start);
   // la previsión solo vale si es de estos mismos puntos (al elegir un tramo o invertir el sentido cambian)
   S.along = weather(); S.etasBase = S.etas; S.alongBase = S.along;
   const stops = refillStopList();
   // 2.º recorrido (el que se ve): lo mismo más cada parada de relleno
-  if (stops.length) { S.tl = R.timeline(P, R.paceTimeline(S.pace, [...base, ...stops])); S.etas = etasFor(S.start); S.along = weather(); }
+  if (stops.length) { S.tl = R.timeline(P, R.paceTimeline(S.pace, [...base, ...stops], envFor(S.start))); S.etas = etasFor(S.start); S.along = weather(); }
   S.stopsKey = JSON.stringify(stops);
   if (S.cursorD != null) S.tCursor = R.timeAt(P, S.tl.t, S.cursorD);   // el cursor de las gráficas sigue en el mismo km
 }
@@ -562,16 +564,32 @@ const darkMinutes = (start, end) => { const s = sunTimes(start); return s ? Math
 // ---------- Mejor hora de salida ----------
 const BEST = { open: false, sel: null };
 /** Salidas posibles del día (cada 15 min, con previsión para toda la ruta): la de menos viento de cara y lluvia, con luz. */
+/** Tiempo de la salida si se sale a `st`: con el aire previsto a las horas en que pasaría (el de `S.tl` solo vale para la hora actual). */
+function tlFor(st) { return R.timeline(S.track.points, R.paceTimeline(S.pace, [...dwellsNow(), ...JSON.parse(S.stopsKey || '[]')], envFor(st))); }
+let BOD = { k: '', wx: null, v: null };
+/** La mejor hora del día: se puntúa cada cuarto de hora con el tiempo de la salida actual desplazado (rápido) y las 3 mejores
+ *  se recalculan con su propio tiempo y su propio aire, para que lo que se propone sea lo que saldría al aplicarlo. */
 function bestOfDay(day) {
+  const k = [day, S.id, S.start, S.tl.total, wxKeyNow(), S.stopsKey, JSON.stringify(S.pace)].join('|');
+  if (BOD.k === k && BOD.wx === S.wx) return BOD.v;
   const first = Array.isArray(S.wx) ? S.wx[0] : S.wx;
   const last = first?.hourly?.time?.length ? first.hourly.time[first.hourly.time.length - 1] * 1000 : 0;
-  let best = null;
+  const pre = [];
   for (let st = Math.max(day, Math.ceil(Date.now() / 900000) * 900000); st < day + 86400000; st += 900000) {
     if (st + S.tl.total > last) break;
-    const wx = R.weatherAlong(S.samples, etasFor(st), S.wx);
-    const score = R.departureScore(wx, darkMinutes(st, st + S.tl.total));
-    if (!best || score < best.score) best = { st, score, w: wx[0] };
+    pre.push({ st, score: R.departureScore(R.weatherAlong(S.samples, etasFor(st), S.wx), darkMinutes(st, st + S.tl.total)) });
   }
+  let best = null, done = 0;
+  for (const c of pre.sort((a, b) => a.score - b.score)) {
+    if (done >= 3) break;
+    const tl = S.wx && S.wxKey === wxKeyNow() ? tlFor(c.st) : S.tl, total = tl.total;
+    if (c.st + total > last) continue;   // con su propio viento no cabe en la previsión: se mira la siguiente
+    done++;
+    const wx = R.weatherAlong(S.samples, S.samples.map((q) => c.st + R.timeAt(S.track.points, tl.t, q.d)), S.wx);
+    const score = R.departureScore(wx, darkMinutes(c.st, c.st + total));
+    if (!best || score < best.score || (score === best.score && c.st < best.st)) best = { st: c.st, score, w: wx[0], wx, total };
+  }
+  BOD = { k, wx: S.wx, v: best };
   return best;
 }
 // ---------- Mejor día de los próximos 7 ----------
@@ -634,6 +652,12 @@ function windCands(day) {
   }
   return out;
 }
+/** Km de viento de salir a `st` con el tiempo y el aire de esa hora (para las cifras que se comparan con la hora recomendada). */
+const windOfReal = (st) => {
+  if (st === S.start && S.along) return { st, ...R.windKm(S.samples.map((q) => q.d), S.along, S.track.distance) };
+  const tl = S.wx && S.wxKey === wxKeyNow() ? tlFor(st) : S.tl;
+  return { st, ...R.windKm(S.samples.map((q) => q.d), R.weatherAlong(S.samples, S.samples.map((q) => st + R.timeAt(S.track.points, tl.t, q.d)), S.wx), S.track.distance) };
+};
 const windOf = (st) => ({ st, ...R.windKm(S.samples.map((q) => q.d), st === S.start && S.along ? S.along : R.weatherAlong(S.samples, etasFor(st), S.wx), S.track.distance) });
 
 /** Par de botones «Plegar / Abrir» con chevrón de trazo fino (sin subrayados). */
@@ -659,7 +683,7 @@ function bestHourState() {
         const wA = S.along || R.weatherAlong(S.samples, etasFor(S.start), S.wx), dA = darkMinutes(S.start, S.start + S.tl.total);
         if (Math.abs(best.st - S.start) < 900000 || R.departureScore(wA, dA) <= best.score + 0.01) v = { s: 'best' };
         else {
-          const wB = R.weatherAlong(S.samples, etasFor(best.st), S.wx), dB = darkMinutes(best.st, best.st + S.tl.total);
+          const wB = best.wx, dB = darkMinutes(best.st, best.st + best.total);
           const ds = S.samples.map((q) => q.d), A = R.windKm(ds, wA, S.track.distance), B = R.windKm(ds, wB, S.track.distance);
           const rain = (w) => Math.max(0, ...w.map((x) => x.rainProb ?? 0));
           v = { s: 'better', st: best.st, why: R.startReasons({ headKm: A.head / 1000, rain: rain(wA), dark: dA }, { headKm: B.head / 1000, rain: rain(wB), dark: dB }) };
@@ -673,7 +697,10 @@ function windBlock(day) {
   const cands = windCands(day);
   if (!cands.length) return { top: '', table: '' };
   const baseSt = startOfDay(S.start) === day ? S.start : BEST.sel ?? null;
-  const base = baseSt !== null ? windOf(baseSt) : null, ins = base ? R.windInsight([base, ...cands], base) : null;
+  const base = baseSt !== null ? windOfReal(baseSt) : null;
+  // la hora que se destaca se elige con la tabla (aproximada) y sus cifras se rehacen con su propio tiempo y su propio aire
+  const pre = base ? R.windInsight([base, ...cands], base) : null;
+  const ins = pre ? R.windInsight([base, windOfReal(pre.st)], base) : null;
   const minHead = Math.min(...cands.map((c) => c.head)), k1 = (m) => int(m / 1000);
   const top = ins ? `<div class="windins" role="note"><b>OPTIMIZACIÓN DE VIENTO</b><p>Si sales a las <span class="num">${hm(ins.st)}</span> en vez de a las <span class="num">${hm(base.st)}</span>, ${ins.saveKm >= 1 ? `te ahorras <span class="num">${k1(ins.saveKm * 1000)} km</span> de viento en contra` : `bajas <span class="num">${int(ins.savePenalty)} km/h</span> la media de viento de cara`}.</p><button class="btn small" data-act="best-apply" data-st="${ins.st}">Aplicar hora recomendada (${hm(ins.st)})</button></div>` : '';
   const row = (c) => `<button type="button" class="wrow${c.head === minHead ? ' lo' : ''}${Math.abs(c.st - (baseSt ?? -1)) < 1800000 ? ' cur' : ''}" data-act="best-pick" data-st="${c.st}"><b class="num">${hm(c.st)}</b><span class="num">${k1(c.head)} km CARA</span><span class="num">${k1(c.favor)} km FAVOR</span><span class="num">RACHAS MÁX ${int(c.gust)} km/h</span>${c.gust >= 65 ? `<em class="rbadge ${c.gust >= 80 ? 'bad' : 'warn'}">RIESGO RACHAS</em>` : ''}</button>`;
@@ -877,7 +904,7 @@ function ritmoHtml() {
     ${calNote()}`;
 }
 const arriveHtml = () => `<p class="arrive">Llegada <mark>${hm(S.start + S.tl.total)}</mark></p>
-  <p class="muted">${dur(S.tl.total)} · ${km(S.track.distance)} km · ${int(S.track.gain)} m+ · ${nf1.format(S.track.distance / S.tl.moving * 3600)} km/h sin viento</p>`;
+  <p class="muted">${dur(S.tl.total)} · ${km(S.track.distance)} km · ${int(S.track.gain)} m+ · ${nf1.format(S.track.distance / S.tl.moving * 3600)} km/h ${S.tl.wind ? 'con el viento previsto' : 'sin viento'}</p>`;
 function eleHtml() {
   const q = S.full?.quality || {};
   const noisy = S.eleSrc === 'file' && q.noise >= 4;
@@ -1124,7 +1151,7 @@ function renderTop() {
         <label class="k k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
         ${kcell('Llegada', hm(end), '', '')}
         ${kcell('Duración', durBig, durU, '')}
-        ${kcell('Media', nf1.format(t.distance / 1000 / (moving / 3600000)), 'km/h', 'sin viento')}
+        ${kcell('Media', nf1.format(t.distance / 1000 / (moving / 3600000)), 'km/h', S.tl.wind ? 'con viento previsto' : 'sin previsión de viento')}
         <button type="button" class="k k-btn" data-act="ritmo-open" aria-label="Bici: ${esc(bpl)}. Cambiar en Ritmo"><span class="eyebrow">Bici</span><b class="k-txt">${esc(bpl)}</b><small>cambiar</small></button>
         <button type="button" class="k k-btn" data-act="ritmo-open" aria-label="Ritmo: ${esc(paceText())}. Cambiar"><span class="eyebrow">Ritmo</span><b class="num">${ritmoMain}<small class="u">W</small></b><small>${ritmoSub}</small></button>
       </div>`;
