@@ -228,3 +228,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - Solo se esconde lo marcado a mano con `<p class="hint info" data-info="clave">`: `infoWrap` lo convierte en `<details class="info">` con un botón «i» (24 px, zona táctil ampliada). **Se marca por inclusión**: los datos del plan («Llevas 120 g…», «Faltan 79 g»), los estados (cargando, sin datos), los errores y los avisos se quedan a la vista; si no, la «i» esconde justo lo que hay que ver.
 - La clase `.tip` ya existe (consejos de ropa y «Recomendado»): por eso estas se llaman `info`. `data-info` es la clave estable con la que se recuerda que la «i» estaba abierta tras un repintado.
 - Los textos dentro de `details.more` (ya plegados) no se marcan: sería un doble plegado.
+
+## Cabecera del plan: un solo aspecto
+- Veredicto, avisos (`.riskbar`), Ritmo y sugerencia comparten caja (línea de 1 px, radio 2 px, sin franja de color en el lateral), etiqueta (estilo `.eyebrow`) y letra del valor (600 .9rem). Lo único con color es el estado en la etiqueta (precaución, peligro, ok) y las etiquetas de «N avisos». No volver a poner `border-left` de color en estos bloques: se hizo uniforme a petición del usuario.
