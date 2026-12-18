@@ -2488,7 +2488,6 @@ export function paceQuality({ pace, calibrated = false, ridesOther = false, eleS
   }
   if (unpavedPct !== null && unpavedPct >= 30 && ter === 'road') items.push({ id: 'terrain', text: `El ${Math.round(unpavedPct)} % es pista o sendero y tienes Carretera.`, fix: { terrain: 'gravel' } });
   else if (!ok.terrain) items.push({ id: 'terrain', text: 'Confirma el terreno (resistencia, aire y velocidad máxima).', fix: { ok: true } });
-  if (!calibrated) tips.push({ id: 'cal', text: ridesOther ? 'Tus salidas guardadas son de otro terreno u otro modo de cálculo. Sube una de este tipo.' : 'Tras hacer esta ruta, sube lo que grabó tu ciclocomputador (.fit o .gpx con horas): la app compara el tiempo previsto con el real y ajusta tu ritmo. Con una salida ya vale; con 2 o 3, mejor. Se guarda solo en tu móvil.', fix: { goto: 'sec-compare' } });
   if (eleSrc === 'file' && eleNoise >= 4) items.push({ id: 'ele', text: `La altitud del archivo tiene ruido (±${Math.round(eleNoise)} m) y falsea las pendientes.`, fix: { ele: 'dem' } });
   return { items, tips, allOk: items.length === 0 };
 }

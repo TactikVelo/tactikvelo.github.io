@@ -2030,8 +2030,7 @@ test('paceQuality: mucha pista con Carretera propone Gravel; con Gravel ya no av
 test('paceQuality: calibración de otro modo no cuenta, y la altitud con ruido propone la del terreno', () => {
   const p = { mode: 'power', terrain: 'road', ok: R.paceOk(undefined) };
   const a = R.paceQuality({ pace: p, calibrated: false, ridesOther: true });
-  assert.match(a.tips[0].text, /otro terreno u otro modo/);
-  assert.match(R.paceQuality({ pace: p, calibrated: false }).tips.find((t) => t.id === 'cal').text, /\.fit o \.gpx.*solo en tu móvil/);
+  assert.ok(!a.tips.some((t) => t.id === 'cal'), 'ya no se ofrece afinar con una salida desde el Ritmo');
   assert.equal(a.allOk, true);
   const b = R.paceQuality({ pace: p, calibrated: true, eleSrc: 'file', eleNoise: 6 });
   assert.deepEqual(b.items.map((i) => i.id), ['ele']);
@@ -2047,7 +2046,7 @@ test('paceQuality: en velocidad media, con todo confirmado y sin calibrar, allOk
   const q = R.paceQuality({ pace: { mode: 'speed', terrain: 'road', ok: R.paceOk(undefined) }, calibrated: false });
   assert.equal(q.allOk, true);
   assert.deepEqual(q.items, []);
-  assert.deepEqual(q.tips.map((i) => i.id), ['mode', 'cal']);
+  assert.deepEqual(q.tips.map((i) => i.id), ['mode']);
 });
 
 test('skySummary: media de nubes de día, palabra, UV máximo y el tramo más largo con sol; sin datos no inventa', () => {

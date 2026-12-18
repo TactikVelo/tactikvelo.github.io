@@ -221,7 +221,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - «Para afinar el tiempo» sale de `R.paceQuality` (pura, con pruebas). Solo pide lo que el modelo usa: en velocidad media NO se pide peso (la masa va fija a 80 kg); viento, rebufo, calor y fatiga no entran en el cálculo y no se listan.
 - «Confirmado» no es «distinto del valor de fábrica»: `S.pace.ok` guarda qué ha tocado o aceptado el usuario (editar un campo, pulsar un terreno, «Está bien así», aplicar una calibración). Ajustes guardados sin `ok` y enlaces de otra persona cuentan como confirmados (`R.paceOk(undefined)`), así que no marcan «sin afinar» a quien ya tenía su ritmo.
 - Se sugiere Gravel si ≥30 % del firme conocido (≥50 % del track con datos) es pista o sendero y el terreno es Carretera.
-- `paceQuality` devuelve `items` (lo que falta confirmar: decide `allOk` y la etiqueta «sin afinar») y `tips` (consejos que no se resuelven confirmando: pasar a potencia, subir una salida). Los consejos no cuentan: si no, la etiqueta no se quitaría nunca.
+- `paceQuality` devuelve `items` (lo que falta confirmar: decide `allOk` y la etiqueta «sin afinar») y `tips` (consejos que no se resuelven confirmando: pasar a potencia). Ya no hay consejo de «subir una salida» en el Ritmo: calibrar con una salida solo vale en la misma ruta y la app se usa sobre todo para rutas nuevas; queda la sección 06 «Después de la salida». Los consejos no cuentan: si no, la etiqueta no se quitaría nunca.
 - La etiqueta «sin afinar» es gris, no ámbar: no es una alerta.
 
 ## Tarjeta del mapa

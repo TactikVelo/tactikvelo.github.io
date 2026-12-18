@@ -820,10 +820,10 @@ const paceQ = () => {
   return R.paceQuality({ pace: S.pace, calibrated: cal, ridesOther: !cal && calList().some((x) => !x.group), eleSrc: S.eleSrc, eleNoise: S.full?.quality?.noise || 0,
     unpavedPct: known >= S.track.distance * 0.5 ? (unpaved / known) * 100 : null });
 };
-const PQ_FIX = { mode: ['data-pace-mode="power"', 'Pasar a potencia'], terrain: ['data-terrain="gravel"', 'Poner Gravel'], ele: ['data-elesrc="dem"', 'Usar la del terreno'], goto: ['data-act="goto" data-to="sec-compare"', 'Afinar con una salida mía'] };
+const PQ_FIX = { mode: ['data-pace-mode="power"', 'Pasar a potencia'], terrain: ['data-terrain="gravel"', 'Poner Gravel'], ele: ['data-elesrc="dem"', 'Usar la del terreno'] };
 function paceQualityHtml() {
   const q = paceQ();
-  const fixBtn = (i) => { const f = i.fix.mode ? PQ_FIX.mode : i.fix.terrain ? PQ_FIX.terrain : i.fix.ele ? PQ_FIX.ele : i.fix.goto ? PQ_FIX.goto : null; return f ? `<button type="button" class="rb" ${f[0]}>${f[1]}</button>` : ''; };
+  const fixBtn = (i) => { const f = i.fix.mode ? PQ_FIX.mode : i.fix.terrain ? PQ_FIX.terrain : i.fix.ele ? PQ_FIX.ele : null; return f ? `<button type="button" class="rb" ${f[0]}>${f[1]}</button>` : ''; };
   const confirm = q.items.some((i) => i.fix.ok);
   const todo = q.allOk ? '<p class="pq-ok">Todo confirmado. El tiempo sale de tus datos.</p>'
     : `<p class="lbl">Para afinar el tiempo</p><ul>${q.items.map((i) => `<li>${esc(i.text)}</li>`).join('')}</ul>
