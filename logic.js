@@ -2435,3 +2435,30 @@ export function simplifyIdx(pts = [], tol = 1.5, maxPts = Infinity) {
   for (let k = 0; k < 24 && out.length > Math.max(2, maxPts); k++) { t *= 1.5; out = run(t); }
   return out;
 }
+
+// ---------- Modo «En ruta»: panel inferior de tres alturas ----------
+/**
+ * Estado al que se ajusta el panel al soltar el tirador. `h` es su altura actual en px, `heights` las tres
+ * alturas ({ collapsed, half, expanded }) y `vy` la velocidad del dedo en px/ms (positiva = hacia abajo).
+ * Se proyecta unos 150 ms hacia delante para que un empujón rápido cambie de estado sin llegar a la mitad.
+ */
+export function sheetSnap(h, heights, vy = 0) {
+  const keys = ['collapsed', 'half', 'expanded'];
+  const hs = keys.map((k) => Number(heights?.[k]));
+  if (hs.some((x) => !Number.isFinite(x))) return 'collapsed';
+  const p = (Number.isFinite(h) ? h : hs[0]) - (Number.isFinite(vy) ? vy : 0) * 150;
+  let best = 0;
+  for (let i = 1; i < 3; i++) if (Math.abs(hs[i] - p) < Math.abs(hs[best] - p)) best = i;
+  return keys[best];
+}
+/** Estado siguiente al pulsar el tirador con el teclado: sube y, desde arriba, vuelve a lo más bajo. */
+export const sheetNext = (s) => (s === 'collapsed' ? 'half' : s === 'half' ? 'expanded' : 'collapsed');
+/** Línea de datos del km marcado: «KM 82,4 // ALT. 512 m // VIENTO 31 km/h NO». Lo que falta se omite. */
+export function kpiLine({ km, ele, wind, from } = {}) {
+  const f1 = (v) => Number(v).toFixed(1).replace('.', ',');
+  const out = [];
+  if (Number.isFinite(km)) out.push(`KM ${f1(km)}`);
+  if (Number.isFinite(ele)) out.push(`ALT. ${Math.round(ele)} m`);
+  if (Number.isFinite(wind)) out.push(`VIENTO ${Math.round(wind)} km/h${from ? ` ${from}` : ''}`);
+  return out.join(' // ');
+}

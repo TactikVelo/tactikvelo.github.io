@@ -1982,3 +1982,23 @@ test('el aviso de lo que cargas habla de lo cargado al salir y de la primera par
   const r = R.inventory({ tomas: [], bottles: [{ n: 1, ml: 600, hc: 30, na: 0 }], totalMs: 4 * H, gph: 80, firstStopMs: 1.5 * H });
   assert.match(r.warn, /^Al salir cargas 30 g de hidratos y hasta la primera parada o recarga necesitas 120 g\.$/);
 });
+
+test('sheetSnap: elige la altura más cercana y un empujón rápido cambia de estado', () => {
+  const H = { collapsed: 130, half: 400, expanded: 720 };
+  assert.equal(R.sheetSnap(135, H), 'collapsed');
+  assert.equal(R.sheetSnap(290, H), 'half');                 // más cerca de 400 que de 130
+  assert.equal(R.sheetSnap(260, H), 'collapsed');
+  assert.equal(R.sheetSnap(650, H), 'expanded');
+  assert.equal(R.sheetSnap(300, H, -2.5), 'expanded');       // empujón rápido hacia arriba: 300 + 375 = 675
+  assert.equal(R.sheetSnap(300, H, -0.6), 'half');           // empujón suave: 300 + 90 = 390
+  assert.equal(R.sheetSnap(500, H, 2), 'collapsed');         // empujón rápido hacia abajo: 500 - 300 = 200
+  assert.equal(R.sheetSnap(NaN, H), 'collapsed');
+  assert.equal(R.sheetSnap(300, { collapsed: 130 }), 'collapsed');
+  assert.equal(R.sheetNext('collapsed'), 'half'); assert.equal(R.sheetNext('half'), 'expanded'); assert.equal(R.sheetNext('expanded'), 'collapsed');
+});
+test('kpiLine: km, altitud y viento con su procedencia, y omite lo que no hay', () => {
+  assert.equal(R.kpiLine({ km: 82.4, ele: 512.4, wind: 30.6, from: 'NO' }), 'KM 82,4 // ALT. 512 m // VIENTO 31 km/h NO');
+  assert.equal(R.kpiLine({ km: 0, ele: 100 }), 'KM 0,0 // ALT. 100 m');
+  assert.equal(R.kpiLine({ km: 5, wind: 12 }), 'KM 5,0 // VIENTO 12 km/h');
+  assert.equal(R.kpiLine({}), '');
+});

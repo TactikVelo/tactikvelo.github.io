@@ -903,4 +903,37 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 .wxaxis { position: relative; height: 1.5rem; margin-top: .2rem; font-size: .72rem; color: var(--muted); }
 .wxaxis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .wcross { position: absolute; top: 0; bottom: 1.7rem; width: 1px; background: #000; pointer-events: none; }
-#wstackinfo { min-height: 1.4em; margin: .4rem 0 .1rem; }
+.wstackinfo { min-height: 1.4em; margin: .4rem 0 .1rem; }
+
+/* ---- Modo «En ruta»: mapa a pantalla completa y panel inferior de tres alturas ---- */
+.enruta { position: fixed; inset: 0; z-index: 12; background: var(--bg); color: var(--text); overflow: hidden; }
+.er-top { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; padding: calc(.4rem + env(safe-area-inset-top)) .6rem .4rem; background: var(--card); border-bottom: 1px solid var(--line-strong); }
+.erexit { min-height: 44px; display: inline-flex; align-items: center; gap: .35rem; padding: 0 .7rem; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 2px; font: 700 .78rem/1 var(--sans, inherit); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.erexit svg { width: 18px; height: 18px; }
+.er-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--head, inherit); text-transform: uppercase; letter-spacing: .04em; }
+.er-chips { flex: 1 1 100%; margin: 0; }
+#er-charts .wstackinfo { display: none; }
+.er-chips .chipbtn { min-height: 40px; }
+.er-map { position: absolute; top: 0; left: 0; right: 0; bottom: 136px; }
+.er-map .map-wrap { height: 100%; isolation: isolate; }
+.er-map #map { height: 100%; margin: 0; border: 0; border-radius: 0; }
+.er-map .maplayers { display: none; }
+.er-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; box-sizing: border-box; height: 136px; display: flex; flex-direction: column; background: var(--card); border-top: 1px solid var(--line-strong); padding-bottom: env(safe-area-inset-bottom); transition: height .22s ease; }
+.er-sheet.dragging { transition: none; }
+@media (prefers-reduced-motion: reduce) { .er-sheet { transition: none; } }
+.er-handle { flex: none; position: relative; display: flex; align-items: center; justify-content: center; min-height: 28px; cursor: grab; touch-action: none; }
+.er-handle i { display: block; width: 44px; height: 4px; background: var(--line-strong); border-radius: 2px; }
+.er-handle:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.er-osm { position: absolute; left: .6rem; font-size: .66rem; color: var(--muted); text-decoration: none; }
+.er-kpi { flex: none; padding: .1rem .8rem .25rem; font-size: .85rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.er-mini { flex: none; height: 44px; margin: 0 .8rem .4rem; touch-action: none; cursor: crosshair; }
+.er-mini svg { width: 100%; height: 44px; display: block; }
+.er-mfill { fill: var(--line); }
+.er-mline { fill: none; stroke: var(--text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.er-mcur { stroke: #000; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.er-sheet:not([data-state="collapsed"]) .er-mini { display: none; }
+.er-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 .8rem .8rem; }
+.er-sheet[data-state="collapsed"] .er-body { display: none; }
+.er-sheet[data-state="expanded"] .er-body { padding: 0; display: flex; flex-direction: column; }
+#er-road { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#er-road .qv-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }

@@ -703,6 +703,7 @@ function dayPick(ev) {
 function renderHome() {
   windAnimStop();
   planChrome(false);
+  if (S.enruta) enrutaExit({ silent: true });
   if (map) { map.remove(); map = null; }
   const last = store.get(K_LAST, null);
   const rec = store.get(K_REC, []);
@@ -827,6 +828,7 @@ function eleHtml() {
 function renderSetup() {
   windAnimStop();
   planChrome(false);
+  if (S.enruta) enrutaExit({ silent: true });
   if (map) { map.remove(); map = null; }
   const t = S.track;
   main.innerHTML = `
@@ -862,6 +864,7 @@ function renderPlan() {
   fitted = false;
   planChrome(true);
   windAnimStop();
+  if (S.enruta) enrutaExit({ silent: true });
   if (map) { map.remove(); map = null; }
   main.innerHTML = `
     <div id="top"></div>
@@ -873,7 +876,7 @@ function renderPlan() {
       <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['track', 'Track'], ['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
-      <div class="chiprow" id="chiprow" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
+      <div class="chiprow" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
       <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button></div>
@@ -1015,6 +1018,7 @@ function renderTop() {
       ${verdictHtml()}
       ${riskHtml()}
       <button type="button" class="btn block qv-go" data-act="qv-open">Vista rápida · todo de un vistazo</button>
+      <button type="button" class="btn block qv-go" data-act="er-open">En ruta · mapa y panel</button>
       <details class="ritmo" data-sec="ritmo" ${S.open.ritmo !== false ? 'open' : ''}><summary><span class="eyebrow">Ritmo</span><b class="num">${paceText()}</b></summary><div class="ritmo-body">${ritmoHtml()}</div></details>
       ${(() => { const g = startSuggestion(); return `<div class="depart" role="group" aria-label="Ajustar la salida">
         <span class="dp-t"><span class="eyebrow">Salida</span><b class="num">${hm(S.start)}</b></span>
@@ -1456,7 +1460,7 @@ function renderZoom() {
 }
 // ---------- Animación del viento (partículas que se mueven con el viento previsto) ----------
 const ANIM = { canvas: null, raf: 0, parts: [], field: [] };
-const mapShown = () => !!(document.getElementById('sec-mapa')?.open && document.getElementById('mapcard')?.open);
+const mapShown = () => !!S.enruta || !!(document.getElementById('sec-mapa')?.open && document.getElementById('mapcard')?.open);
 function windAnimToggle() { if (S.windAnim && S.mapArrows && S.along && map?._loaded && mapShown()) windAnimStart(); else windAnimStop(); }
 function windAnimStop() { cancelAnimationFrame(ANIM.raf); ANIM.raf = 0; ANIM.canvas?.remove(); ANIM.canvas = null; ANIM.parts = []; }
 function windCanvasReset() {
@@ -1688,7 +1692,7 @@ function layersUi() {
       <div class="lfoot"><button type="button" class="linkbtn" data-act="layers-none">Solo el recorrido</button><button type="button" class="linkbtn" data-act="layers-all">Todo</button></div>`;
     if (had) lp.querySelector(had)?.focus({ preventScroll: true });
   }
-  document.querySelectorAll('#chiprow [data-chip]').forEach((b) => b.setAttribute('aria-pressed', String(!!S[b.dataset.chip])));
+  document.querySelectorAll('.chiprow [data-chip]').forEach((b) => b.setAttribute('aria-pressed', String(!!S[b.dataset.chip])));
   const dot = document.querySelector('.layersbtn .dot');
   if (dot) dot.hidden = LAYERS.every(([k]) => S[k]);
   const btn = document.querySelector('.layersbtn'); if (btn) btn.setAttribute('aria-expanded', String(!!lp && !lp.hidden));
@@ -1850,6 +1854,7 @@ function focusAt(d) {
     else cursorMarker.setLatLng([p.lat, p.lon]);
   }
   if (!chartCursorUpdate()) renderCharts();
+  if (S.enruta) erSchedule();
 }
 
 const avoided = (d) => fuel().avoid.some((a) => Math.abs(a - d) < 50);
@@ -2438,22 +2443,28 @@ function chartsHtml() {
   const left = Object.keys(CHARTS).filter((k) => !S.charts.includes(k));
   const windLeg = S.charts.length ? `<div class="legend wleg"><span class="muted">Fondo, viento:</span>${['cara', 'lateral', 'poco', 'favor'].map((k) => sw(windTint(k), KIND[k].toLowerCase())).join('')}</div>` : '';
   const more = ['humedad', 'uv'].some((k) => !S.charts.includes(k)) ? '<button type="button" class="btn small ghost" data-act="chart-more">Más datos (humedad, UV)</button> ' : '';
-  const info = `<p class="readout num" id="wstackinfo">${ms !== null ? `Km <b>${km(dAt(ms))}</b> · ${hm(S.start + ms)}` : 'Toca o arrastra en las gráficas: una sola línea marca el mismo punto en todas, en el mapa y en el perfil.'}</p>`;
+  const info = `<p class="readout num wstackinfo">${ms !== null ? `Km <b>${km(dAt(ms))}</b> · ${hm(S.start + ms)}` : 'Toca o arrastra en las gráficas: una sola línea marca el mismo punto en todas, en el mapa y en el perfil.'}</p>`;
   const cross = ms !== null ? `left:${(chartFx(ms) * 100).toFixed(2)}%` : 'display:none';
-  return `${windLeg}${info}<div class="wstack" id="wstack">${blocks}${S.charts.length ? chartKmAxis() : ''}<div class="wcross" id="wcross" style="${cross}"></div></div><div class="row" style="margin-top:.6rem">${more}${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
-    <button class="linkbtn" data-act="chart-all">Ver todos</button>` : ''}</div>`;
+  return `<div class="wroot">${windLeg}${info}<div class="wstack">${blocks}${S.charts.length ? chartKmAxis() : ''}<div class="wcross" style="${cross}"></div></div><div class="row" style="margin-top:.6rem">${more}${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
+    <button class="linkbtn" data-act="chart-all">Ver todos</button>` : ''}</div></div>`;
 }
 /** Mueve la línea única y los valores sin volver a dibujar los SVG (se llama en cada movimiento del dedo). */
 function chartCursorUpdate() {
-  const st = document.getElementById('wstack'); if (!st || !S.along) return false;
-  const ms = S.tCursor ?? null, cr = document.getElementById('wcross');
-  if (cr) { if (ms === null) cr.style.display = 'none'; else { cr.style.display = ''; cr.style.left = `${(chartFx(ms) * 100).toFixed(2)}%`; } }
-  st.querySelectorAll('[data-wval]').forEach((el) => { el.innerHTML = chartValTxt(el.dataset.wval, ms); });
-  const inf = document.getElementById('wstackinfo');
-  if (inf && ms !== null) inf.innerHTML = `Km <b>${km(R.distAtTime(S.track.points, S.tl.t, ms))}</b> · ${hm(S.start + ms)}`;
+  const roots = document.querySelectorAll('.wroot'); if (!roots.length || !S.along) return false;
+  const ms = S.tCursor ?? null, info = ms !== null ? `Km <b>${km(R.distAtTime(S.track.points, S.tl.t, ms))}</b> · ${hm(S.start + ms)}` : '';
+  roots.forEach((root) => {
+    const cr = root.querySelector('.wcross');
+    if (cr) { if (ms === null) cr.style.display = 'none'; else { cr.style.display = ''; cr.style.left = `${(chartFx(ms) * 100).toFixed(2)}%`; } }
+    root.querySelectorAll('[data-wval]').forEach((el) => { el.innerHTML = chartValTxt(el.dataset.wval, ms); });
+    const inf = root.querySelector('.wstackinfo'); if (inf && ms !== null) inf.innerHTML = info;
+  });
   return true;
 }
-function renderCharts() { const el = document.getElementById('wcharts'); if (el && S.along) el.innerHTML = chartsHtml(); }
+function renderCharts() {
+  if (!S.along) return;
+  const el = document.getElementById('wcharts'); if (el) el.innerHTML = chartsHtml();
+  const er = document.getElementById('er-charts'); if (er) er.innerHTML = S.charts.length ? chartsHtml() : '<p class="hint">Activa gráficas en la sección 03.</p>';
+}
 /** Ventana de tiempo común a las gráficas del tiempo: [desde, hasta] en ms desde la salida (toda la ruta si no se amplía). */
 const cwin = () => [0, S.tl.total];
 function czMsAt(svg, clientX, win = cwin()) {
@@ -2764,7 +2775,8 @@ function pantrySheet() {
   const sh = dialog.querySelector('.sheet'); if (sh) sh.scrollTop = keep;
 }
 
-function renderRest() {
+function renderRest() { renderRest0(); if (S.enruta) erFill(); }
+function renderRest0() {
   const el = document.getElementById('rest');
   if (S.view === 'sencilla') { el.innerHTML = ''; return; }
   el.dataset.vista = S.view;   // «rapida» esconde por CSS lo pesado (QUICK_HIDDEN); no cambia ningún ajuste
@@ -3258,6 +3270,7 @@ function menuHtml() {
   // barra propia arriba: con la página desplazada la cabecera fija no se ve (el cuerpo queda bloqueado), así que el panel lleva su marca
   return `<div class="menu-top"><button type="button" class="brandbtn" data-act="menu-close" aria-label="Cerrar el menú"><span class="burger x" aria-hidden="true"><i></i><i></i><i></i></span><img class="mark" src="icons/mark.svg" alt=""><span class="word">TACTIK<b>VELO</b></span></button></div>
     <div class="mh">Acciones</div>
+    ${act('er-open', '<span>En ruta</span>')}
     ${act('qv-open', '<span>Vista rápida</span>')}
     ${act('llevar', '<span>Llevar y compartir</span>', '', 'mi-main')}
     ${act('best', '<span>Mejor hora de salida</span>')}
@@ -3300,6 +3313,7 @@ function planChrome(on) {
 }
 /** Va a una sección o a uno de sus bloques, abriéndolos antes y sin dejarlos tapados por la cabecera. */
 function goTo(id) {
+  if (S.enruta) enrutaExit();
   closeMenu();
   if (id === 'top') { window.scrollTo(0, 0); return; }
   const key = MENU_SUBS[id] || id;
@@ -3315,13 +3329,15 @@ function goTo(id) {
 // ---------- Vista rápida ----------
 const QV = { open: false, all: false, timer: null, lock: null, from: null };
 const qvOpen = () => QV.open && !!document.getElementById('qv')?.open;
+/** ¿Se está viendo la hoja de ruta (diálogo o panel «En ruta» desplegado)? Mantiene vivos el reloj, el GPS y la pantalla encendida. */
+const qvLive = () => qvOpen() || (S.enruta && S.sheet === 'expanded');
 const WAKE_OK = () => 'wakeLock' in navigator;
 async function qvWake() {
   if (!WAKE_OK() || !store.get('tv-wake', false) || QV.lock) return;
   QV.lock = 'pidiendo'; // evita pedir dos bloqueos a la vez
   try {
     const lock = await navigator.wakeLock.request('screen');
-    if (!qvOpen()) { lock.release().catch(() => {}); QV.lock = null; return; }
+    if (!qvLive()) { lock.release().catch(() => {}); QV.lock = null; return; }
     QV.lock = lock; lock.addEventListener('release', () => { if (QV.lock === lock) QV.lock = null; });
   }
   catch { QV.lock = null; toast('El móvil no deja mantener la pantalla encendida ahora', true); store.set('tv-wake', false); renderQuick(); }
@@ -3348,7 +3364,7 @@ function openQuick(from) {
   if (!dlg.open) dlg.showModal();
   document.body.classList.add('noscroll');
   dlg.querySelector('#qv-title')?.focus({ preventScroll: true });
-  clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvOpen() && document.visibilityState === 'visible') renderQuick(); }, 60000);
+  clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvLive() && document.visibilityState === 'visible') renderQuick(); }, 60000);
   qvWake();
 }
 /** El punto elegido en el mapa, el perfil o las gráficas: la fila visible más cercana queda marcada; al abrir, se baja hasta ella. */
@@ -3445,8 +3461,8 @@ function renderQuick() {
   const keep = dlg.querySelector('.qv-body')?.scrollTop || 0;
   const fe = document.activeElement, focused = dlg.contains(fe) ? (fe.dataset?.k || fe.dataset?.act) : null; // para no perder el sitio al repintar
   const wake = store.get('tv-wake', false), geo = 'geolocation' in navigator && qv.mode !== 'after';
-  dlg.innerHTML = `<div class="qv-bar"><h2 id="qv-title" tabindex="-1">Vista rápida</h2><button type="button" class="iconbtn" data-act="qv-close" aria-label="Cerrar la vista rápida">${ic('close')}</button></div>
-    <div class="qv-body">
+  const barH = `<div class="qv-bar"><h2 id="qv-title" tabindex="-1">Vista rápida</h2><button type="button" class="iconbtn" data-act="qv-close" aria-label="Cerrar la vista rápida">${ic('close')}</button></div>
+`, bodyH = `    <div class="qv-body">
       ${head}
       ${verdictHtml()}
       ${banner}${gpsMsg}
@@ -3461,15 +3477,155 @@ function renderQuick() {
       ${packHtml}
       ${geo ? '<div class="qv-foot"><p class="hint">Tu posición no sale del móvil ni se guarda.</p></div>' : ''}
     </div>
-    ${geo || WAKE_OK() ? `<div class="qv-wakebar">
+`, wakeH = `    ${geo || WAKE_OK() ? `<div class="qv-wakebar">
       ${geo ? `<button type="button" class="btn qv-gpsb" data-act="qv-gps" data-k="gps" aria-pressed="${!!(G && G.want)}">${G && G.want ? 'Dejar de seguir' : 'Ver dónde voy'}</button>` : ''}
       ${WAKE_OK() ? `<button type="button" class="btn qv-wake" data-act="qv-wake" data-k="wake" aria-pressed="${wake}">${geo ? 'Pantalla encendida' : 'Mantener pantalla encendida'} <b class="num">[${wake ? 'ON' : 'OFF'}]</b></button>` : ''}
     </div>` : ''}
 `;
-  const nb = dlg.querySelector('.qv-body'); if (nb) nb.scrollTop = keep;
-  qvPick(dlg, nb, qv.mode);
-  if (focused) dlg.querySelector(`[data-k="${focused}"], [data-act="${focused}"]`)?.focus({ preventScroll: true });
+  const erRoad = S.enruta && S.sheet === 'expanded' ? document.getElementById('er-road') : null;
+  if (dlg.open || !erRoad) {
+    dlg.innerHTML = barH + bodyH + wakeH;
+    const nb = dlg.querySelector('.qv-body'); if (nb) nb.scrollTop = keep;
+    qvPick(dlg, nb, qv.mode);
+    if (focused) dlg.querySelector(`[data-k="${focused}"], [data-act="${focused}"]`)?.focus({ preventScroll: true });
+  }
+  if (erRoad) {   // el mismo contenido, sin la barra del diálogo, dentro del panel
+    const k2 = erRoad.querySelector('.qv-body')?.scrollTop || 0;
+    erRoad.innerHTML = bodyH + wakeH;
+    const nb2 = erRoad.querySelector('.qv-body'); if (nb2) nb2.scrollTop = k2;
+    qvPick(erRoad, nb2, qv.mode);
+  }
 }
+// ---------- Modo «En ruta»: el mapa a pantalla completa y un panel inferior de tres alturas ----------
+// Es una pantalla aparte: la página de secciones no cambia. El mapa y su control se MUEVEN aquí y vuelven a su sitio al salir;
+// las gráficas y la hoja de ruta se pintan de nuevo dentro del panel (no se mueven, para no duplicar ids).
+const ER = { ph: null, from: null, h: null, drag: null, prof: null, raf: 0, follow: false };
+const ER_STATES = ['collapsed', 'half', 'expanded'];
+function erHeights() {
+  const root = document.getElementById('enruta'); if (!root) return null;
+  const H = root.clientHeight, top = root.querySelector('.er-top')?.offsetHeight || 0;
+  const collapsed = 136, expanded = Math.max(collapsed + 120, Math.min(Math.round(H * 0.9), H - top));
+  return { collapsed, half: Math.max(collapsed + 80, Math.min(Math.round(H * 0.5), expanded - 60)), expanded };
+}
+function erLayout() {
+  const root = document.getElementById('enruta'), sh = document.getElementById('er-sheet'); if (!root || !sh) return;
+  ER.h = erHeights();
+  const em = root.querySelector('.er-map'); em.style.bottom = `${ER.h.collapsed}px`; em.style.top = `${root.querySelector('.er-top')?.offsetHeight || 0}px`;
+  sh.style.height = `${ER.h[S.sheet]}px`;
+  map?.invalidateSize();
+}
+/** Centra el mapa en un punto dejándolo visible por encima del panel (el mapa ocupa lo que deja libre el panel colapsado). */
+function mapCenterOn(lat, lon) {
+  if (!map?._loaded) return;
+  const delta = S.enruta && ER.h ? (ER.h[S.sheet] - ER.h.collapsed) / 2 : 0, z = map.getZoom();
+  map.panTo(map.unproject(map.project([lat, lon], z).add([0, delta]), z), { animate: false });
+}
+function erMiniHtml() {
+  const t = S.track, N = 120;
+  if (!ER.prof || ER.prof.t !== t) { const ys = []; for (let k = 0; k <= N; k++) ys.push(R.pointAt(t.points, (k / N) * t.distance).es); ER.prof = { t, ys }; }
+  const ys = ER.prof.ys, lo = Math.min(...ys), span = Math.max(1, Math.max(...ys) - lo);
+  const pts = ys.map((e, k) => `${((k / N) * 360).toFixed(1)},${(40 - ((e - lo) / span) * 34).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 360 44" preserveAspectRatio="none" role="img" aria-label="Perfil de la ruta: arrastra para elegir un punto"><polygon points="0,44 ${pts} 360,44" class="er-mfill"/><polyline points="${pts}" class="er-mline"/><line id="er-mcur" x1="0" x2="0" y1="0" y2="44" class="er-mcur"/></svg>`;
+}
+function erUpdate() {
+  if (!S.enruta || !S.track) return;
+  const d = S.cursorD ?? 0, w = wxAt(d), q = R.pointAt(S.track.points, d);
+  const kpi = document.getElementById('er-kpi');
+  if (kpi) kpi.textContent = R.kpiLine({ km: d / 1000, ele: q.es, wind: w?.wind ?? undefined, from: w?.windFrom != null ? compass(w.windFrom) : undefined });
+  const cur = document.getElementById('er-mcur');
+  if (cur) { const x = (d / (S.track.distance || 1)) * 360; cur.setAttribute('x1', x); cur.setAttribute('x2', x); }
+  const road = document.getElementById('er-road'); if (road && S.sheet === 'expanded') qvPick(road, null, 'before');
+  if (ER.follow) { ER.follow = false; mapCenterOn(q.lat, q.lon); }
+}
+function erSchedule() { if (!ER.raf) ER.raf = requestAnimationFrame(() => { ER.raf = 0; erUpdate(); }); }
+function erFill() {
+  if (!S.enruta) return;
+  const ch = document.getElementById('er-charts'), rd = document.getElementById('er-road');
+  if (ch) { if (S.sheet !== 'half') ch.innerHTML = ''; else if (!S.along) ch.innerHTML = '<p class="hint">Cargando la previsión…</p>'; else renderCharts(); }
+  if (S.sheet === 'expanded') renderQuick(); else if (rd) rd.innerHTML = '';
+  erUpdate();
+}
+function erSet(state) {
+  const sh = document.getElementById('er-sheet'); if (!S.enruta || !sh || !ER_STATES.includes(state)) return;
+  S.sheet = state; sh.dataset.state = state; sh.classList.remove('dragging');
+  if (ER.h) sh.style.height = `${ER.h[state]}px`;
+  const hd = sh.querySelector('.er-handle'); hd?.setAttribute('aria-valuetext', { collapsed: 'Cerrado', half: 'A la mitad', expanded: 'Abierto' }[state]);
+  erFill();
+  if (state === 'expanded') { clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvLive() && document.visibilityState === 'visible') renderQuick(); }, 60000); qvWake(); }
+  else if (!qvOpen()) { clearInterval(QV.timer); QV.timer = null; qvRelease(); qvGpsStop(true); }
+}
+function erDragBind(hd, sh) {
+  hd.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); hd.setPointerCapture?.(e.pointerId);
+    ER.drag = { y: e.clientY, h: sh.getBoundingClientRect().height, ly: e.clientY, lt: performance.now(), vy: 0 };
+    sh.classList.add('dragging');
+  });
+  hd.addEventListener('pointermove', (e) => {
+    const g = ER.drag; if (!g || !ER.h) return;
+    const now = performance.now(), dt = Math.max(1, now - g.lt);
+    g.vy = 0.6 * g.vy + 0.4 * ((e.clientY - g.ly) / dt); g.ly = e.clientY; g.lt = now;
+    sh.style.height = `${Math.max(ER.h.collapsed, Math.min(ER.h.expanded, g.h - (e.clientY - g.y)))}px`;
+  });
+  const end = () => { const g = ER.drag; if (!g) return; ER.drag = null; erSet(R.sheetSnap(sh.getBoundingClientRect().height, ER.h, g.vy)); };
+  hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
+  hd.addEventListener('keydown', (e) => {
+    const i = ER_STATES.indexOf(S.sheet);
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); erSet(R.sheetNext(S.sheet)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); erSet(ER_STATES[Math.min(2, i + 1)]); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); erSet(ER_STATES[Math.max(0, i - 1)]); }
+  });
+}
+function enrutaEnter(from) {
+  const wrap = document.getElementById('mapwrap');
+  if (S.enruta || !S.track || !S.tl || S.stage !== 'plan' || !map || !wrap) return;
+  closeMenu(); const q = document.getElementById('qv'); if (q?.open) q.close();
+  ER.from = from || null; ER.prof = null;
+  const root = document.createElement('div'); root.id = 'enruta'; root.className = 'enruta'; root.setAttribute('role', 'region'); root.setAttribute('aria-label', 'En ruta');
+  root.innerHTML = `<div class="er-top"><button type="button" class="erexit" data-act="er-exit" aria-label="Salir del modo En ruta">${ic('close')}<span>Salir</span></button><b class="er-name">${esc(S.name)}</b>
+      <div class="chiprow er-chips" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div></div>
+    <div class="er-map" id="er-map"></div>
+    <section class="er-sheet" id="er-sheet" data-state="collapsed" aria-label="Datos del punto elegido">
+      <div class="er-handle" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Panel: arrastra o pulsa Intro para cambiar su altura" aria-valuetext="Cerrado"><i></i><a class="er-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
+      <div class="er-kpi num" id="er-kpi" aria-live="off"></div>
+      <div class="er-mini" id="er-mini">${erMiniHtml()}</div>
+      <div class="er-body"><div id="er-charts"></div><div id="er-road"></div></div>
+    </section>`;
+  document.body.appendChild(root);
+  ER.ph = document.createComment('mapwrap'); wrap.parentNode.insertBefore(ER.ph, wrap);
+  document.getElementById('er-map').appendChild(wrap);
+  S.enruta = true; S.sheet = 'collapsed';
+  document.body.classList.add('noscroll');
+  try { history.pushState({ enruta: 1 }, ''); } catch { /* sin historial: se sale con el botón */ }
+  erDragBind(root.querySelector('.er-handle'), document.getElementById('er-sheet'));
+  document.getElementById('er-road').addEventListener('toggle', (e) => { const k = e.target.dataset?.qk; if (k) QVS[k] = e.target.open; }, true);
+  erLayout(); erSet('collapsed');
+  if (!fitted) drawMap();
+  layersUi(); windAnimToggle(); windCanvasReset();
+  root.querySelector('.erexit').focus({ preventScroll: true });
+}
+function enrutaExit(o = {}) {
+  if (!S.enruta) return;
+  const root = document.getElementById('enruta'), wrap = document.getElementById('mapwrap');
+  if (wrap && ER.ph?.parentNode) { ER.ph.parentNode.insertBefore(wrap, ER.ph); }
+  ER.ph?.remove(); ER.ph = null; S.enruta = false; S.sheet = null; ER.h = null; ER.drag = null;
+  if (!qvOpen()) { clearInterval(QV.timer); QV.timer = null; qvRelease(); qvGpsStop(true); }
+  root?.remove();
+  if (!document.querySelector('dialog.pfull[open], .map-wrap.full, dialog#qv[open]')) document.body.classList.remove('noscroll');
+  if (o.silent) return;
+  map?.invalidateSize(); windAnimToggle(); windCanvasReset(); layersUi();
+  (ER.from && document.contains(ER.from) ? ER.from : document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
+}
+/** Sale con el botón o con Escape: si hay una entrada de historial puesta al entrar, se retira con «atrás». */
+function erLeave() { if (history.state?.enruta) history.back(); else enrutaExit(); }
+window.addEventListener('popstate', () => { if (S.enruta) enrutaExit(); });
+window.addEventListener('resize', () => { if (S.enruta) erLayout(); });
+window.visualViewport?.addEventListener('resize', () => { if (S.enruta) erLayout(); });
+function erMiniPick(e) {
+  const svg = e.target.closest('#er-mini')?.querySelector('svg'); if (!svg || !S.track) return;
+  const r = svg.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
+  ER.follow = true; focusAt(f * S.track.distance);
+}
+
 // ---- GPS: dónde voy (solo si lo pides; la posición no sale del móvil ni se guarda) ----
 function qvGpsFix(pos) {
   const G = QV.gps; if (!G || !G.want || !S.track || !S.tl) return;
@@ -3502,8 +3658,8 @@ function qvGpsStop(forget) {
 document.addEventListener('visibilitychange', () => {
   const G = QV.gps;
   if (document.visibilityState === 'hidden') qvGpsStop(false);
-  else if (qvOpen() && G && G.want) qvGpsStart();
-  if (document.visibilityState === 'visible' && qvOpen()) { renderQuick(); qvWake(); } });
+  else if (qvLive() && G && G.want) qvGpsStart();
+  if (document.visibilityState === 'visible' && qvLive()) { renderQuick(); qvWake(); } });
 
 // ---------- Sin conexión: la app se guarda para poder abrirla sin cobertura ----------
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -3514,7 +3670,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 document.getElementById('menubtn').addEventListener('click', () => (menuOpen() ? closeMenu() : openMenu()));
 document.getElementById('menuscrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && menuOpen()) { closeMenu(); document.getElementById('menubtn').focus(); }
+  if (e.key === 'Escape' && S.enruta && !menuOpen() && !document.querySelector('dialog[open]')) erLeave();
+  else if (e.key === 'Escape' && menuOpen()) { closeMenu(); document.getElementById('menubtn').focus(); }
   else if (e.key === 'Escape' && document.getElementById('layerpanel') && !document.getElementById('layerpanel').hidden) closeLayers(true);
   else if (e.key === ' ' && e.target.classList?.contains('layersbtn')) { e.preventDefault(); e.target.click(); }
 });
@@ -3539,7 +3696,7 @@ document.addEventListener('click', async (e) => {
       if (Number.isFinite(d)) {
         const dd0 = Math.max(0, Math.min(S.track.distance, d));
         focusAt(dd0);
-        if (map?._loaded) { const q = R.pointAt(S.track.points, dd0); map.panTo([q.lat, q.lon], { animate: false }); } // al cerrar la vista rápida el mapa ya está en ese punto
+        if (map?._loaded) { const q = R.pointAt(S.track.points, dd0); mapCenterOn(q.lat, q.lon); } // al cerrar la vista rápida (o con el panel «En ruta») el mapa ya está en ese punto
         document.querySelectorAll('.qv-row.pick').forEach((x) => { x.classList.remove('pick'); x.removeAttribute('data-pick'); });
         row.classList.add('pick'); row.setAttribute('data-pick', `Punto elegido · km ${km(d)}`);
       }
@@ -3603,6 +3760,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'goto') goTo(b.dataset.to);
   else if (act === 'risk-off') { (S.riskOff ||= {})[b.dataset.id] = b.dataset.l; update(); }
   else if (act === 'qv-open') openQuick(b);
+  else if (act === 'er-open') enrutaEnter(b);
+  else if (act === 'er-exit') erLeave();
   else if (act === 'qv-close') document.getElementById('qv')?.close();
   else if (act === 'qv-gps') { if (QV.gps && QV.gps.want) qvGpsStop(true); else qvGpsStart(); renderQuick(); }
   else if (act === 'qv-edit') { document.getElementById('qv')?.close(); goTo(b.dataset.to); }
@@ -3987,12 +4146,12 @@ document.addEventListener('input', (e) => {
 document.addEventListener('pointerdown', (e) => {
   const hd = e.target.closest('[data-handle]');
   if (hd) { e.preventDefault(); DRAG.side = hd.dataset.handle; DRAG.d = null; hd.setPointerCapture?.(e.pointerId); return; }
-  if (e.target.closest('#zsvg')) zoomPick(e); else if (e.target.closest('#psvg')) profilePick(e); else if (e.target.closest('.wchart')) chartPick(e); else if (e.target.closest('#daychart')) dayPick(e);
+  if (e.target.closest('#zsvg')) zoomPick(e); else if (e.target.closest('#psvg')) profilePick(e); else if (e.target.closest('.wchart')) chartPick(e); else if (e.target.closest('#daychart')) dayPick(e); else if (e.target.closest('#er-mini')) erMiniPick(e);
 });
 document.addEventListener('pointermove', (e) => {
   if (DRAG.side) { e.preventDefault(); return handleMove(e); }
   if (!e.buttons) return;
-  if (e.target.closest('#zsvg')) zoomPick(e); else if (e.target.closest('#psvg')) profilePick(e); else if (e.target.closest('.wchart')) chartPick(e); else if (e.target.closest('#daychart')) dayPick(e);
+  if (e.target.closest('#zsvg')) zoomPick(e); else if (e.target.closest('#psvg')) profilePick(e); else if (e.target.closest('.wchart')) chartPick(e); else if (e.target.closest('#daychart')) dayPick(e); else if (e.target.closest('#er-mini')) erMiniPick(e);
 });
 document.addEventListener('pointerup', () => { if (DRAG.side) handleUp(); });
 document.addEventListener('pointercancel', () => { DRAG.side = null; renderProfile(); });

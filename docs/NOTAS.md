@@ -191,3 +191,12 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - El cursor es **una línea de 1 px superpuesta** (`#wcross`), no un dibujo dentro de cada SVG. `focusAt` llama a `chartCursorUpdate()`, que solo mueve la línea y cambia los valores (`data-wval`), sin repintar los SVG. Si el bloque no existe, cae a `renderCharts()`.
 - Los valores de cada serie salen de `valueAt` en el instante del cursor y llevan su muestra de color: sustituyen a la leyenda de cada gráfica.
 - `.wstack` usa `touch-action: pan-y`: el arrastre horizontal marca el punto y el vertical sigue moviendo la página.
+
+## Modo «En ruta» (pantalla aparte)
+- Entrada: menú de la cabecera → «En ruta», o el botón «En ruta · mapa y panel» bajo «Vista rápida». Salida: botón «Salir», Escape o «atrás» (se añade una entrada de historial al entrar). No se guarda: al recargar se vuelve a la página.
+- **La página de secciones no cambia.** El mapa Leaflet (`#mapwrap`) se **mueve** a `#er-map` y vuelve a su sitio con un marcador de comentario (`ER.ph`); después se llama a `invalidateSize()`, `windAnimToggle()` y `windCanvasReset()`. Las gráficas y la hoja de ruta **no se mueven**: se pintan otra vez en `#er-charts` y `#er-road` (ids únicos; las gráficas se identifican por clase, `.wroot`, y `chartCursorUpdate` actualiza todas las que haya).
+- `renderHome`, `renderSetup` y `renderPlan` llaman antes a `enrutaExit({ silent: true })` (hacen `map.remove()` y reescriben `main`), y `goTo` sale del modo antes de ir a una sección.
+- Panel inferior de tres alturas (`collapsed` 136 px, `half` ≈50 %, `expanded` ≈90 % o lo que deja la barra superior). Solo el tirador arrastra (`touch-action: none`, captura de puntero, snap con `R.sheetSnap`); Intro/Espacio y las flechas lo cambian con el teclado. El mapa ocupa lo que deja libre el panel colapsado, así que la atribución de OpenStreetMap se ve en ese estado y se repite en el tirador.
+- Colapsado: línea de datos del km marcado (`R.kpiLine`) y un perfil mínimo arrastrable. Medio: gráficas apiladas. Expandido: la hoja de ruta de la vista rápida (`renderQuick` pinta en `#er-road` cuando el panel está abierto y `qvLive()` mantiene vivos el reloj, el GPS y la pantalla encendida).
+- `selectedKm` es `S.cursorD` y solo se escribe en `focusAt`. Desde el perfil mínimo y desde las filas de la hoja de ruta, el mapa se centra en el punto por encima del panel (`mapCenterOn`).
+- Dentro del modo no está el panel «Más» de capas (los cuatro chips sí) ni se tocan las secciones.
