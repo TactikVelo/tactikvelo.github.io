@@ -1037,6 +1037,17 @@ document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches?.
     infoQ = true; requestAnimationFrame(() => { infoQ = false; infoWrap(document.body); });
   }).observe(document.body, { childList: true, subtree: true });
 }
+/** Cielo y lluvia en palabras (cabecera del plan y vista rápida): ¿hay sol?, ¿llueve? */
+function skyRain() {
+  const sky = S.along ? R.skySummary(S.along) : null;
+  const wet = S.along ? S.along.reduce((b, w) => (w.rainProb > (b?.rainProb ?? -1) ? w : b), null) : null;
+  const rainK = S.along && wet && Number.isFinite(wet.rainProb) ? (wet.rainProb < 10 ? { main: 'Sin lluvia', sub: 'prevista' } : { main: `${int(wet.rainProb)} %`, sub: `hacia las ${hm(wet.eta)}` }) : null;
+  const wait = S.along || S.wxErr ? ['—', 'sin datos'] : ['…', 'cargando'];
+  return { sky, rainK,
+    skyMain: sky ? sky.word : wait[0],
+    skySub: sky ? `${sky.sun ? (sky.sun.whole ? 'Sol toda la salida' : `Sol ${hm(sky.sun.t0)}–${hm(sky.sun.t1)}`) : `${sky.clouds} % nubes`}${sky.uv !== null ? ` · UV ${sky.uv}` : ''}` : wait[1],
+    rainMain: rainK ? rainK.main : wait[0], rainSub: rainK ? rainK.sub : wait[1] };
+}
 function renderTop() {
   const t = S.track, end = S.start + S.tl.total, moving = S.tl.moving;
   let wind = '…', windSub = 'cargando', wcls = '';
@@ -1045,9 +1056,7 @@ function renderTop() {
     const a = S.along.filter((w) => w.wind !== undefined);
     if (a.length) { const head = headShare(); wind = `${int(Math.max(...a.map((w) => w.wind)))} km/h`; windSub = head >= 0.005 ? `de cara el ${int(head * 100)} %` : 'sin viento de cara'; wcls = ' k-meteo'; }
   }
-  const sky = S.along ? R.skySummary(S.along) : null;
-  const wet = S.along ? S.along.reduce((b, w) => (w.rainProb > (b?.rainProb ?? -1) ? w : b), null) : null;
-  const rainK = S.along && wet && Number.isFinite(wet.rainProb) ? (wet.rainProb < 10 ? { main: 'Sin lluvia', sub: 'prevista' } : { main: `${int(wet.rainProb)} %`, sub: `hacia las ${hm(wet.eta)}` }) : null;
+  const { sky, skyMain, skySub, rainK, rainMain, rainSub } = skyRain();
   document.getElementById('top').innerHTML = `
     <div class="brief">
       <p class="eyebrow">${dayShort(S.start)}</p>
@@ -1057,8 +1066,8 @@ function renderTop() {
       <div class="kgrid" role="group" aria-label="Resumen de la salida">
         <label class="k k-big k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
         <div class="k k-big"><span class="eyebrow">Llegada</span><b class="num">${hm(end)}</b></div>
-        <div class="k${sky ? ' k-meteo' : ''}"><span class="eyebrow">Cielo</span><b class="num">${sky ? sky.word : S.along || S.wxErr ? '—' : '…'}</b><small>${sky ? `${sky.sun ? (sky.sun.whole ? 'Sol toda la salida' : `Sol ${hm(sky.sun.t0)}–${hm(sky.sun.t1)}`) : `${sky.clouds} % nubes`}${sky.uv !== null ? ` · UV ${sky.uv}` : ''}` : S.along || S.wxErr ? 'sin datos' : 'cargando'}</small></div>
-        <div class="k${rainK ? ' k-meteo' : ''}"><span class="eyebrow">Lluvia</span><b class="num">${rainK ? rainK.main : S.along || S.wxErr ? '—' : '…'}</b><small>${rainK ? rainK.sub : S.along || S.wxErr ? 'sin datos' : 'cargando'}</small></div>
+        <div class="k${sky ? ' k-meteo' : ''}"><span class="eyebrow">Cielo</span><b class="num">${skyMain}</b><small>${skySub}</small></div>
+        <div class="k${rainK ? ' k-meteo' : ''}"><span class="eyebrow">Lluvia</span><b class="num">${rainMain}</b><small>${rainSub}</small></div>
         <div class="k${wcls}"><span class="eyebrow">Viento máx.</span><b class="num">${wind}</b><small>${windSub}</small></div>
         <div class="k"><span class="eyebrow">Media</span><b class="num">${nf1.format(t.distance / 1000 / (moving / 3600000))} km/h</b><small>sin viento</small></div>
       </div>
@@ -3523,9 +3532,13 @@ function renderQuick() {
 
   // el tiempo, en segundo plano
   const ws = R.wxSummary(S.along), hh = R.hourlyRows(S.along);
+  const wxGrid = ws ? (() => { const q = skyRain(); return `<div class="qv-nums qv-wxn" role="group" aria-label="Resumen del tiempo">
+        <div><span>Cielo</span><b>${q.skyMain}</b><small>${q.skySub}</small></div>
+        <div><span>Lluvia</span><b>${q.rainMain}</b><small>${q.rainSub}</small></div>
+        <div><span>Temperatura</span><b class="num">${int(ws.tmin)}–${int(ws.tmax)} °C</b></div>
+        <div><span>Viento</span><b class="num">${int(ws.wind)} km/h</b>${ws.head ? `<small>${ws.head} % de cara</small>` : '<small>sin viento de cara</small>'}</div></div>`; })() : '';
   const wxHtml = ws
-    ? `<p class="qv-line num">${int(ws.tmin)}–${int(ws.tmax)} °C · viento hasta ${int(ws.wind)} km/h${ws.head ? `, ${ws.head} % de cara` : ''} · lluvia ${int(ws.rain)} %</p>
-      <details class="qv-d" data-qk="wx" ${QVS.wx ? 'open' : ''}><summary>Hora a hora</summary><div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${w.temp == null ? '–' : int(w.temp) + '°'}</td><td>${int(w.wind)} km/h <small>${w.kind ? KIND_SHORT(w.kind) : ''}</small></td><td class="num">${int(w.rainProb ?? 0)} %</td></tr>`).join('')}</tbody></table></div></details>`
+    ? `      <details class="qv-d" data-qk="wx" ${QVS.wx ? 'open' : ''}><summary>Hora a hora</summary><div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${w.temp == null ? '–' : int(w.temp) + '°'}</td><td>${int(w.wind)} km/h <small>${w.kind ? KIND_SHORT(w.kind) : ''}</small></td><td class="num">${int(w.rainProb ?? 0)} %</td></tr>`).join('')}</tbody></table></div></details>`
     : `<p class="qv-line">${S.wxErr ? esc(S.wxErr) : 'Sin previsión todavía.'}</p>`;
   const invQ = S.feeding ? invData() : null, cl = clothTips();
   const gk = gearItems(), gearKey = gk.meteo.filter((x) => x.crit && !gk.st.done[x.id]);
@@ -3540,6 +3553,7 @@ function renderQuick() {
 `, bodyH = `    <div class="qv-body">
       ${head}
       ${verdictHtml({ fold: true })}
+      ${wxGrid}
       ${briefHtml}
       ${banner}${gpsMsg}
       ${nowCard}

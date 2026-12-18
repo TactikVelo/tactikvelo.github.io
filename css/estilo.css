@@ -1027,3 +1027,12 @@ details.info > .info-body { margin: 0 0 .4rem; font-size: var(--fs-3); color: va
 /* Franja del cielo sobre las gráficas del tiempo (sol, nubes, noche) */
 .wsky { position: relative; height: 10px; margin: .6rem 0 .2rem; }
 .wsky i { position: absolute; top: 0; bottom: 0; }
+
+/* Vista rápida: resumen del tiempo en cuatro celdas (cielo, lluvia, temperatura, viento) */
+.qv-nums.qv-wxn { grid-template-columns: repeat(2, minmax(0, 1fr)); border-color: var(--line-strong); border-radius: var(--r-xs); }
+.qv-wxn > div { border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
+.qv-wxn > div:nth-child(odd) { border-left: 0; }
+.qv-wxn > div:nth-child(-n+2) { border-top: 0; }
+.qv-wxn b { display: block; font: 600 .95rem/1.25 var(--font); margin-top: .1rem; }
+.qv-wxn b.num { font-family: var(--mono); }
+.qv-wxn small { display: block; color: var(--muted); font-size: .78rem; line-height: 1.3; }
