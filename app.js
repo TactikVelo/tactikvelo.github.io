@@ -2208,8 +2208,11 @@ function tacticaStart(fromHeader = false) {
   if (!S.track) return;
   const own = tacticaOwn(), F = fuel();
   if (!own.length) return tacticaRun('all', fromHeader);
-  dialog.innerHTML = `<div class="dlg"><h3>Crear táctica <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
-    <p class="hint">Tienes puesto a mano: <b>${esc(own.join(', '))}</b>. La táctica decide con tu ruta y el tiempo las tomas, cuánta agua bebes, los bidones, los rellenos y el sodio, y respeta tu despensa, el tamaño de tus bidones y las fuentes que descartes. Puedes deshacerlo justo después.</p>
+  dialog.innerHTML = `<div class="dlg"><h3>Crear tu TactikVelo <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
+    <p class="tac-lead">Con tu ruta y el tiempo, TactikVelo decide qué comer, cuánto beber y dónde rellenar.</p>
+    <ul class="tac-gen" aria-label="Lo que genera"><li>Tomas</li><li>Agua</li><li>Bidones</li><li>Rellenos</li><li>Sodio</li></ul>
+    <p class="tac-own"><span class="eyebrow">Tienes puesto a mano</span><b>${esc(own.join(', '))}</b></p>
+    <p class="hint">Respeta tu despensa, tus bidones y las fuentes que descartes. Puedes deshacerlo justo después.</p>
     ${F.tomas ? `<button type="button" class="btn block" data-act="tactica-run" data-m="tomas" data-h="${fromHeader ? 1 : 0}">Solo las tomas<small>Rehace las tomas con tu despensa y mantiene lo demás</small></button>` : ''}
     <button type="button" class="btn go block" data-act="tactica-run" data-m="all" data-h="${fromHeader ? 1 : 0}" style="margin-top:.5rem">Todo<small>Pierdes ${esc(own.join(', '))}</small></button>
     <button type="button" class="btn ghost block" data-act="close" style="margin-top:.5rem">Cancelar</button></div>`;
