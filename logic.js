@@ -1286,8 +1286,9 @@ export async function decodePlan(code) {
   const num = (v, a, b, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
   const str = (v, m) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, m) : '');
   const pc = head.pace && typeof head.pace === 'object' ? head.pace : {};
-  const pace = { mode: pc.mode === 'power' ? 'power' : 'speed', kmh: num(pc.kmh, 10, 50, 27), pFlat: num(pc.pFlat, 60, 500, 200), pClimb: num(pc.pClimb, 60, 600, 220),
-    rider: num(pc.rider, 30, 150, 72), bike: num(pc.bike, 5, 30, 8), terrain: TERRAIN[pc.terrain] ? pc.terrain : 'road', stopsPH: [0, 5, 10, 15].includes(pc.stopsPH) ? pc.stopsPH : 0, ok: paceOk(undefined) };
+  const pace = migratePace({ ...pc, stopsPH: undefined, ok: undefined });
+  pace.ok = paceOk(undefined); // un enlace trae todo como confirmado
+  delete pace.migrated; // «tu media» era la de quien creó el enlace, no la de quien lo abre
   let total = 0; for (let i = 1; i < pts.length; i++) total += haversine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
   if (total < 200) throw new Error('enlace dañado');
   const sc = typeof head.dist === 'number' && head.dist >= 200 && head.dist < 3e6 ? total / head.dist : 1; // de la distancia de la ruta real a la de la simplificada
@@ -1446,20 +1447,84 @@ export function compareRide(points, tl0, ride, climbs = []) {
   return { dA, dB, coverage, offFrac, t0: ts[0], realElapsed, realMoving, planMoving, ratio: planMoving ? realMoving / planMoving : 1, stopsMs,
     stopsPH: realElapsed ? (stopsMs / 60000) / (realElapsed / 3600000) : 0, watts: watts(dA, dB), rows, warn };
 }
+// ---------- Ritmo en vatios: perfil de bici, intención del día, FTP y fatiga ----------
+/** Perfil de bici: aerodinámica (CdA), rodadura (Crr), tope de velocidad bajando y terreno de la tabla de `TERRAIN`.
+ *  El tope de carretera es 60 km/h, no 65: en bajadas que no se conocen, una llegada optimista falsea el margen de ocaso. */
+export const BIKE_PROFILES = {
+  road_aero: { label: 'Aero', cda: 0.28, crr: 0.0040, vmax: 60, terrain: 'road' },
+  road_endurance: { label: 'Fondo', cda: 0.32, crr: 0.0045, vmax: 60, terrain: 'road' },
+  gravel: { label: 'Gravel', cda: 0.36, crr: 0.0065, vmax: 48, terrain: 'gravel' },
+  mtb: { label: 'MTB', cda: 0.42, crr: 0.0090, vmax: 40, terrain: 'mtb' },
+};
+/** Intención del día: qué fracción del FTP se pedalea en llano, en subida (desde el 3 %) y en bajada (desde el −3 %). */
+export const INTENTS = {
+  z2: { label: 'Z2 · Fondo', short: 'Z2', flat: 0.62, climb: 0.74, down: 0.25 },
+  tempo: { label: 'Tempo · Ritmo', short: 'Tempo', flat: 0.76, climb: 0.84, down: 0.30 },
+  sweet: { label: 'Sweet Spot en subidas', short: 'Sweet Spot', flat: 0.72, climb: 0.90, down: 0.25 },
+  race: { label: 'Competición', short: 'Competición', flat: 0.80, climb: 0.96, down: 0.35 },
+  custom: { label: 'Personalizado', short: 'Personalizado' },
+};
+const clampN = (v, a, b, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
+/** Vatios en llano, subida y bajada del ritmo elegido. Con una intención de FTP salen del FTP; con «Personalizado», de las casillas. */
+export function paceWatts(pace) {
+  const p = pace || {}, it = INTENTS[p.intent] && p.intent !== 'custom' ? INTENTS[p.intent] : null;
+  if (it) { const f = clampN(p.ftp, 80, 600, 250); return { flat: Math.round(f * it.flat), climb: Math.round(f * it.climb), down: Math.round(f * it.down) }; }
+  return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
+}
+/** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
+export function paceTimeline(pace, dwells = []) {
+  const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
+  const d = p.drift && p.drift.on ? p.drift : null;
+  return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
+    terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells,
+    drift: d ? { f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
+}
+/** Ritmo guardado antes (velocidad media o vatios sueltos) o incompleto → ritmo con FTP/perfil. Una media pasa a vatios
+ *  en dos puntos (llano y subida del 5 %) para conservar a la vez la velocidad en llano y el tiempo en las subidas de antes;
+ *  la bajada usa los vatios de llano. Es el ritmo de la persona: el tiempo casi no cambia hasta que ponga su FTP. */
+export function migratePace(old) {
+  const o = old && typeof old === 'object' ? old : {};
+  const profile = BIKE_PROFILES[o.profile] ? o.profile : o.terrain === 'gravel' ? 'gravel' : o.terrain === 'mtb' ? 'mtb' : 'road_endurance';
+  const bp = BIKE_PROFILES[profile], rider = clampN(o.rider, 30, 150, 72), bike = clampN(o.bike, 5, 30, 8);
+  const drift = { on: !!o.drift?.on, afterH: clampN(o.drift?.afterH, 0.5, 24, 4), afterKm: clampN(o.drift?.afterKm, 10, 1000, 100), pct: clampN(o.drift?.pct, 1, 30, 5) };
+  const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain };
+  const oldOk = o.ok && typeof o.ok === 'object' ? o.ok : null;
+  const custom = (pFlat, pClimb, pDown, ok, extra = {}) => ({ ...base, intent: 'custom', pFlat, pClimb, pDown, ...extra, ok });
+  if (INTENTS[o.intent]) { // ya es del modelo nuevo (el FTP que falte vale 250 y sigue sin confirmar)
+    const mg = Number.isFinite(o.migrated?.kmh) && Number.isFinite(o.migrated?.w) ? { migrated: { kmh: o.migrated.kmh, w: o.migrated.w } } : {};
+    return { ...base, intent: o.intent, pFlat: clampN(o.pFlat, 60, 500, 200), pClimb: clampN(o.pClimb, 60, 600, 220), pDown: clampN(o.pDown, 20, 400, 100), ...mg, ok: { ...paceOk(oldOk), ...(o.ftp === undefined ? { ftp: false } : {}) } };
+  }
+  const mode = o.mode === 'power' || o.mode === 'speed' ? o.mode : typeof o.kmh === 'number' ? 'speed' : typeof o.pFlat === 'number' ? 'power' : null;
+  if (mode === 'power') {
+    return custom(clampN(o.pFlat, 60, 500, 200), clampN(o.pClimb, 60, 600, 220), 100,
+      paceOk(oldOk ? { ftp: false, pFlat: oldOk.pFlat, pClimb: oldOk.pClimb, rider: oldOk.rider, bike: oldOk.bike, profile: oldOk.terrain } : undefined));
+  }
+  if (mode === null) return { ...base, intent: 'z2', pFlat: 200, pClimb: 220, pDown: 100, ok: paceOk({}) }; // nada que migrar: ritmo de fábrica, sin afinar
+  const km = clampN(o.kmh, 10, 50, 27), T = TERRAIN[o.terrain] || TERRAIN.road;
+  // lo que hacía el modo velocidad: potencia constante (80 kg fijos, rodadura y aire del terreno) que da `km` en llano; con ella, la velocidad en un 5 %
+  const oldOpts = { mass: 80, cda: T.cda, crr: T.crr }, P0 = powerFor(km / 3.6, 0, oldOpts), v5 = speedFor(P0, 0.05, oldOpts);
+  const newOpts = { mass: rider + bike, cda: bp.cda, crr: bp.crr };
+  // los vatios con el peso y la bici nuevos que dan esas dos velocidades (el 3 % de transmisión se descuenta en `timeline`)
+  const w = (v, g) => Math.max(60, Math.min(600, powerFor(v, g, newOpts) / 0.97));
+  const pFlat = Math.round(Math.min(500, w(km / 3.6, 0))), pClimb = Math.round(Math.max(pFlat, w(v5, 0.05)));
+  return custom(pFlat, pClimb, pFlat, paceOk(oldOk ? { ftp: false, pFlat: oldOk.kmh, pClimb: oldOk.kmh, rider: false, bike: false, profile: oldOk.terrain } : undefined), { migrated: { kmh: km, w: pFlat } });
+}
+/** Ritmo con todos los vatios multiplicados por `f` (FTP, o llano/subida/bajada en «Personalizado»). */
+export function scalePace(pace, f) {
+  const cl = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
+  if (INTENTS[pace.intent] && pace.intent !== 'custom') return { ...pace, ftp: cl(pace.ftp * f, 80, 600) };
+  return { ...pace, pFlat: cl(pace.pFlat * f, 60, 500), pClimb: cl(pace.pClimb * f, 60, 600), pDown: cl((pace.pDown ?? 100) * f, 20, 400) };
+}
 /**
- * Ajusta el ritmo para que el tiempo en movimiento previsto entre dA y dB iguale al real. Modo velocidad: la
- * velocidad media en llano; modo potencia: los dos vatios (llano y subida) con un factor común (no hay una
- * única solución con los dos, así que se escalan juntos). Devuelve { pace, factor }.
+ * Ajusta el ritmo para que el tiempo en movimiento previsto entre dA y dB iguale al real, con el mismo modelo que la app
+ * (perfil, deriva y bajada incluidos). Un solo factor sobre el FTP o sobre los tres vatios. Devuelve { pace, factor }.
  */
 export function fitPace(points, dA, dB, targetMs, pace) {
-  const opts = (f) => (pace.mode === 'power'
-    ? { mode: 'power', pFlat: pace.pFlat * f, pClimb: pace.pClimb * f, rider: pace.rider, bike: pace.bike, terrain: pace.terrain, stopsPerHour: 0 }
-    : { mode: 'speed', flatKmh: pace.kmh * f, terrain: pace.terrain, stopsPerHour: 0 });
-  const moving = (f) => { const t = timeline(points, opts(f)).t; return timeAt(points, t, dB) - timeAt(points, t, dA); };
+  const moving = (f) => { const t = timeline(points, paceTimeline(scalePace(pace, f))).t; return timeAt(points, t, dB) - timeAt(points, t, dA); };
   let lo = 0.4, hi = 2.5;
   for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (moving(mid) > targetMs) lo = mid; else hi = mid; }
-  const f = (lo + hi) / 2, cl = (v, a, b) => Math.max(a, Math.min(b, v)), r1 = (v) => Math.round(v * 10) / 10;
-  return { factor: f, pace: pace.mode === 'power' ? { ...pace, pFlat: Math.round(cl(pace.pFlat * f, 60, 500)), pClimb: Math.round(cl(pace.pClimb * f, 60, 600)) } : { ...pace, kmh: r1(cl(pace.kmh * f, 10, 50)) } };
+  const f = (lo + hi) / 2;
+  return { factor: f, pace: scalePace(pace, f) };
 }
 /** Mediana de los últimos `n` valores válidos (para no fiarse de una sola salida). */
 export function medianOf(vals, n = 5) {
@@ -2464,7 +2529,7 @@ export function kpiLine({ km, ele, wind, from } = {}) {
 }
 
 // ---------- Ritmo: qué falta para afinarlo ----------
-const PACE_OK_KEYS = ['kmh', 'pFlat', 'pClimb', 'rider', 'bike', 'terrain'];
+const PACE_OK_KEYS = ['ftp', 'pFlat', 'pClimb', 'rider', 'bike', 'profile'];
 /** Qué ajustes de ritmo ha confirmado el usuario. Sin dato (ajustes de antes o enlace de otra persona) vale todo como confirmado: solo avisa lo que se ha dejado de verdad por defecto. */
 export function paceOk(ok) {
   const has = ok && typeof ok === 'object';
@@ -2477,17 +2542,16 @@ export function paceOk(ok) {
  * Devuelve { items, tips, allOk }: `items` es lo que falta confirmar (decide `allOk` y la marca «sin afinar»); `tips` son consejos que no se resuelven confirmando (pasar a potencia, subir una salida) y no cuentan. `fix` es una acción: { mode }, { terrain }, { ele: 'dem' }, { ok: true } o { goto }.
  */
 export function paceQuality({ pace, calibrated = false, ridesOther = false, eleSrc = 'file', eleNoise = 0, unpavedPct = null } = {}) {
-  const items = [], tips = [], ok = paceOk(pace?.ok), power = pace?.mode === 'power';
-  const ter = TERRAIN[pace?.terrain] ? pace.terrain : 'road';
-  if (power) {
+  const items = [], tips = [], ok = paceOk(pace?.ok);
+  const prof = BIKE_PROFILES[pace?.profile] ? pace.profile : 'road_endurance', ter = BIKE_PROFILES[prof].terrain;
+  const custom = !INTENTS[pace?.intent] || pace.intent === 'custom';
+  if (custom) {
     if (!ok.pFlat || !ok.pClimb) items.push({ id: 'watts', text: 'Confirma tus vatios medios en llano y en subida.', fix: { ok: true } });
-    if (!ok.rider || !ok.bike) items.push({ id: 'kg', text: 'Confirma tu peso con la ropa y el de la bici con bidones.', fix: { ok: true } });
-  } else {
-    if (!ok.kmh) items.push({ id: 'kmh', text: 'Confirma tu velocidad media en llano.', fix: { ok: true } });
-    tips.push({ id: 'mode', text: 'Con velocidad media, las subidas usan 80 kg fijos.', fix: { mode: 'power' } });
-  }
-  if (unpavedPct !== null && unpavedPct >= 30 && ter === 'road') items.push({ id: 'terrain', text: `El ${Math.round(unpavedPct)} % es pista o sendero y tienes Carretera.`, fix: { terrain: 'gravel' } });
-  else if (!ok.terrain) items.push({ id: 'terrain', text: 'Confirma el terreno (resistencia, aire y velocidad máxima).', fix: { ok: true } });
+  } else if (!ok.ftp) items.push({ id: 'ftp', text: 'Pon tu FTP (los vatios que sostienes una hora): de él salen todos los demás.', fix: { ok: true } });
+  if (!ok.rider || !ok.bike) items.push({ id: 'kg', text: 'Confirma tu peso con la ropa y el de la bici con bidones.', fix: { ok: true } });
+  if (pace?.migrated) tips.push({ id: 'migrated', text: `Hemos pasado tu media de ${pace.migrated.kmh} km/h a ${pace.migrated.w} W. Pon tu FTP y una intención para afinarlo.` });
+  if (unpavedPct !== null && unpavedPct >= 30 && ter === 'road') items.push({ id: 'profile', text: `El ${Math.round(unpavedPct)} % es pista o sendero y tienes bici de carretera.`, fix: { profile: 'gravel' } });
+  else if (!ok.profile) items.push({ id: 'profile', text: 'Confirma el tipo de bici (resistencia, aire y velocidad máxima).', fix: { ok: true } });
   if (eleSrc === 'file' && eleNoise >= 4) items.push({ id: 'ele', text: `La altitud del archivo tiene ruido (±${Math.round(eleNoise)} m) y falsea las pendientes.`, fix: { ele: 'dem' } });
   return { items, tips, allOk: items.length === 0 };
 }

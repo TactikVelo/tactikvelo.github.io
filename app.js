@@ -116,7 +116,7 @@ const S = {
   eleSrc: 'file', dem: null, demLoading: false, demErr: '', fountains: null, fLoading: false, fErr: '', services: null, svLoading: false, svErr: '', svProg: '', svKind: 'todos', svQ: '', showServ: false,
   climbSel: null,
   start: paramStart() || defaultStart(), stage: 'setup', range: null, climbView: 'medianas', profColor: 'subidas',
-  pace: { mode: 'speed', kmh: 27, pFlat: 200, pClimb: 220, rider: 72, bike: 8, terrain: 'road', stopsPH: 0, ok: { kmh: false, pFlat: false, pClimb: false, rider: false, bike: false, terrain: false } },
+  pace: { ftp: 250, rider: 72, bike: 8, profile: 'road_endurance', intent: 'z2', pFlat: 200, pClimb: 220, pDown: 100, drift: { on: false, afterH: 4, afterKm: 100, pct: 5 }, terrain: 'road', ok: { ftp: false, pFlat: false, pClimb: false, rider: false, bike: false, profile: false } },
   wx: null, wxKey: '', wxErr: '', wxStale: null, wxLoading: false,
   view: 'completa', mode: 'viento', arrowsKm: 4, wps: [], addingWp: false,
   feeding: false, gph: 80, every: 30, feedOnMap: true, feedMode: 'smart', custom: null,
@@ -162,13 +162,14 @@ function build() {
   retime();
 }
 const dwellsNow = () => (S.wps || []).filter((w) => w.type === 'oficial' && w.stop > 0).map((w) => ({ d: w.d, min: w.stop }));
-const paceOpts = () => {
-  const p = S.pace, dwells = dwellsNow();
-  return p.mode === 'power'
-    ? { mode: 'power', pFlat: p.pFlat, pClimb: p.pClimb, rider: p.rider, bike: p.bike, terrain: p.terrain, stopsPerHour: 0, dwells }
-    : { mode: 'speed', flatKmh: p.kmh, terrain: p.terrain, stopsPerHour: 0, dwells };
-};
-const paceText = () => (S.pace.mode === 'power' ? `${S.pace.pFlat} W en llano, ${S.pace.pClimb} W en subidas, ${S.pace.rider + S.pace.bike} kg` : `${nf1.format(S.pace.kmh).replace(/,0$/, '')} km/h de media`);
+const watts = () => R.paceWatts(S.pace);
+const paceOpts = () => R.paceTimeline(S.pace, dwellsNow());
+const paceText = () => { const w = watts(); return `${w.flat} W en llano, ${w.climb} W en subidas, ${S.pace.rider + S.pace.bike} kg`; };
+/** Línea técnica bajo el título: intención, vatios y FTP. */
+/** Selector del control de Ritmo que tiene el foco, para devolvérselo al repintar (cabecera y pantalla previa). */
+const paceFocusKey = (ae) => (!ae ? null : ae.dataset.profile ? `[data-profile="${ae.dataset.profile}"]` : ae.dataset.intent !== undefined ? '[data-intent]' : ae.dataset.driftOn !== undefined ? '[data-drift-on]' : ae.dataset.pace ? `[data-pace="${ae.dataset.pace}"]` : ae.dataset.drift ? `[data-drift="${ae.dataset.drift}"]` : null);
+const pacLine = () => { const w = watts(), I = R.INTENTS[S.pace.intent] || R.INTENTS.custom, custom = S.pace.intent === 'custom';
+  return `${I.short} // ${w.flat} W llano · ${w.climb} W subida${custom ? '' : ` · FTP ${S.pace.ftp}`}${S.pace.drift.on ? ` · deriva −${S.pace.drift.pct} %` : ''}`; };
 function etasFor(start) { return S.samples.map((s) => start + R.timeAt(S.track.points, S.tl.t, s.d)); }
 function retime() {
   S.tl = R.timeline(S.track.points, paceOpts());
@@ -785,8 +786,8 @@ function openRoute(name, points, settings = null) {
   if (settings) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showServ', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
     migrateFuel();
-    S.pace.ok = R.paceOk(S.pace.ok);
-    if (settings.flat && !settings.pace) S.pace = { ...S.pace, kmh: settings.flat }; // ajustes guardados por la versión anterior
+    // ajustes guardados por versiones anteriores (velocidad media o vatios sueltos) pasan a FTP y perfil de bici
+    S.pace = R.migratePace(settings.flat && !settings.pace ? { mode: 'speed', kmh: settings.flat, terrain: S.pace.terrain, rider: S.pace.rider, bike: S.pace.bike } : S.pace);
     if (S.start < Date.now() - 8 * 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
   }
   saveRecent(id, name, pts);
@@ -816,14 +817,14 @@ function salidaHtml() {
 const paceQ = () => {
   const segs = surfSegs(), known = segs.filter((g) => g.cls !== '').reduce((a, g) => a + g.d1 - g.d0, 0);
   const unpaved = segs.filter((g) => g.cls === 'pista' || g.cls === 'sendero').reduce((a, g) => a + g.d1 - g.d0, 0);
-  const cal = !!calibrated(S.pace.terrain, S.pace.mode);
+  const cal = !!calibrated();
   return R.paceQuality({ pace: S.pace, calibrated: cal, ridesOther: !cal && calList().some((x) => !x.group), eleSrc: S.eleSrc, eleNoise: S.full?.quality?.noise || 0,
     unpavedPct: known >= S.track.distance * 0.5 ? (unpaved / known) * 100 : null });
 };
-const PQ_FIX = { mode: ['data-pace-mode="power"', 'Pasar a potencia'], terrain: ['data-terrain="gravel"', 'Poner Gravel'], ele: ['data-elesrc="dem"', 'Usar la del terreno'] };
+const PQ_FIX = { profile: ['data-profile="gravel"', 'Poner Gravel'], ele: ['data-elesrc="dem"', 'Usar la del terreno'] };
 function paceQualityHtml() {
   const q = paceQ();
-  const fixBtn = (i) => { const f = i.fix.mode ? PQ_FIX.mode : i.fix.terrain ? PQ_FIX.terrain : i.fix.ele ? PQ_FIX.ele : null; return f ? `<button type="button" class="rb" ${f[0]}>${f[1]}</button>` : ''; };
+  const fixBtn = (i) => { const f = i.fix.profile ? PQ_FIX.profile : i.fix.ele ? PQ_FIX.ele : null; return f ? `<button type="button" class="rb" ${f[0]}>${f[1]}</button>` : ''; };
   const confirm = q.items.some((i) => i.fix.ok);
   const todo = q.allOk ? '<p class="pq-ok">Todo confirmado. El tiempo sale de tus datos.</p>'
     : `<p class="lbl">Para afinar el tiempo</p><ul>${q.items.map((i) => `<li>${esc(i.text)}</li>`).join('')}</ul>
@@ -832,17 +833,25 @@ function paceQualityHtml() {
   return `<div class="pq" role="group" aria-label="Ritmo: qué falta y consejos">${todo}${tips}</div>`;
 }
 function ritmoHtml() {
-  const p = S.pace;
-  const num = (k, label, unit, min, max, step = 1) => `<label class="pf"><span class="pf-l">${label}</span><span class="unit"><input type="number" data-pace="${k}" value="${p[k]}" min="${min}" max="${max}" step="${step}" inputmode="decimal"><span>${unit}</span></span></label>`;
+  const p = S.pace, w = watts(), custom = p.intent === 'custom', bp = R.BIKE_PROFILES[p.profile] || R.BIKE_PROFILES.road_endurance, I = R.INTENTS[p.intent] || R.INTENTS.custom;
+  const field = (attr, k, v, label, unit, min, max, step = 1) => `<label class="pf"><span class="pf-l">${label}</span><span class="unit"><input type="number" ${attr}="${k}" value="${v}" min="${min}" max="${max}" step="${step}" inputmode="decimal"><span>${unit}</span></span></label>`;
+  const num = (k, label, unit, min, max) => field('data-pace', k, p[k], label, unit, min, max);
+  const dnum = (k, label, unit, min, max, step = 1) => field('data-drift', k, p.drift[k], label, unit, min, max, step);
+  const pc = (v) => `${Math.round(v * 100)} %`;
+  const intentInfo = custom ? 'Tú pones los vatios de llano, subida y bajada.' : `${I.label}: llano al ${pc(I.flat)}, subida al ${pc(I.climb)} y bajada al ${pc(I.down)} del FTP.`;
+  const driftInfo = p.drift.on ? ` La deriva baja los vatios un ${p.drift.pct} % pasadas ${p.drift.afterH} h pedaleando o el km ${p.drift.afterKm}, lo que ocurra antes.` : '';
   return `${paceQualityHtml()}
-    <p class="lbl">Cómo calcular el tiempo</p>
-    <div class="seg"><button data-pace-mode="speed" class="${p.mode === 'speed' ? 'on' : ''}">Velocidad media</button><button data-pace-mode="power" class="${p.mode === 'power' ? 'on' : ''}">Potencia y peso</button></div>
-    ${p.mode === 'power' ? `<div class="pace-grid">${num('pFlat', 'Potencia llano', 'W', 60, 500)}${num('pClimb', 'Potencia subidas', 'W', 60, 600)}${num('rider', 'Ciclista equipado', 'kg', 30, 150)}${num('bike', 'Bici con bidones', 'kg', 5, 30)}</div>`
-      : num('kmh', 'Velocidad media', 'km/h', 10, 50, 0.5)}
-    <p class="lbl">Terreno</p>
-    <div class="seg">${Object.entries(R.TERRAIN).map(([k, v]) => `<button data-terrain="${k}" class="${p.terrain === k ? 'on' : ''}">${v.label}</button>`).join('')}</div>
-    <p class="hint info" data-info="ritmo-modo">${p.mode === 'power' ? 'Potencias medias, no normalizadas. La de subidas se aplica desde el 3 % de pendiente. En las bajadas (desde el −3 %) se cuentan 100 W: casi no se pedalea.'
-      : `La media es la de llano y sin viento: subiendo vas más lento y bajando más rápido (como mucho ${R.TERRAIN[p.terrain].vmax} km/h).`}</p>
+    <p class="lbl">Tu potencia y tu peso</p>
+    <div class="pace-grid pace-3">${num('ftp', 'FTP', 'W', 80, 600)}${num('rider', 'Ciclista', 'kg', 30, 150)}${num('bike', 'Bici', 'kg', 5, 30)}</div>
+    <p class="lbl">Tu bici</p>
+    <div class="seg seg2" role="group" aria-label="Tipo de bici">${Object.entries(R.BIKE_PROFILES).map(([k, v]) => `<button type="button" aria-pressed="${p.profile === k}" data-profile="${k}" class="${p.profile === k ? 'on' : ''}">${v.label}</button>`).join('')}</div>
+    <p class="mono-s num">CdA ${bp.cda.toFixed(2)} · Crr ${bp.crr.toFixed(4)} · bajada máx. ${bp.vmax} km/h</p>
+    <label class="pf pf-wide"><span class="pf-l">Intención del día</span><select data-intent aria-describedby="intent-line">${Object.entries(R.INTENTS).map(([k, v]) => `<option value="${k}" ${p.intent === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>
+    <p class="intent-line num" id="intent-line">Llano ${w.flat} W · subida ${w.climb} W · bajada ${w.down} W</p>
+    ${custom ? `<div class="pace-grid pace-3">${num('pFlat', 'Llano', 'W', 60, 500)}${num('pClimb', 'Subida', 'W', 60, 600)}${num('pDown', 'Bajada', 'W', 20, 400)}</div>` : ''}
+    <label class="check"><input type="checkbox" data-drift-on ${p.drift.on ? 'checked' : ''}> Deriva de fatiga: menos vatios al final</label>
+    ${p.drift.on ? `<div class="pace-grid pace-3">${dnum('pct', 'Baja', '%', 1, 30)}${dnum('afterH', 'Desde', 'h', 0.5, 24, 0.5)}${dnum('afterKm', 'o km', 'km', 10, 1000)}</div>` : ''}
+    <p class="hint info" data-info="ritmo-modo">${esc(intentInfo)} La subida cuenta desde el 3 % de pendiente y la bajada desde el −3 %. Los vatios son medios, no normalizados.${esc(driftInfo)}</p>
     ${calNote()}`;
 }
 const arriveHtml = () => `<p class="arrive">Llegada <mark>${hm(S.start + S.tl.total)}</mark></p>
@@ -948,7 +957,7 @@ function update() {
   saveLast();
   if (BEST.open && dialog.open) renderBest();
   if (qvLive()) renderQuick();
-  if (S.stage !== 'plan') return renderSetup();
+  if (S.stage !== 'plan') { const ae = document.activeElement, ks = ae && main.contains(ae) ? paceFocusKey(ae) : null; renderSetup(); if (ks) main.querySelector(ks)?.focus(); return; }
   renderTop(); renderSummary(); renderLegend(); drawMap(); windBadge(); if (S.windAnim) { windAnimToggle(); windCanvasReset(); } renderProfile(); renderClimbs(); renderRest();
   document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.mode));
 }
@@ -1083,9 +1092,9 @@ function renderTop() {
   const RL = riskList(), badN = RL.filter((r) => r.level === 'bad').length;
   const v = verdictData();
   const tm = Math.round(S.tl.total / 60000), durBig = tm >= 60 ? `${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}` : `${tm}`, durU = tm >= 60 ? 'h' : 'min';
-  const ok = paceQ().allOk, power = S.pace.mode === 'power';
-  const ritmoMain = power ? `${S.pace.pFlat}/${S.pace.pClimb}` : nf1.format(S.pace.kmh).replace(/,0$/, '');
-  const ritmoSub = `${power ? `llano / subidas · ${S.pace.rider + S.pace.bike} kg` : 'ritmo fijo'}${ok ? '' : ' · <span class="pq-tag">sin afinar</span>'}`;
+  const ok = paceQ().allOk, wt = watts(), I = R.INTENTS[S.pace.intent] || R.INTENTS.custom, bpl = (R.BIKE_PROFILES[S.pace.profile] || R.BIKE_PROFILES.road_endurance).label;
+  const ritmoMain = `${wt.flat}/${wt.climb}`;
+  const ritmoSub = `${esc(I.short)}${S.pace.intent === 'custom' ? '' : ` · FTP ${S.pace.ftp}`}${ok ? '' : ' · <span class="pq-tag">sin afinar</span>'}`;
   const gridRuta = `<div class="kgrid kscan" role="group" aria-label="Números de la ruta">
         ${kcell('Distancia', km(t.distance), 'km', S.range ? `tramo de ${km(S.full.distance)} km` : '')}
         ${kcell('Desnivel', `+${int(t.gain)}`, 'm', t.hasEle ? `baja ${int(t.loss)} m` : 'sin altitud')}
@@ -1093,8 +1102,8 @@ function renderTop() {
         ${kcell('Llegada', hm(end), '', '')}
         ${kcell('Duración', durBig, durU, S.tl.total - moving >= 60000 ? `${durShort(moving)} en marcha` : '')}
         ${kcell('Media', nf1.format(t.distance / 1000 / (moving / 3600000)), 'km/h', 'sin viento')}
-        <button type="button" class="k k-btn" data-act="ritmo-open" aria-label="Modalidad: ${esc(R.TERRAIN[S.pace.terrain].label)}. Cambiar en Ritmo"><span class="eyebrow">Modalidad</span><b class="k-txt">${esc(R.TERRAIN[S.pace.terrain].label)}</b><small>cambiar</small></button>
-        <button type="button" class="k k-btn" data-act="ritmo-open" aria-label="Ritmo: ${esc(paceText())}. Cambiar"><span class="eyebrow">Ritmo</span><b class="num">${ritmoMain}<small class="u">${power ? 'W' : 'km/h'}</small></b><small>${ritmoSub}</small></button>
+        <button type="button" class="k k-btn" data-act="ritmo-open" aria-label="Bici: ${esc(bpl)}. Cambiar en Ritmo"><span class="eyebrow">Bici</span><b class="k-txt">${esc(bpl)}</b><small>cambiar</small></button>
+        <button type="button" class="k k-btn" data-act="ritmo-open" aria-label="Ritmo: ${esc(paceText())}. Cambiar"><span class="eyebrow">Ritmo</span><b class="num">${ritmoMain}<small class="u">W</small></b><small>${ritmoSub}</small></button>
       </div>`;
   const gridTiempo = `<div class="kgrid kscan" role="group" aria-label="El tiempo en la ruta">
         ${kcell('Cielo', skyMain, '', skySub, `${sky ? ' k-meteo' : ''} k-word`)}
@@ -1122,11 +1131,12 @@ function renderTop() {
   const VIEW_D = { sencilla: 'Resumen, mapa y perfil. Sin gráficas del tiempo, avituallamiento ni exportar.', rapida: 'Con avituallamiento resumido: sin gráficas del tiempo ni ajustes finos de comida.', completa: 'Todo: gráficas del tiempo, avituallamiento al detalle, exportar y comparar.' };
   const vbtn = (k, l) => `<button type="button" data-view="${k}" class="${S.view === k ? 'on' : ''}" aria-pressed="${S.view === k}">${l}</button>`;
   const topEl = document.getElementById('top'), ae = document.activeElement;
-  const keep = ae && topEl.contains(ae) ? (ae.dataset.view ? `[data-view="${ae.dataset.view}"]` : ae.dataset.toptab ? `[data-toptab="${ae.dataset.toptab}"]` : ae.dataset.act ? `[data-act="${ae.dataset.act}"]` : null) : null;
+  const keep = ae && topEl.contains(ae) ? (ae.dataset.view ? `[data-view="${ae.dataset.view}"]` : ae.dataset.toptab ? `[data-toptab="${ae.dataset.toptab}"]` : ae.dataset.act ? `[data-act="${ae.dataset.act}"]` : paceFocusKey(ae)) : null;
   topEl.innerHTML = `
     <div class="brief">
       <p class="eyebrow">${dayShort(S.start)}</p>
       <h2 class="bt"><span class="bt-n">${esc(S.name)}</span></h2>
+      <p class="pacline num">${esc(pacLine())}</p>
       ${besth}
       <div class="toptabs" role="tablist" aria-label="Resumen de la salida">
         ${tabBtn('ruta', 'Ruta', '')}
@@ -2325,7 +2335,7 @@ function drinkObj() {
   const F = fuel(), byId = foodsById();
   return R.drinkPlan(S.tl.total, { mlh: mlPerHour(), bottles: R.bottlesFrom(F.bottles, (d) => R.timeAt(S.track.points, S.tl.t, d)), refills: [...refillsNow().map((r) => r.ms), ...stationRefills().map((x) => x.ms)], refill: F.refillWith === 'igual' ? null : F.refillWith === 'agua' ? { hc: 0, na: 0, ml: 500 } : byId[F.refillWith], holders: F.holders });
 }
-const cafMax = () => (S.pace.mode === 'power' ? 3 * S.pace.rider : 200);
+const cafMax = () => 3 * S.pace.rider;
 /** Tomas: las tuyas (si has tocado alguna) o el plan automático con tu despensa. */
 function feeding() {
   const F = fuel(), byId = foodsById(), P = S.track.points, T = S.tl.total;
@@ -3127,28 +3137,31 @@ function shareText() {
 // ---------- Después de la salida: comparar y calibrar ----------
 const K_CAL = 'tv-calibrado';
 const calList = () => { const v = store.get(K_CAL, []); return Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []; };
-/** Tu ritmo calibrado para este terreno y modo: la mediana de las últimas 5 salidas sin grupo ni mucho viento de cara. */
-function calibrated(terrain, mode) {
-  const ok = calList().filter((x) => x.terrain === terrain && x.mode === mode && !x.group && (x.wind === null || x.wind <= 15));
-  if (!ok.length) return null;
-  const n = Math.min(5, ok.length), md = (k) => R.medianOf(ok.map((x) => x[k]).filter((v) => typeof v === 'number' && Number.isFinite(v)));
-  if (mode === 'power') { const f = md('pFlat'), c = md('pClimb'); return Number.isFinite(f) && Number.isFinite(c) ? { n, pFlat: Math.max(60, Math.min(500, Math.round(f))), pClimb: Math.max(60, Math.min(600, Math.round(c))) } : null; }
-  const k = md('kmh');
-  return Number.isFinite(k) ? { n, kmh: Math.max(10, Math.min(50, Math.round(k * 10) / 10)) } : null;
+/** Tu ritmo calibrado con esta bici: la mediana de las últimas 5 salidas sin grupo ni mucho viento de cara (FTP si la intención usa FTP; si no, los vatios). */
+function calibrated() {
+  const custom = S.pace.intent === 'custom', cl = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
+  const ok = calList().filter((x) => x.profile === S.pace.profile && !x.group && (x.wind === null || x.wind <= 15));
+  const vals = (get) => ok.map(get).filter((v) => typeof v === 'number' && Number.isFinite(v));
+  if (custom) {
+    const f = vals((x) => x.watts?.flat), c = vals((x) => x.watts?.climb), d = vals((x) => x.watts?.down), n = Math.min(5, f.length);
+    return n && c.length ? { n, pFlat: cl(R.medianOf(f), 60, 500), pClimb: cl(R.medianOf(c), 60, 600), pDown: d.length ? cl(R.medianOf(d), 20, 400) : null } : null;
+  }
+  const f = vals((x) => x.ftp);
+  return f.length ? { n: Math.min(5, f.length), ftp: cl(R.medianOf(f), 80, 600) } : null;
 }
 const calNote = () => {
-  const c = calibrated(S.pace.terrain, S.pace.mode);
+  const c = calibrated();
   if (!c) return '';
-  const txt = S.pace.mode === 'power' ? `${c.pFlat} W en llano y ${c.pClimb} W en subidas` : `${nf1.format(c.kmh)} km/h de media`;
-  return `<div class="calnote"><b>Tu ritmo calibrado</b> (mediana de ${c.n} salida${c.n > 1 ? 's' : ''} en ${R.TERRAIN[S.pace.terrain].label.toLowerCase()}): ${txt}. <button class="linkbtn" data-act="cal-use">Usarlo</button></div>`;
+  const txt = 'ftp' in c ? `FTP de ${c.ftp} W` : `${c.pFlat} W en llano y ${c.pClimb} W en subidas`;
+  return `<div class="calnote"><b>Tu ritmo calibrado</b> (mediana de ${c.n} salida${c.n > 1 ? 's' : ''} con bici ${R.BIKE_PROFILES[S.pace.profile].label.toLowerCase()}): ${txt}. <button class="linkbtn" data-act="cal-use">Usarlo</button></div>`;
 };
 function cmpHtml() {
   const X = S.cmp;
   if (!X) return '';
   const { c, fit, head } = X, pc = c.ratio - 1, sign = (v) => `${v > 0 ? '+' : ''}${nf1.format(v)}`;
   const p = S.pace, np = fit.pace;
-  const fitTxt = p.mode === 'power' ? `Con lo que has hecho, tus vatios serían <b>${np.pFlat} W en llano y ${np.pClimb} W en subidas</b> (ahora: ${p.pFlat} y ${p.pClimb}).`
-    : `Con lo que has hecho, tu media en llano sería de <b>${nf1.format(np.kmh)} km/h</b> (ahora: ${nf1.format(p.kmh)}).`;
+  const fitTxt = p.intent === 'custom' ? `Con lo que has hecho, tus vatios serían <b>${np.pFlat} W en llano y ${np.pClimb} W en subidas</b> (ahora: ${p.pFlat} y ${p.pClimb}).`
+    : `Con lo que has hecho, tu FTP sería de <b>${np.ftp} W</b> (ahora: ${p.ftp}).`;
   const blocked = X.group || (head !== null && head > 15);
   return `<div class="cmp">
     <p><b>${esc(X.name)}</b> · ${dayShort(c.t0)} · ${km(c.dB - c.dA)} km reconocidos</p>
@@ -3184,10 +3197,11 @@ function cmpApply() {
   if (save) {
     X.saved = true; // si se pulsa dos veces no se duplica la salida en el historial
     const list = calList();
-    list.push({ at: Date.now(), name: X.name, terrain: np.terrain, mode: np.mode, kmh: np.kmh ?? null, pFlat: np.pFlat ?? null, pClimb: np.pClimb ?? null, wind: X.head === null ? null : Math.round(X.head), group: false });
+    const nw = R.paceWatts(np);
+    list.push({ at: Date.now(), name: X.name, profile: np.profile, ftp: np.intent !== 'custom' ? np.ftp : null, watts: { flat: nw.flat, climb: nw.climb, down: nw.down }, wind: X.head === null ? null : Math.round(X.head), group: false });
     store.set(K_CAL, list.slice(-12));
   }
-  S.pace = { ...S.pace, ...np, ok: { ...R.paceOk(S.pace.ok), ...Object.fromEntries(['kmh', 'pFlat', 'pClimb'].filter((k) => k in np).map((k) => [k, true])), terrain: true } }; retime(); update();
+  S.pace = { ...S.pace, ...np, ok: { ...R.paceOk(S.pace.ok), ...(np.intent === 'custom' ? { pFlat: true, pClimb: true } : { ftp: true }), profile: true } }; delete S.pace.migrated; retime(); update();
   toast(save ? 'Ritmo actualizado y guardado en tu historial' : X.saved ? 'Ritmo actualizado' : 'Ritmo actualizado (no se guarda en el historial)');
 }
 
@@ -3870,10 +3884,8 @@ document.addEventListener('click', async (e) => {
   if (tt) { store.set('tv-toptab', tt.dataset.toptab); renderTop(); document.getElementById(`tt-${tt.dataset.toptab}`)?.focus(); return; }
   const view = e.target.closest('[data-view]');
   if (view) { S.view = view.dataset.view; return update(); }
-  const pm = e.target.closest('[data-pace-mode]');
-  if (pm) { S.pace.mode = pm.dataset.paceMode; retime(); return update(); }
-  const ter = e.target.closest('[data-terrain]');
-  if (ter) { S.pace.terrain = ter.dataset.terrain; S.pace.ok = { ...R.paceOk(S.pace.ok), terrain: true }; retime(); return update(); }
+  const prf = e.target.closest('[data-profile]');
+  if (prf && R.BIKE_PROFILES[prf.dataset.profile]) { const k = prf.dataset.profile; S.pace.profile = k; S.pace.terrain = R.BIKE_PROFILES[k].terrain; S.pace.ok = { ...R.paceOk(S.pace.ok), profile: true }; retime(); return update(); }
   const es_ = e.target.closest('[data-elesrc]');
   if (es_ && !es_.disabled) { S.eleSrc = es_.dataset.elesrc; if (S.eleSrc === 'dem' && !S.dem) return fetchDem(); build(); return update(); }
   const cv = e.target.closest('[data-climbview]');
@@ -3978,8 +3990,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'zoom-close') { S.zoomOn = false; saveLast(); renderProfile(); }
   else if (act === 'ride-pick') document.getElementById('ridefile').click();
   else if (act === 'cmp-apply') cmpApply();
-  else if (act === 'cal-use') { const c = calibrated(S.pace.terrain, S.pace.mode); if (c) { if (S.pace.mode === 'power') { S.pace.pFlat = c.pFlat; S.pace.pClimb = c.pClimb; } else S.pace.kmh = c.kmh; S.pace.ok = { ...R.paceOk(S.pace.ok), ...(S.pace.mode === 'power' ? { pFlat: true, pClimb: true } : { kmh: true }) }; retime(); update(); toast('Ritmo calibrado aplicado'); } }
-  else if (act === 'pace-ok') { S.pace.ok = { ...R.paceOk(S.pace.ok), ...Object.fromEntries((S.pace.mode === 'power' ? ['pFlat', 'pClimb', 'rider', 'bike'] : ['kmh']).concat('terrain').map((k) => [k, true])) }; update(); }
+  else if (act === 'cal-use') { const c = calibrated(); if (c) { if ('ftp' in c) S.pace.ftp = c.ftp; else Object.assign(S.pace, { pFlat: c.pFlat, pClimb: c.pClimb, ...(c.pDown !== null ? { pDown: c.pDown } : {}) }); S.pace.ok = { ...R.paceOk(S.pace.ok), ...('ftp' in c ? { ftp: true } : { pFlat: true, pClimb: true }) }; delete S.pace.migrated; retime(); update(); toast('Ritmo calibrado aplicado'); } }
+  else if (act === 'pace-ok') { S.pace.ok = { ...R.paceOk(S.pace.ok), ...Object.fromEntries((S.pace.intent === 'custom' ? ['pFlat', 'pClimb'] : ['ftp']).concat('rider', 'bike', 'profile').map((k) => [k, true])) }; update(); }
   else if (act === 'cal-clear') { if (confirm('¿Borrar las salidas guardadas para calibrar?')) { store.del(K_CAL); update(); } }
   else if (act === 'chuleta') openChuleta();
   else if (act === 'tubo') openTubo();
@@ -4173,10 +4185,24 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.qvHide !== undefined) { QVS.all = !t.checked; renderQuick(); }
   else if (t.id === 'cmpgroup') { if (S.cmp) { S.cmp.group = t.checked; document.getElementById('cmpres').innerHTML = cmpHtml(); } }
   else if (t.id === 'start' && t.value) { S.start = new Date(t.value).getTime(); retime(); update(); fetchWeather(); }
-  else if (t.dataset.pace) {
+  else if (t.dataset.intent !== undefined) {
+    const to = t.value;
+    if (R.INTENTS[to] && to !== S.pace.intent) {
+      if (to === 'custom') { const w = watts(); Object.assign(S.pace, { pFlat: w.flat, pClimb: w.climb, pDown: w.down }); } // «Personalizado» parte de lo que ya se ve
+      S.pace.intent = to; delete S.pace.migrated; retime(); update();
+    }
+  } else if (t.dataset.driftOn !== undefined) { S.pace.drift = { ...S.pace.drift, on: t.checked }; retime(); update(); }
+  else if (t.dataset.drift) {
+    const v = parseFloat(String(t.value).replace(',', '.')), lim = { pct: [1, 30], afterH: [0.5, 24], afterKm: [10, 1000] }[t.dataset.drift];
+    if (Number.isFinite(v) && lim) { S.pace.drift = { ...S.pace.drift, [t.dataset.drift]: Math.max(lim[0], Math.min(lim[1], v)) }; retime(); update(); }
+  } else if (t.dataset.pace) {
     const v = parseFloat(String(t.value).replace(',', '.'));
-    const lim = { kmh: [10, 50], pFlat: [60, 500], pClimb: [60, 600], rider: [30, 150], bike: [5, 30] }[t.dataset.pace];
-    if (Number.isFinite(v)) { S.pace[t.dataset.pace] = Math.max(lim[0], Math.min(lim[1], v)); S.pace.ok = { ...R.paceOk(S.pace.ok), [t.dataset.pace]: true }; retime(); update(); }
+    const lim = { ftp: [80, 600], pFlat: [60, 500], pClimb: [60, 600], pDown: [20, 400], rider: [30, 150], bike: [5, 30] }[t.dataset.pace];
+    if (Number.isFinite(v) && lim) {
+      S.pace[t.dataset.pace] = Math.max(lim[0], Math.min(lim[1], v)); S.pace.ok = { ...R.paceOk(S.pace.ok), [t.dataset.pace]: true };
+      if (['ftp', 'pFlat', 'pClimb', 'pDown'].includes(t.dataset.pace)) delete S.pace.migrated;
+      retime(); update();
+    }
   } else if (t.id === 'every') { if (!keepOwn()) { t.value = S.every; return; } S.every = +t.value; fuel().tomas = null; update(); }
   else if (t.dataset.tomatime !== undefined) { const c = own(), i = +t.dataset.tomatime, tk = c[i]; tk.ms = +t.value; c.sort((x, y) => x.ms - y.ms); update(); tomaSheet(c.indexOf(tk)); }
   else if (t.dataset.tomaadd !== undefined && t.value) {

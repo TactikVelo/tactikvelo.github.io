@@ -476,7 +476,7 @@ test('mejor día: elige el día tranquilo, penaliza la lluvia y el frío, y etiq
 test('enlace del plan: ida y vuelta, tamaño pequeño y valores acotados', async () => {
   // ruta de 100 km con 3000 puntos y un puerto
   const t = R.buildTrack(perfil(100, (k) => 300 + 250 * Math.sin(k / 9)).points.map((p, i) => ({ lat: p.lat + 0.02 * Math.sin(i / 300), lon: p.lon, ele: p.ele })));
-  const plan = { name: 'Vuelta al Cinca', start: Date.UTC(2031, 5, 1, 7), pace: { mode: 'power', pFlat: 210, pClimb: 240, rider: 70, bike: 8, terrain: 'gravel', stopsPH: 5 }, range: [10000, 80000],
+  const plan = { name: 'Vuelta al Cinca', start: Date.UTC(2031, 5, 1, 7), pace: { ftp: 260, intent: 'tempo', profile: 'gravel', rider: 70, bike: 8, drift: { on: true, afterH: 3, afterKm: 80, pct: 6 } }, range: [10000, 80000],
     wps: [{ d: 12000, type: 'agua', name: 'Fuente' }], cnames: { '41.90000,0.31000': 'Mi puerto' } };
   const code = await R.encodePlan(plan, t.points, { max: 250 });
   assert.ok(code.length < 2800, `enlace de ${code.length} caracteres`);
@@ -488,7 +488,8 @@ test('enlace del plan: ida y vuelta, tamaño pequeño y valores acotados', async
   // el final del tramo es el final de la ruta real, un poco más larga que la simplificada: no se pierde
   const full = await R.decodePlan(await R.encodePlan({ name: 'x', range: [5000, t.distance] }, t.points));
   assert.ok(full.range && Math.abs(full.range[0] - 5000) < 60 && full.range[1] > full.km * 1000 - 1, 'el tramo hasta el final no llega');
-  assert.equal(back.pace.terrain, 'gravel'); assert.equal(back.pace.pFlat, 210);
+  assert.equal(back.pace.terrain, 'gravel'); assert.equal(back.pace.profile, 'gravel'); assert.equal(back.pace.ftp, 260); assert.equal(back.pace.intent, 'tempo');
+  assert.deepEqual(back.pace.drift, { on: true, afterH: 3, afterKm: 80, pct: 6 });
   assert.equal(back.wps.length, 1); assert.ok(Math.abs(back.wps[0].d - 12000) < 120 && back.wps[0].name === 'Fuente');
   assert.equal(back.cnames['41.90000,0.31000'], 'Mi puerto');
   assert.ok(Math.abs(back.km - t.distance / 1000) / (t.distance / 1000) < 0.01, `${back.km} km`);
@@ -499,10 +500,10 @@ test('enlace del plan: ida y vuelta, tamaño pequeño y valores acotados', async
 
 test('enlace del plan: lo que llega de fuera se rechaza o se acota', async () => {
   const t = R.buildTrack(perfil(20, (k) => 100 + k).points);
-  const bad = { name: '<img src=x onerror=alert(1)>' + 'x'.repeat(200), start: 'ayer', pace: { mode: 'power', kmh: 9999, pFlat: -5, terrain: 'volando', stopsPH: 7 }, range: [5, 1], wps: [{ d: 99999999, type: 'x', name: 'a' }, { d: 100, type: '<b>', name: '<script>' }], cnames: { 'no-es-una-clave': 'x', '41.9,0.3': 'ok' } };
+  const bad = { name: '<img src=x onerror=alert(1)>' + 'x'.repeat(200), start: 'ayer', pace: { ftp: 9999, intent: 'volando', profile: 'x', rider: -4, drift: { on: true, pct: 90 } }, range: [5, 1], wps: [{ d: 99999999, type: 'x', name: 'a' }, { d: 100, type: '<b>', name: '<script>' }], cnames: { 'no-es-una-clave': 'x', '41.9,0.3': 'ok' } };
   const b = await R.decodePlan(await R.encodePlan(bad, t.points));
   assert.ok(!/[<>]/.test(b.name) && b.name.length <= 60);
-  assert.equal(b.pace.kmh, 50); assert.equal(b.pace.pFlat, 60); assert.equal(b.pace.terrain, 'road'); assert.equal(b.pace.stopsPH, 0);
+  assert.equal(b.pace.ftp, 600); assert.equal(b.pace.rider, 30); assert.equal(b.pace.profile, 'road_endurance'); assert.equal(b.pace.terrain, 'road'); assert.equal(b.pace.drift.pct, 30);
   assert.equal(b.range, null);
   assert.equal(b.wps.length, 1); assert.ok(!/[<>]/.test(b.wps[0].name + b.wps[0].type));
   assert.deepEqual(Object.keys(b.cnames), ['41.9,0.3']);
@@ -534,9 +535,9 @@ let seed2 = 1;
 
 test('comparar: ritmo real más lento y una parada de 10 min → diferencia, paradas y ritmo ajustado', () => {
   const t = R.buildTrack(perfil(40, (k) => (k < 10 ? 100 : k < 15 ? 100 + (k - 10) * 60 : k < 25 ? 400 - (k - 15) * 30 : 100)).points);
-  const pace = { mode: 'speed', kmh: 27, terrain: 'road', stopsPH: 0 };
-  const plan = R.timeline(t.points, { mode: 'speed', flatKmh: 27, terrain: 'road' });
-  const real = R.timeline(t.points, { mode: 'speed', flatKmh: 24, terrain: 'road' });
+  const pace = { ftp: 250, intent: 'z2', profile: 'road_endurance', rider: 72, bike: 8, drift: { on: false }, ok: R.paceOk(undefined) };
+  const plan = R.timeline(t.points, R.paceTimeline(pace));
+  const real = R.timeline(t.points, R.paceTimeline({ ...pace, ftp: 215 }));
   const ride = rideOf(t.points, real, { stopAt: 20000, stopMin: 10 });
   const c = R.compareRide(t.points, plan, ride, R.findClimbs(t.points));
   assert.ok(c.coverage > 0.97 && c.offFrac < 0.02, `${c.coverage} ${c.offFrac}`);
@@ -545,10 +546,11 @@ test('comparar: ritmo real más lento y una parada de 10 min → diferencia, par
   assert.ok(Math.abs(c.ratio - real.total / plan.total) < 0.03, `ratio ${c.ratio} vs ${real.total / plan.total}`);
   assert.equal(c.rows.length, 1); assert.ok(c.rows[0].pct > 3 && c.rows[0].watts > 150);
   const f = R.fitPace(t.points, c.dA, c.dB, c.realMoving, pace);
-  assert.ok(Math.abs(f.pace.kmh - 24) < 0.5, `ritmo ajustado ${f.pace.kmh}`);
-  // en modo potencia, los dos vatios se escalan juntos
-  const pw = R.fitPace(t.points, c.dA, c.dB, c.realMoving, { mode: 'power', pFlat: 200, pClimb: 220, rider: 72, bike: 8, terrain: 'road' });
-  assert.ok(pw.pace.pFlat < 200 && Math.abs(pw.pace.pClimb / pw.pace.pFlat - 1.1) < 0.02, JSON.stringify(pw.pace));
+  assert.ok(Math.abs(f.pace.ftp - 215) <= 3, `FTP ajustado ${f.pace.ftp}`);
+  // «Personalizado»: los tres vatios se escalan con un factor común
+  const cu = { ...pace, intent: 'custom', pFlat: 200, pClimb: 220, pDown: 100 };
+  const pw = R.fitPace(t.points, c.dA, c.dB, c.realMoving, cu);
+  assert.ok(pw.pace.pFlat < 200 && Math.abs(pw.pace.pClimb / pw.pace.pFlat - 1.1) < 0.02 && pw.pace.pDown < 100, JSON.stringify(pw.pace));
 });
 
 test('comparar: en una ida y vuelta por la misma carretera la vuelta no salta a la ida', () => {
@@ -2003,50 +2005,133 @@ test('kpiLine: km, altitud y viento con su procedencia, y omite lo que no hay', 
   assert.equal(R.kpiLine({}), '');
 });
 
-test('paceQuality: velocidad media pide confirmar y avisa del peso fijo, sin pedir peso', () => {
-  const q = R.paceQuality({ pace: { mode: 'speed', terrain: 'road', ok: { kmh: false, terrain: true } }, calibrated: true });
-  const ids = q.items.map((i) => i.id);
-  assert.deepEqual(ids, ['kmh']);
-  assert.deepEqual(q.tips.map((i) => i.id), ['mode']);
+const PQ_OK = { ftp: true, pFlat: true, pClimb: true, rider: true, bike: true, profile: true };
+test('paceQuality: con una intención de FTP pide el FTP y los pesos, no los vatios sueltos', () => {
+  const q = R.paceQuality({ pace: { intent: 'z2', profile: 'road_endurance', ok: { ...PQ_OK, ftp: false, rider: false } }, calibrated: true });
+  assert.deepEqual(q.items.map((i) => i.id), ['ftp', 'kg']);
   assert.equal(q.allOk, false);
-  assert.ok(!ids.includes('kg'));
 });
-test('paceQuality: lo confirmado con el valor de fábrica no cuenta como pendiente', () => {
-  const q = R.paceQuality({ pace: { mode: 'power', terrain: 'road', ok: { pFlat: true, pClimb: true, rider: true, bike: true, terrain: true } }, calibrated: true });
-  assert.deepEqual(q.items, []);
-  assert.equal(q.allOk, true);
+test('paceQuality: en «Personalizado» pide los vatios y no el FTP', () => {
+  const q = R.paceQuality({ pace: { intent: 'custom', profile: 'gravel', ok: { ...PQ_OK, ftp: false, pClimb: false } } });
+  assert.deepEqual(q.items.map((i) => i.id), ['watts']);
 });
-test('paceQuality: en potencia pide vatios y pesos por separado', () => {
-  const q = R.paceQuality({ pace: { mode: 'power', terrain: 'road', ok: { pFlat: true, pClimb: false, rider: false, bike: true, terrain: true } }, calibrated: true });
-  assert.deepEqual(q.items.map((i) => i.id), ['watts', 'kg']);
+test('paceQuality: todo confirmado → allOk, y una media migrada avisa una vez sin bloquear', () => {
+  assert.equal(R.paceQuality({ pace: { intent: 'z2', profile: 'mtb', ok: PQ_OK } }).allOk, true);
+  const q = R.paceQuality({ pace: { intent: 'custom', profile: 'mtb', ok: PQ_OK, migrated: { kmh: 27, w: 190 } } });
+  assert.equal(q.allOk, true); assert.deepEqual(q.tips.map((i) => i.id), ['migrated']);
+  assert.match(q.tips[0].text, /27 km\/h a 190 W/);
 });
-test('paceQuality: mucha pista con Carretera propone Gravel; con Gravel ya no avisa', () => {
-  const base = { pace: { mode: 'power', ok: R.paceOk(undefined) }, calibrated: true, unpavedPct: 41 };
-  const a = R.paceQuality({ ...base, pace: { ...base.pace, terrain: 'road' } });
-  assert.equal(a.items[0].id, 'terrain'); assert.deepEqual(a.items[0].fix, { terrain: 'gravel' });
-  assert.equal(R.paceQuality({ ...base, pace: { ...base.pace, terrain: 'gravel' } }).allOk, true);
-  assert.equal(R.paceQuality({ ...base, unpavedPct: 12, pace: { ...base.pace, terrain: 'road' } }).allOk, true);
+test('paceQuality: mucha pista con bici de carretera propone Gravel; con Gravel o MTB ya no avisa', () => {
+  const base = { calibrated: true, unpavedPct: 41 };
+  const a = R.paceQuality({ ...base, pace: { intent: 'z2', profile: 'road_aero', ok: PQ_OK } });
+  assert.equal(a.items[0].id, 'profile'); assert.deepEqual(a.items[0].fix, { profile: 'gravel' });
+  for (const pr of ['gravel', 'mtb']) assert.equal(R.paceQuality({ ...base, pace: { intent: 'z2', profile: pr, ok: PQ_OK } }).allOk, true);
+  assert.equal(R.paceQuality({ ...base, unpavedPct: 12, pace: { intent: 'z2', profile: 'road_endurance', ok: PQ_OK } }).allOk, true);
 });
-test('paceQuality: calibración de otro modo no cuenta, y la altitud con ruido propone la del terreno', () => {
-  const p = { mode: 'power', terrain: 'road', ok: R.paceOk(undefined) };
+test('paceQuality: la altitud con ruido propone la del terreno y ya no se ofrece afinar con una salida', () => {
+  const p = { intent: 'z2', profile: 'road_endurance', ok: PQ_OK };
   const a = R.paceQuality({ pace: p, calibrated: false, ridesOther: true });
-  assert.ok(!a.tips.some((t) => t.id === 'cal'), 'ya no se ofrece afinar con una salida desde el Ritmo');
-  assert.equal(a.allOk, true);
-  const b = R.paceQuality({ pace: p, calibrated: true, eleSrc: 'file', eleNoise: 6 });
-  assert.deepEqual(b.items.map((i) => i.id), ['ele']);
-  assert.equal(R.paceQuality({ pace: p, calibrated: true, eleSrc: 'dem', eleNoise: 6 }).allOk, true);
+  assert.ok(!a.tips.some((t) => t.id === 'cal')); assert.equal(a.allOk, true);
+  assert.deepEqual(R.paceQuality({ pace: p, eleSrc: 'file', eleNoise: 6 }).items.map((i) => i.id), ['ele']);
+  assert.equal(R.paceQuality({ pace: p, eleSrc: 'dem', eleNoise: 6 }).allOk, true);
 });
 test('paceOk: sin dato (ajustes antiguos o enlace) todo cuenta como confirmado', () => {
   assert.ok(Object.values(R.paceOk(undefined)).every(Boolean));
-  assert.ok(Object.values(R.paceOk({ kmh: 'sí' })).every((v) => v === false));
-  assert.equal(R.paceOk({ kmh: true }).kmh, true);
+  assert.ok(Object.values(R.paceOk({ ftp: 'sí' })).every((v) => v === false));
+  assert.equal(R.paceOk({ ftp: true }).ftp, true);
 });
 
-test('paceQuality: en velocidad media, con todo confirmado y sin calibrar, allOk es true y los consejos no cuentan', () => {
-  const q = R.paceQuality({ pace: { mode: 'speed', terrain: 'road', ok: R.paceOk(undefined) }, calibrated: false });
-  assert.equal(q.allOk, true);
-  assert.deepEqual(q.items, []);
-  assert.deepEqual(q.tips.map((i) => i.id), ['mode']);
+test('paceWatts: Z2 al 62/74/25 % del FTP, cada intención con su tabla y «Personalizado» con sus casillas, todo acotado', () => {
+  assert.deepEqual(R.paceWatts({ ftp: 250, intent: 'z2' }), { flat: 155, climb: 185, down: 63 });
+  assert.deepEqual(R.paceWatts({ ftp: 260, intent: 'tempo' }), { flat: 198, climb: 218, down: 78 });
+  assert.deepEqual(R.paceWatts({ ftp: 260, intent: 'sweet' }), { flat: 187, climb: 234, down: 65 });
+  assert.deepEqual(R.paceWatts({ ftp: 260, intent: 'race' }), { flat: 208, climb: 250, down: 91 });
+  assert.deepEqual(R.paceWatts({ intent: 'custom', pFlat: 180, pClimb: 230, pDown: 90, ftp: 400 }), { flat: 180, climb: 230, down: 90 });
+  assert.deepEqual(R.paceWatts({ intent: 'custom', pFlat: 5, pClimb: 9999, pDown: 1 }), { flat: 60, climb: 600, down: 20 });
+  assert.equal(R.paceWatts({ ftp: 9999, intent: 'z2' }).flat, Math.round(600 * 0.62), 'el FTP se acota a 600 W');
+  assert.equal(R.paceWatts({}).flat, 200, 'sin datos, los de siempre');
+});
+test('paceTimeline: el perfil fija terreno, CdA, Crr y tope de bajada; la deriva solo si está encendida', () => {
+  const o = R.paceTimeline({ ftp: 250, intent: 'z2', profile: 'road_aero', rider: 70, bike: 9 });
+  assert.deepEqual([o.terrain, o.cda, o.crr, o.vmaxKmh, o.pFlat, o.pDown, o.drift], ['road', 0.28, 0.004, 60, 155, 63, null]);
+  assert.deepEqual([R.paceTimeline({ ftp: 250, intent: 'z2', profile: 'gravel' }).vmaxKmh, R.paceTimeline({ ftp: 250, intent: 'z2', profile: 'mtb' }).vmaxKmh], [48, 40]);
+  const d = R.paceTimeline({ ftp: 250, intent: 'z2', drift: { on: true, afterH: 4, afterKm: 100, pct: 5 } }).drift;
+  assert.deepEqual([d.f, d.afterMs, d.afterM], [0.95, 14400000, 100000]);
+});
+test('timeline: sin las opciones nuevas da exactamente lo que daba antes del cambio (lo comparte Pacing)', () => {
+  // valores fijados con el lib/track.js de antes de la fase 1 (commit 5906b1c): si cambian, Pacing cambia de tiempos
+  const a = perfil(40, (k) => 300 + 120 * Math.sin(k / 5)), b = perfil(30, () => 200), c = perfil(10, (k) => 1200 - k * 110);
+  const mid = (tr, tl) => tl.t[Math.floor(tr.points.length / 2)];
+  const t1 = R.timeline(a.points, { mode: 'power', pFlat: 200, pClimb: 230, rider: 72, bike: 8, terrain: 'gravel' });
+  assert.equal(t1.total, 5414596.972105507); assert.equal(mid(a, t1), 2450858.0356284557);
+  const t2 = R.timeline(a.points, { mode: 'speed', flatKmh: 27 });
+  assert.equal(t2.total, 6136311.120722715); assert.equal(mid(a, t2), 2690380.1671406846);
+  const t3 = R.timeline(b.points, { mode: 'power', pFlat: 180, pClimb: 220, rider: 70, bike: 9, terrain: 'mtb', stopsMin: 10 });
+  assert.equal(t3.total, 5281180.549344019); assert.equal(mid(b, t3), 2640590.274672009);
+  const t4 = R.timeline(c.points, { mode: 'speed', flatKmh: 30, terrain: 'road' });
+  assert.equal(t4.total, 653469.9321554806); assert.equal(mid(c, t4), 326734.9660777401);
+  // en modo velocidad la deriva no hace nada
+  assert.equal(R.timeline(a.points, { flatKmh: 27, drift: { f: 0.9, afterMs: 1 } }).total, t2.total);
+});
+test('deriva de fatiga: solo se nota pasado el umbral, por tiempo en marcha o por kilómetros', () => {
+  const t = perfil(80, () => 300);
+  const base = { mode: 'power', pFlat: 200, pClimb: 220, rider: 72, bike: 8 };
+  const km = (tl, d) => R.timeAt(t.points, tl.t, d);
+  const sin = R.timeline(t.points, base);
+  const porKm = R.timeline(t.points, { ...base, drift: { f: 0.9, afterM: 40000 } });
+  assert.equal(km(porKm, 39000), km(sin, 39000), 'antes del km 40 no cambia nada');
+  assert.ok(km(porKm, 80000) > km(sin, 80000) * 1.02, 'después, va más lento');
+  const h = km(sin, 40000);
+  const porTiempo = R.timeline(t.points, { ...base, drift: { f: 0.9, afterMs: h } });
+  assert.ok(Math.abs(km(porTiempo, 80000) - km(porKm, 80000)) / km(sin, 80000) < 0.01, 'mismo umbral, mismo efecto');
+});
+test('perfiles: en un llano largo cuanto menos aire y rodadura, más rápido; en una bajada, cada uno con su tope', () => {
+  const llano = perfil(30, () => 200), bajada = perfil(10, (k) => 1200 - k * 110);
+  const w = { ftp: 250, intent: 'z2', rider: 72, bike: 8 };
+  const tt = (prof, tr) => R.timeline(tr.points, R.paceTimeline({ ...w, profile: prof })).moving;
+  assert.ok(tt('road_aero', llano) < tt('road_endurance', llano) && tt('road_endurance', llano) < tt('gravel', llano) && tt('gravel', llano) < tt('mtb', llano));
+  const vmed = (prof) => bajada.distance / (tt(prof, bajada) / 1000) * 3.6;
+  assert.ok(vmed('road_aero') <= 60.01 && vmed('gravel') <= 48.01 && vmed('mtb') <= 40.01, `${vmed('road_aero')} ${vmed('gravel')} ${vmed('mtb')}`);
+  assert.ok(vmed('road_aero') > vmed('gravel') && vmed('gravel') > vmed('mtb'));
+});
+test('migratePace: una media de 27 km/h conserva el llano y el tiempo en subida, también en una subida larga y constante', () => {
+  const llano = perfil(60, () => 200), subida = perfil(10, (k) => 200 + 40 * k), ondulada = perfil(60, (k) => 300 + 150 * Math.sin(k / 6));
+  for (const terrain of ['road', 'gravel', 'mtb']) {
+    const np = R.migratePace({ mode: 'speed', kmh: 27, terrain, rider: 72, bike: 8, ok: { kmh: true, terrain: true } });
+    for (const [tr, max, nm] of [[llano, 0.01, 'llano'], [subida, 0.02, 'subida del 4 %'], [ondulada, 0.04, 'ondulada']]) {
+      const old = R.timeline(tr.points, { mode: 'speed', flatKmh: 27, terrain }).total, nu = R.timeline(tr.points, R.paceTimeline(np)).total;
+      assert.ok(Math.abs(nu / old - 1) < max, `${terrain} ${nm}: ${old} → ${nu}`);
+    }
+  }
+  const np = R.migratePace({ mode: 'speed', kmh: 27, terrain: 'road', rider: 72, bike: 8, ok: { kmh: true, terrain: true } });
+  assert.equal(np.intent, 'custom'); assert.equal(np.profile, 'road_endurance'); assert.equal(np.migrated.kmh, 27);
+  assert.ok(np.pClimb > np.pFlat && np.pDown === np.pFlat, 'más vatios en subida (misma potencia que antes en la pendiente) y bajada como el llano');
+  assert.equal(np.ok.pFlat, true, 'lo que ya estaba confirmado sigue confirmado'); assert.equal(np.ok.ftp, false);
+});
+test('migratePace: vatios de antes se conservan (100 W en bajada), el terreno pasa a perfil y lo nuevo se deja como está', () => {
+  const a = R.migratePace({ mode: 'power', pFlat: 190, pClimb: 230, rider: 70, bike: 9, terrain: 'gravel', ok: { pFlat: true, pClimb: true, rider: false, bike: true, terrain: true } });
+  assert.deepEqual([a.intent, a.pFlat, a.pClimb, a.pDown, a.profile, a.terrain], ['custom', 190, 230, 100, 'gravel', 'gravel']);
+  assert.deepEqual([a.ok.pFlat, a.ok.rider, a.ok.profile], [true, false, true]);
+  const n = { ftp: 280, intent: 'sweet', profile: 'mtb', rider: 75, bike: 11, drift: { on: true, afterH: 5, afterKm: 120, pct: 4 }, ok: { ...PQ_OK, ftp: false } };
+  const m = R.migratePace(n);
+  assert.deepEqual([m.ftp, m.intent, m.profile, m.terrain, m.drift.afterH, m.ok.ftp], [280, 'sweet', 'mtb', 'mtb', 5, false]);
+  const f = R.migratePace(undefined);
+  assert.deepEqual([f.intent, f.ftp, f.ok.ftp, f.migrated], ['z2', 250, false, undefined], 'sin nada que migrar: ritmo de fábrica, sin afinar y sin aviso');
+  assert.equal(R.migratePace({ intent: 'tempo' }).intent, 'tempo', 'una intención válida sin FTP no se pierde');
+  assert.deepEqual([R.migratePace({ intent: 'tempo' }).ftp, R.migratePace({ intent: 'tempo' }).ok.ftp], [250, false]);
+  assert.equal(R.migratePace({ pFlat: 180, pClimb: 210 }).intent, 'custom', 'vatios sueltos sin modo');
+  const mv = R.migratePace({ mode: 'speed', kmh: 27, terrain: 'road' });
+  assert.deepEqual(R.migratePace(mv).migrated, mv.migrated, 'el aviso de la media migrada se conserva al volver a cargar');
+});
+test('enlace antiguo con velocidad media: se abre con vatios y todo confirmado', async () => {
+  const t = R.buildTrack(perfil(30, (k) => 300 + 100 * Math.sin(k / 4)).points);
+  const code = await R.encodePlan({ name: 'Antiguo', pace: { mode: 'speed', kmh: 26, terrain: 'road', rider: 72, bike: 8 } }, t.points);
+  const back = await R.decodePlan(code);
+  assert.equal(back.pace.intent, 'custom'); assert.equal(back.pace.migrated, undefined, '«tu media» era de quien hizo el enlace');
+  assert.ok(back.pace.pClimb > back.pace.pFlat);
+  assert.ok(Object.values(back.pace.ok).every(Boolean), 'un enlace trae todo confirmado');
+  const sin = await R.decodePlan(await R.encodePlan({ name: 'Sin ritmo' }, t.points));
+  assert.deepEqual([sin.pace.intent, sin.pace.migrated], ['z2', undefined], 'un enlace sin ritmo abre con el de fábrica, sin avisar de nada');
 });
 
 test('skySummary: media de nubes de día, palabra, UV máximo y el tramo más largo con sol; sin datos no inventa', () => {
