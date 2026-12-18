@@ -1113,8 +1113,7 @@ function renderTop() {
   const panelTiempo = `
       ${gridTiempo}
       ${verdictHtml()}
-      ${riskHtml()}
-      <p class="tp-more"><button type="button" class="linkbtn" data-act="goto" data-to="sec-resumen">Hora a hora en la sección 01</button></p>`;
+      ${riskHtml()}`;
   const tabBtn = (id, label, extra, aria) => `<button type="button" role="tab" id="tt-${id}" class="${tab === id ? 'on' : ''}" data-toptab="${id}" aria-selected="${tab === id}" aria-controls="tp-${id}" tabindex="${tab === id ? 0 : -1}"${aria ? ` aria-label="${aria}"` : ''}>${label}${extra}</button>`;
   const bh = bestHourState();
   const BH_TXT = { loading: ['…', 'calculando con la previsión'], best: [hm(S.start), 'Ya sales a la mejor hora'], out: ['—', 'La previsión aún no llega a ese día'], late: ['—', 'Ese día ya no da tiempo a hacerla con la previsión'], error: ['—', 'Sin previsión'] };
