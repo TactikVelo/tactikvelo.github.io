@@ -978,9 +978,10 @@ function mudChip() {
   if (m) return `<span class="vchip mud-${m.level}" title="Lluvia de los 3 días anteriores a la salida, no el estado del suelo"><b>BARRO ${m.level.toUpperCase()}</b> ${nf1.format(m.mm)} mm en 3 días${S.mud.forecast ? ' (incluye previsión)' : ''}</span>`;
   return S.mudErr === mudKey() ? '<span class="vchip">Barro: sin datos</span>' : '<span class="vchip">Barro: calculando…</span>';
 }
-function verdictHtml() {
+function verdictHtml({ fold = false } = {}) {
   const v = verdictData();
   if (!v) return '';
+  if (fold && v.line) return `<details class="verdict ${v.level} vfold" data-qk="verd" ${QVS.verd ? 'open' : ''}><summary aria-label="Veredicto de la salida: ${v.label}"><b class="vlabel">${v.label}</b><span class="vline">${esc(v.line)}</span><span class="vmore" aria-hidden="true"></span></summary>${mudChip()}</details>`;
   return `<div class="verdict ${v.level}" role="status" aria-label="Veredicto de la salida: ${v.label}"><b class="vlabel">${v.label}</b>${v.line ? `<span class="vline">${esc(v.line)}</span>` : ''}${mudChip()}</div>`;
 }
 async function loadMud(key, ahead) {
@@ -3427,7 +3428,7 @@ function qvPick(dlg, body, mode) {
   best.classList.add('pick'); best.setAttribute('data-pick', `Punto elegido · km ${km(S.cursorD)}`);
   if (QV.jump && body) { QV.jump = false; body.scrollTop = Math.max(0, best.offsetTop - body.clientHeight / 3); }
 }
-const QVS = { wx: false, pack: false, cloth: false, risk: false, all: false }; // plegables abiertos: se conservan al repintar
+const QVS = { wx: false, pack: false, cloth: false, risk: false, verd: false, all: false }; // plegables abiertos: se conservan al repintar
 function renderQuick() {
   const dlg = ensureQuick();
   if (!S.track || !S.tl) return;
@@ -3520,7 +3521,7 @@ function renderQuick() {
   const barH = `<div class="qv-bar"><h2 id="qv-title" tabindex="-1">Vista rápida</h2><button type="button" class="iconbtn" data-act="qv-close" aria-label="Cerrar la vista rápida">${ic('close')}</button></div>
 `, bodyH = `    <div class="qv-body">
       ${head}
-      ${verdictHtml()}
+      ${verdictHtml({ fold: true })}
       ${briefHtml}
       ${banner}${gpsMsg}
       ${nowCard}
