@@ -597,7 +597,7 @@ function weekHtml() {
         <span class="dc-h">Salir ${hm(d.st)}</span><small>${int(d.tmin)}–${int(d.tmax)} °C</small>
         <small>${d.headShare >= 0.1 ? `de cara ${int(d.headShare * 100)} %` : 'sin viento de cara'} · hasta ${int(d.maxWind)} km/h</small>
         <small>${d.rain >= 10 ? `lluvia ${int(d.rain)} %` : 'sin lluvia'}</small>${d.darkMin > 15 ? `<small class="bad">${ic('warn')} ${int(d.darkMin)} min de noche</small>` : ''}<small class="muted">${d.reliability}</small></button>`)).join('')}</div>
-      <p class="hint">Cada día, con la mejor hora de salida con luz (menos viento de cara, lluvia, frío y calor). Pasados 3 o 4 días, la previsión es solo orientativa.</p>`;
+      <p class="hint info" data-info="semana">Cada día, con la mejor hora de salida con luz (menos viento de cara, lluvia, frío y calor). Pasados 3 o 4 días, la previsión es solo orientativa.</p>`;
   }
   return `<div class="weekbox"><b>Próximos días</b>${inner}</div>`;
 }
@@ -738,7 +738,7 @@ async function installApp() {
   dialog.innerHTML = `<div class="dlg"><h3>Instalar TactikVelo <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     ${ios ? `<ol class="steps"><li><span class="num">01</span><span>Abre esta página en <b>Safari</b>.</span></li><li><span class="num">02</span><span>Toca <b>Compartir</b> (el cuadrado con la flecha).</span></li><li><span class="num">03</span><span>Elige <b>Añadir a pantalla de inicio</b>.</span></li></ol>`
       : `<ol class="steps"><li><span class="num">01</span><span>Abre esta página en <b>Chrome</b>.</span></li><li><span class="num">02</span><span>Toca el menú <b>⋮</b> de arriba a la derecha.</span></li><li><span class="num">03</span><span>Elige <b>Instalar aplicación</b> (o «Añadir a pantalla de inicio»).</span></li></ol>`}
-    <p class="hint">Si usas otro navegador y no aparece, prueba con Chrome (Android) o Safari (iPhone).</p>
+    <p class="hint info" data-info="navegador">Si usas otro navegador y no aparece, prueba con Chrome (Android) o Safari (iPhone).</p>
     <p>Enlace de la app: <b class="wrapurl">${esc(APP_URL())}</b></p>
     <div class="row"><button class="btn primary" data-act="install-copy">Copiar el enlace</button></div></div>`;
   if (!dialog.open) dialog.showModal();
@@ -813,7 +813,7 @@ function paceQualityHtml() {
   const todo = q.allOk ? '<p class="pq-ok">Todo confirmado. El tiempo sale de tus datos.</p>'
     : `<p class="lbl">Para afinar el tiempo</p><ul>${q.items.map((i) => `<li>${esc(i.text)}</li>`).join('')}</ul>
     <div class="pq-act">${confirm ? '<button type="button" class="rb" data-act="pace-ok">Está bien así</button>' : ''}${q.items.map(fixBtn).join('')}</div>`;
-  const tips = q.tips.length ? `<ul class="pq-tips">${q.tips.map((i) => `<li><span>${esc(i.text)}</span>${fixBtn(i)}</li>`).join('')}</ul>` : '';
+  const tips = q.tips.length ? `<div class="pq-tips">${q.tips.map((i) => `<div class="pq-tip">${fixBtn(i)}<p class="hint info" data-info="pq-${i.id}">${esc(i.text)}</p></div>`).join('')}</div>` : '';
   return `<div class="pq" role="group" aria-label="Ritmo: qué falta y consejos">${todo}${tips}</div>`;
 }
 function ritmoHtml() {
@@ -826,7 +826,7 @@ function ritmoHtml() {
       : num('kmh', 'Velocidad media', 'km/h', 10, 50, 0.5)}
     <p class="lbl">Terreno</p>
     <div class="seg">${Object.entries(R.TERRAIN).map(([k, v]) => `<button data-terrain="${k}" class="${p.terrain === k ? 'on' : ''}">${v.label}</button>`).join('')}</div>
-    <p class="hint">${p.mode === 'power' ? 'Potencias medias, no normalizadas. La de subidas se aplica desde el 3 % de pendiente. En las bajadas (desde el −3 %) se cuentan 100 W: casi no se pedalea.'
+    <p class="hint info" data-info="ritmo-modo">${p.mode === 'power' ? 'Potencias medias, no normalizadas. La de subidas se aplica desde el 3 % de pendiente. En las bajadas (desde el −3 %) se cuentan 100 W: casi no se pedalea.'
       : `La media es la de llano y sin viento: subiendo vas más lento y bajando más rápido (como mucho ${R.TERRAIN[p.terrain].vmax} km/h).`}</p>
     ${calNote()}`;
 }
@@ -842,7 +842,7 @@ function eleHtml() {
     : `La que trae el archivo${q.noise ? ` (ruido ±${nf1.format(q.noise)} m${q.repaired ? `, ${q.repaired} salto${q.repaired > 1 ? 's' : ''} de túnel o puente arreglado${q.repaired > 1 ? 's' : ''}` : ''})` : ''}.`;
   return `<p class="lbl">Altitud</p>
     <div class="seg"><button data-elesrc="file" class="${S.eleSrc === 'file' ? 'on' : ''}" ${S.track.hasEle ? '' : 'disabled'}>Del archivo</button><button data-elesrc="dem" class="${S.eleSrc === 'dem' ? 'on' : ''}">Del terreno</button></div>
-    <p class="hint">${note}</p>
+    <p class="hint info" data-info="altitud">${note}</p>
     ${noisy ? '<p class="warn">La altitud de este archivo tiene mucho ruido (suele pasar con el GPS del móvil o del reloj). Prueba con la del terreno: el desnivel y las subidas saldrán más fiables.</p>' : ''}
     ${S.demErr ? `<p class="warn">${esc(S.demErr)}</p>` : ''}`;
 }
@@ -857,7 +857,7 @@ function renderSetup() {
     <div class="step"><b>01</b><h2>Track</h2></div>
     <button class="linkbtn" data-act="home">← Archivo o Recientes</button>
     <div class="chosen"><b>${esc(S.name)}</b> · ${km(t.distance)} km · ${int(t.gain)} m+${S.range ? ` <small class="muted">(solo un tramo)</small>` : ''}<br><button class="linkbtn" data-act="home">Elegir otra</button></div>
-    <p class="hint">En el sentido del track. Si vas a hacerla al revés, dale la vuelta.</p>
+    <p class="hint info" data-info="sentido">En el sentido del track. Si vas a hacerla al revés, dale la vuelta.</p>
     <button class="btn" data-act="reverse">Invertir sentido</button>
     ${eleHtml()}
     <div class="step"><b>02</b><h2>Salida</h2></div>${salidaHtml()}
@@ -1013,6 +1013,28 @@ function riskHtml() {
   const bad = L.filter((r) => r.level === 'bad').length, warn = L.length - bad;
   const chips = `${bad ? `<b class="rc bad">${bad} peligro${bad === 1 ? '' : 's'}</b>` : ''}${warn ? `<b class="rc warn">${warn} aviso${warn === 1 ? '' : 's'}</b>` : ''}`;
   return `<details class="riskbar" data-sec="risk" data-lvl="${bad ? 'bad' : 'warn'}" ${isOpen('risk', false) ? 'open' : ''}><summary aria-label="Avisos de seguridad: ${bad ? `${bad} de peligro` : ''}${bad && warn ? ' y ' : ''}${warn ? `${warn} de aviso` : ''}"><span class="rchips">${chips}</span><span class="rtop">${esc(L[0].text)}</span></summary><ul class="risks">${L.map(li).join('')}</ul></details>`;
+}
+// Explicaciones tras una «i»: solo los párrafos marcados `hint info` (los datos, estados y avisos se quedan a la vista).
+// El estado abierto se recuerda por `data-info`, así un repintado no cierra la que acabas de abrir.
+const infoOpen = new Set();
+function infoWrap(root) {
+  root.querySelectorAll('p.info').forEach((el) => {
+    if (el.closest('details.info')) return;
+    const key = el.dataset.info || '', txt = el.textContent.trim().replace(/\s+/g, ' ');
+    if (!txt) return;
+    const d = document.createElement('details'); d.className = 'info'; d.dataset.info = key; d.open = infoOpen.has(key);
+    const sm = document.createElement('summary'); sm.textContent = 'i'; sm.setAttribute('aria-label', `Más información: ${txt.slice(0, 40)}…`);
+    el.classList.remove('info', 'hint'); el.classList.add('info-body'); el.removeAttribute('data-info');
+    el.replaceWith(d); d.append(sm, el);
+  });
+}
+document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches?.('details.info')) { if (d.open) infoOpen.add(d.dataset.info); else infoOpen.delete(d.dataset.info); } }, true);
+{
+  let infoQ = false;
+  new MutationObserver((ms) => {
+    if (infoQ || !ms.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && (n.matches?.('p.info') || n.querySelector?.('p.info'))))) return;
+    infoQ = true; requestAnimationFrame(() => { infoQ = false; infoWrap(document.body); });
+  }).observe(document.body, { childList: true, subtree: true });
 }
 function renderTop() {
   const t = S.track, end = S.start + S.tl.total, moving = S.tl.moving;
@@ -1902,7 +1924,7 @@ function fountainsPickerHtml() {
     ${S.fErr ? `<p class="warn">${esc(S.fErr)}</p><button class="linkbtn" data-act="fuentes-reload">Volver a buscar</button>` : ''}
     ${S.fountains ? `<p>${list.length ? `<b>${list.length}</b> fuente${list.length > 1 ? 's' : ''}` : 'Ninguna fuente'} a menos de 500 m de la ruta <span class="muted">(OpenStreetMap, ${when})</span>. <button class="linkbtn" data-act="fuentes-reload">Buscar las más recientes</button></p>
       ${list.length ? `<ul class="mini-list fuentes" id="fpick">${list.map(row).join('')}</ul>
-      <p class="hint">Son las que alguien ha marcado como agua potable en OpenStreetMap: puede faltar alguna o estar cerrada. Las ves en el mapa y el perfil con la capa «Fuentes».</p>` : ''}`
+      <p class="hint info" data-info="fuentes-osm">Son las que alguien ha marcado como agua potable en OpenStreetMap: puede faltar alguna o estar cerrada. Las ves en el mapa y el perfil con la capa «Fuentes».</p>` : ''}`
       : (!S.fLoading && !S.fErr ? '<p class="hint">Aún no se han buscado.</p>' : '')}
     </div></details>`;
 }
@@ -1922,11 +1944,11 @@ function servicesPickerHtml() {
     <p id="svstatus" class="hint">${S.svLoading && S.svProg ? `<em>${esc(S.svProg)}</em>` : ''}</p>
     ${S.svErr ? `<p class="warn">${esc(S.svErr)}</p><button class="linkbtn" data-act="serv-reload">Volver a buscar</button>` : ''}
     ${S.services ? `<p>${all.length ? `<b>${all.length}</b> sitio${all.length > 1 ? 's' : ''}` : 'Ningún sitio'} a menos de 400 m de la ruta <span class="muted">(OpenStreetMap, ${new Date(S.services.at).toLocaleDateString('es-ES')})</span>. <button class="linkbtn" data-act="serv-reload">Buscar de nuevo</button></p>
-      <p class="hint">Se guardan en este móvil: sirven sin conexión. Con la capa «Servicios» los ves en el mapa.</p>
+      <p class="hint info" data-info="servicios-offline">Se guardan en este móvil: sirven sin conexión. Con la capa «Servicios» los ves en el mapa.</p>
       ${all.length ? `<div class="seg tabs3 svkinds">${[['todos', `Todos (${all.length})`], ...kinds.map((k) => [k, `${R.SERVICE_KINDS[k]} (${all.filter((v) => v.kind === k).length})`])].map(([k, l]) => `<button type="button" data-act="serv-kind" data-k="${k}" class="${S.svKind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <input id="servq" class="svsearch" type="search" placeholder="Buscar por nombre" value="${esc(S.svQ)}" autocomplete="off">
       <ul class="mini-list fuentes" id="spick">${list.map(row).join('')}</ul>
-      <p class="hint">Los bares y las tiendas pueden ser un sitio para rellenar el bidón; el resto es solo para saber dónde están.</p>` : ''}`
+      <p class="hint info" data-info="servicios-bar">Los bares y las tiendas pueden ser un sitio para rellenar el bidón; el resto es solo para saber dónde están.</p>` : ''}`
       : (!S.svLoading && !S.svErr ? '<p class="hint">Aún no se han buscado.</p>' : '')}
     </div></details>`;
 }
@@ -2084,7 +2106,7 @@ const STOP_MIN = [0, 5, 10, 15, 20, 30, 45, 60];
 /** Editor de lo que te traen en un avituallamiento: qué es, peso (opcional), hidratos y sodio; los hidratos pueden salir del peso. */
 function bringEditor(x) {
   const hc = x.bring.reduce((a, b) => a + b.hc, 0), na = x.bring.reduce((a, b) => a + b.na, 0);
-  return `<div class="bring"><p class="hint">Lo que tomas en ${esc(x.name)} (un bar, o lo que te traen) cuenta como una toma tuya a esa hora; el resto del plan se ajusta.</p>
+  return `<div class="bring"><p class="hint info" data-info="parada-bring">Lo que tomas en ${esc(x.name)} (un bar, o lo que te traen) cuenta como una toma tuya a esa hora; el resto del plan se ajusta.</p>
     ${x.bring.map((b, k) => `<div class="brow"><input type="text" maxlength="20" data-bring="name" data-w="${x.i}" data-k="${k}" value="${esc(b.name)}" placeholder="Arroz y pollo" aria-label="Qué te traen">
       <label>Peso<span class="unit"><input type="number" min="0" max="2000" step="10" inputmode="numeric" data-bring="g" data-w="${x.i}" data-k="${k}" value="${b.g || ''}" aria-label="Peso en gramos"> g</span></label>
       <label>Hidratos<span class="unit"><input type="number" min="0" max="300" step="1" inputmode="numeric" data-bring="hc" data-w="${x.i}" data-k="${k}" value="${b.hc}" aria-label="Gramos de hidratos"> g</span></label>
@@ -2624,7 +2646,7 @@ function fuelHtml(tomas) {
         <label>Añadir alimento<select data-hadd="${k}"><option value="">Elige…</option>${onFoods.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select></label></div>`).join('')}</div>
       <button class="chipbtn" data-act="hour-add-slot">+ Añadir una toma a la hora</button>
       ${(() => { const m = hp.slots.map((x) => x.min).sort((a, b) => a - b); let best = 60; for (let q = 0; q < m.length; q++) { const nx = m[(q + 1) % m.length], d = m.length > 1 ? (q + 1 < m.length ? nx - m[q] : nx + 60 - m[q]) : 60; if (d < best) best = d; } return m.length > 1 && best < 5 ? `<p class="warn-inline">Tienes dos tomas a menos de 5 minutos: en la barra de tomas quedan casi juntas. Sepáralas si quieres comer una detrás de otra con calma.</p>` : ''; })()}
-      ${hp.slots.some((x) => x.min < 10) ? '<p class="hint">En la primera hora no se pone ninguna toma antes del minuto 10 (acabas de salir); a partir de la segunda hora sí salen. Tampoco se pone ninguna en los últimos 10 minutos.</p>' : ''}
+      ${hp.slots.some((x) => x.min < 10) ? '<p class="hint info" data-info="hora-min10">En la primera hora no se pone ninguna toma antes del minuto 10 (acabas de salir); a partir de la segunda hora sí salen. Tampoco se pone ninguna en los últimos 10 minutos.</p>' : ''}
       ${hp.slots.length ? `<p class="hint">Cada hora: <b>${int(hpHc)} g</b> de comida${hcPerH ? ` + unos ${int(hcPerH)} g/h de bebida` : ''} = <b>${int(hpHc + hcPerH)} g</b> de tu objetivo de ${S.gph} g/h.</p>` : '<p class="hint">Añade una toma y los alimentos que sueles tomar a ese minuto de cada hora (por ejemplo, a los 15 min, 2 dátiles).</p>'}
       ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
       ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Crear táctica».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
@@ -2641,13 +2663,13 @@ function fuelHtml(tomas) {
     ${FA('hidratos', 'Hidratos por hora', true, !planOn, `${S.gph} g/h`, 'Ajustes del plan')}
     <div class="opts">${opts.map(([v, a, b]) => `<button data-gph="${v}" class="${S.gph === v ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}
       <button data-act="gph-manual" class="${![40, 80, 100].includes(S.gph) ? 'on' : ''}"><b>Manual</b><small>${![40, 80, 100].includes(S.gph) ? `${S.gph} g/h` : 'Tu cantidad'}</small></button></div>
-    <p class="hint">Un toque y el plan se rehace: tomas, bebida y bidones. El sodio sale de la temperatura de la ruta, no de la intensidad.</p>
+    <p class="hint info" data-info="tactica">Un toque y el plan se rehace: tomas, bebida y bidones. El sodio sale de la temperatura de la ruta, no de la intensidad.</p>
 
     ${FA('despensa', 'Tu despensa', true, false, `${onFoods.length} alimento${onFoods.length === 1 ? '' : 's'}`)}
     <p><button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>
     ${eatable.some((f) => f.on)
       ? `<div class="pantry">${eatable.filter((f) => f.on).map((f) => `<div class="food on"><span class="fi">${foodIc(f)}</span><span><b>${esc(f.name)}</b><small>${f.hc ? `${f.hc} g HC` : f.kind === 'sales' ? `${f.na} mg sodio` : f.caf ? `${f.caf} mg cafeína` : 'sin cantidad'}</small></span><button class="food-x" data-act="pantry-toggle" data-id="${esc(f.id)}" aria-label="Quitar ${esc(f.name)} de la despensa">✕</button></div>`).join('')}</div>
-        <p class="hint">Solo salen los que llevas. El plan los reparte por ti. Con «Elegir y editar» añades, cambias nombres y gramos, o quitas alimentos.</p>`
+        <p class="hint info" data-info="despensa">Solo salen los que llevas. El plan los reparte por ti. Con «Elegir y editar» añades, cambias nombres y gramos, o quitas alimentos.</p>`
       : '<p class="warn-inline">No has elegido ningún alimento: el plan solo repartirá la bebida. Pulsa «Elegir y editar» para escoger lo que llevas.</p>'}
     ${eatable.some((f) => f.on && !f.hc && f.kind !== 'sales' && f.kind !== 'cafeina') ? '<p class="warn-inline">Hay alimentos sin gramos: no suman a tu nutrición. Ponlos en «Elegir y editar».</p>' : ''}
     <label class="check"><input type="checkbox" id="onlystock" ${F.onlyStock ? 'checked' : ''}> Planificar solo con las unidades que llevo</label>
@@ -2670,16 +2692,16 @@ function fuelHtml(tomas) {
         <select data-stfood="${x.i}" aria-label="Comida en ${esc(x.name)}">${FOOD_AT.map(([v, l]) => `<option value="${v}" ${x.food === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         ${x.food === 'trae' ? bringEditor(x) : ''}</div>
         <button class="btn small ghost" data-act="del-wp" data-i="${x.i}" aria-label="Quitar ${esc(x.name)}">✕</button></li>`).join('')}</ul>`
-      : '<p class="hint">Si vas a parar (un bar, una fuente, el avituallamiento de una carrera), apúntalo: rellenas los bidones allí, comes lo que indiques y el rato que pares se suma a las horas de paso.</p>'}
+      : '<p class="hint info" data-info="paradas-vacio">Si vas a parar (un bar, una fuente, el avituallamiento de una carrera), apúntalo: rellenas los bidones allí, comes lo que indiques y el rato que pares se suma a las horas de paso.</p>'}
     <div class="row"><input id="stkm" type="text" inputmode="decimal" placeholder="Km: 42, 85, 131" aria-label="Kilómetros de las paradas" style="flex:1;min-width:8rem"><button class="btn small" data-act="st-add">Añadir</button></div>
-    ${sts.length ? `<p class="hint">«Como lo mío»: paras y la toma cae allí, con lo que llevas. «Como de lo que dan»: esa toma no sale de tus bolsillos (los gramos son lo que te toca hasta la siguiente toma). «Como otra cosa que indico»: lo que tomas en un bar o lo que te traen (arroz con pollo, un bocadillo…), con sus hidratos. El rato que pares se suma a las horas de paso de lo que viene después.${F.tomas ? ' Con tus propias tomas, los cambios de comida se ven al volver al plan automático.' : ''}</p>` : ''}
+    ${sts.length ? `<p class="hint info" data-info="paradas-modo">«Como lo mío»: paras y la toma cae allí, con lo que llevas. «Como de lo que dan»: esa toma no sale de tus bolsillos (los gramos son lo que te toca hasta la siguiente toma). «Como otra cosa que indico»: lo que tomas en un bar o lo que te traen (arroz con pollo, un bocadillo…), con sus hidratos. El rato que pares se suma a las horas de paso de lo que viene después.${F.tomas ? ' Con tus propias tomas, los cambios de comida se ven al volver al plan automático.' : ''}</p>` : ''}
 
     ${FA('bidones', 'Bidones y agua', true, false, `${F.bottles.length} ${F.bottles.length === 1 ? 'bidón' : 'bidones'} · ${nf1.format(drink.need / 1000)} l en total`)}
     ${(() => {
       const sm = drinkMode() === 'smart', w = sm ? smartWaterNow() : null, sip = Math.max(50, Math.round(mlh / 4 / 10) * 10);
       const warns = !w ? '' : w.warnings.map((x) => x.kind === 'sin-fuente' ? `<li class="warn-inline">Sin punto de agua conocido hacia el km ${km(R.distAtTime(S.track.points, S.tl.t, x.ms))}: busca un pueblo, un bar o una gasolinera${S.fountains ? '' : ', o busca antes las fuentes en el bloque «Fuentes de agua»'}.</li>` : '<li class="warn-inline">Entre rellenos tus bidones no llegan: añade bidones o pon más grandes.</li>').join('');
       return `<div class="smartbar"><div class="seg narrow" role="group" aria-label="Cómo se reparte el agua"><button type="button" data-act="drinkmode" data-v="smart" class="${sm ? 'on' : ''}">Inteligente</button><button type="button" data-act="drinkmode" data-v="manual" class="${sm ? '' : 'on'}">Manual</button></div>
-      <p class="hint">${sm ? `La app pone cada relleno en el último punto de agua antes de quedarte sin líquido (con 15 min de reserva), mejor antes de una subida larga que al final de una bajada. Bebe unos ${sip} ml cada 15 minutos, en tragos largos.` : `Pones tú dónde rellenas. Bebe unos ${sip} ml cada 15 minutos, en tragos largos.`}</p>${warns ? `<ul class="plain">${warns}</ul>` : ''}</div>`;
+      <p class="hint info" data-info="rellenos">${sm ? `La app pone cada relleno en el último punto de agua antes de quedarte sin líquido (con 15 min de reserva), mejor antes de una subida larga que al final de una bajada. Bebe unos ${sip} ml cada 15 minutos, en tragos largos.` : `Pones tú dónde rellenas. Bebe unos ${sip} ml cada 15 minutos, en tragos largos.`}</p>${warns ? `<ul class="plain">${warns}</ul>` : ''}</div>`;
     })()}
     <div class="reco"><div class="lbl">Recomendado para esta salida</div>
     <label class="inline">Bebes <input type="number" data-fuel="mlh" value="${Math.round(mlh)}" min="200" max="1500" step="50" inputmode="numeric" style="width:6rem"> ml/h
@@ -2699,7 +2721,7 @@ function fuelHtml(tomas) {
       <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Rellenar en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}${fNext ? '' : ' (en un pueblo o bar)'}</button></div>` : ''}
     </div>
     ${F.bottles.length && mlh > 0 ? `<p class="hint">A ${int(mlh)} ml/h, un bidón de ${b0.ml} ml te dura ${durShort(b0.ml / mlh * 3600000)}${F.bottles.some((b) => b.ml !== b0.ml) ? ' (los demás varían con su tamaño)' : ''}.</p>` : ''}
-    <p class="hint">Pon en cada bidón sus hidratos y su sodio (0 g si es agua). Se vacían por orden. Si no sale contigo, elige dónde lo coges en «Lo llevo».</p>
+    <p class="hint info" data-info="bidon-campos">Pon en cada bidón sus hidratos y su sodio (0 g si es agua). Se vacían por orden. Si no sale contigo, elige dónde lo coges en «Lo llevo».</p>
     <div class="smartbar bsm">${bottlesSmart()
       ? `<p class="hint">Los bidones los decide el plan: ${BWHY ? `${BWHY.n === 1 ? '1 bidón' : `${BWHY.n} bidones`} de ${BWHY.ml} ml, que a ${int(BWHY.mlh)} ml/h duran ${durShort(BWHY.durMin * 60000)}. Llevan ${int(BWHY.hcL)} g de hidratos y ${int(BWHY.naL)} mg de sodio por litro.` : 'según el agua que necesitas.'} Si cambias uno, pasan a ser tuyos.</p>`
       : `<p class="hint">Estos bidones los has puesto tú.</p><div class="row"><button class="btn small" data-act="bottles-smart">Que los decida el plan</button></div>`}
@@ -2752,7 +2774,7 @@ function fuelHtml(tomas) {
         <p class="hint nalegend"><span><i class="d"></i>Bebida ${int(tot.naDrink)} mg</span><span><i class="f"></i>Comida ${int(tot.naFood)} mg</span><span><i class="s"></i>Pastillas ${int(tot.naSalts)} mg</span></p>
         ${tot.naDrink > 0 && F.bottles.length ? `<p class="hint">La bebida cuenta lo que bebes en la salida; en los bidones llevas ${int(F.bottles.filter((b) => !(b.pick && b.pick.d >= S.track.distance)).reduce((a, b) => a + b.na, 0))} mg.</p>` : ''}
         ${naOn && naT && !(naRef && naRef.skip) ? `<p class="hint">Tu objetivo, ${int(naT)} mg/h, son ${int(naT * hrs)} mg en toda la salida: llevas el ${Math.round(100 * tot.na / (naT * hrs))} %.</p>` : ''}
-        <p class="hint">No cuenta lo que comas en los avituallamientos. Si disuelves la pastilla en el bidón, pon su sodio en el bidón y quítala de la despensa para no contarla dos veces.</p></div>
+        <p class="hint info" data-info="sodio-aviso">No cuenta lo que comas en los avituallamientos. Si disuelves la pastilla en el bidón, pon su sodio en el bidón y quítala de la despensa para no contarla dos veces.</p></div>
       ${tot.low.length ? `<p class="warn-inline">Te quedas corto en la hora ${tot.low.map((h) => `${h + 1}ª`).join(', ')} (menos del 80 % de lo previsto).</p>` : ''}
       ${tot.caf > cafMax() ? `<p class="warn-inline">Más de ${int(cafMax())} mg de cafeína: mucho para una sola salida.</p>` : ''}
     </div>
@@ -2765,7 +2787,7 @@ function fuelHtml(tomas) {
     ${FA('lista', 'Inventario de salida', false)}
     ${invHtml(invData())}
     <button class="btn small" data-act="pack-copy">Copiar la lista</button>
-    <p class="hint">Guía orientativa: los gramos son los habituales de cada alimento; cámbialos por los de tu marca en «Elegir y editar». El sodio y lo que bebes varían mucho de una persona a otra.</p>
+    <p class="hint info" data-info="guia-alimentos">Guía orientativa: los gramos son los habituales de cada alimento; cámbialos por los de tu marca en «Elegir y editar». El sodio y lo que bebes varían mucho de una persona a otra.</p>
     ${FZ}
     <button class="linkbtn" data-act="feed-off">Quitar el avituallamiento</button>`;
 }
@@ -2787,7 +2809,7 @@ function tomaSheet(i) {
 function pantrySheet() {
   const keep = dialog.querySelector('.sheet')?.scrollTop || 0;
   dialog.innerHTML = `<div class="dlg sheet"><h3>Alimentos y gramos <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
-    <p class="hint">Pon los valores de tu marca (vienen en el envase). HC = hidratos de carbono por unidad. Los cambios valen para el plan automático; las tomas que ya has cambiado a mano guardan los valores que tenían.</p>
+    <p class="hint info" data-info="marca-valores">Pon los valores de tu marca (vienen en el envase). HC = hidratos de carbono por unidad. Los cambios valen para el plan automático; las tomas que ya has cambiado a mano guardan los valores que tenían.</p>
     <div class="pantry-ed">${pantry().map((f) => `<div class="pe"><span class="fi">${foodIc(f)}</span><input class="pe-name" maxlength="30" data-pf="${esc(f.id)}" data-k="name" value="${esc(f.name)}" aria-label="Nombre">
       ${f.kind === 'bebida' ? '' : `<label class="pe-on"><input type="checkbox" data-pon="${esc(f.id)}" ${f.on ? 'checked' : ''}> Lo llevo</label>`}
       <label>HC g<input type="number" min="0" max="150" data-pf="${esc(f.id)}" data-k="hc" value="${f.hc}" inputmode="numeric"></label>
@@ -2854,7 +2876,7 @@ function renderRest0() {
       ${FA('equipo', 'Equipo para la salida', true, true, (() => { const g = gearItems(); const n = g.items.length, d = g.items.filter((x) => g.st.done[x.id]).length; return n ? `${d}/${n}` : ''; })())}
       ${gearHtml()}
       ${FA('pasa', 'Pásasela a tu grupeta', true)}
-      <p class="hint">Una ficha en imagen con el mapa del viento, el perfil con las subidas y el tiempo, lista para el grupo de WhatsApp.</p>
+      <p class="hint info" data-info="ficha">Una ficha en imagen con el mapa del viento, el perfil con las subidas y el tiempo, lista para el grupo de WhatsApp.</p>
       <button class="btn wa" data-act="card">${ic('image')} Crear la ficha para compartir</button>
       <button class="btn" data-act="brief" style="margin-top:.5rem">${ic('clip')} Copiar resumen para la grupeta</button>
       <button class="btn" data-act="chuleta" style="margin-top:.5rem">${ic('clip')} Chuleta: puertos y comida para llevar</button>
@@ -2862,7 +2884,7 @@ function renderRest0() {
       <label class="check"><input type="checkbox" data-exp="cardgpx" ${S.exp.cardgpx ? 'checked' : ''}> Adjuntar también el .gpx</label>
       <button class="linkbtn" data-act="whatsapp">Enviar solo el texto por WhatsApp</button>
       ${FA('enlace', 'Enlace del plan', true)}
-      <p class="hint">Quien lo abra ve esta misma ruta con tu hora y tu ritmo, sin subir ningún archivo. No se guarda en ningún servidor: va todo dentro del enlace.</p>
+      <p class="hint info" data-info="enlace">Quien lo abra ve esta misma ruta con tu hora y tu ritmo, sin subir ningún archivo. No se guarda en ningún servidor: va todo dentro del enlace.</p>
       <div class="row"><button class="btn" data-act="link-copy">${ic('link')} Copiar enlace</button><button class="btn" data-act="link-share">Compartir enlace</button></div>
       ${FZ}
     </div></details>

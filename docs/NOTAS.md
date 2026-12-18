@@ -223,3 +223,8 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - «En ruta» solo está una vez en la tarjeta: botón propio en el mapa (`.ertoolbar`, con su palabra). Más el de la sección 1 y el del menú. No volver a poner un botón grande en la tarjeta.
 - La leyenda no lleva frases explicativas; en modo Track muestra también los colores de las flechas si la capa «Flechas» está activa.
 - Al probar en Playwright, el arnés fija 412 px: usar `page.setViewportSize` para comprobar 390 y 320 px de verdad.
+
+## Explicaciones tras una «i»
+- Solo se esconde lo marcado a mano con `<p class="hint info" data-info="clave">`: `infoWrap` lo convierte en `<details class="info">` con un botón «i» (24 px, zona táctil ampliada). **Se marca por inclusión**: los datos del plan («Llevas 120 g…», «Faltan 79 g»), los estados (cargando, sin datos), los errores y los avisos se quedan a la vista; si no, la «i» esconde justo lo que hay que ver.
+- La clase `.tip` ya existe (consejos de ropa y «Recomendado»): por eso estas se llaman `info`. `data-info` es la clave estable con la que se recuerda que la «i» estaba abierta tras un repintado.
+- Los textos dentro de `details.more` (ya plegados) no se marcan: sería un doble plegado.
