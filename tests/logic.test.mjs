@@ -2049,13 +2049,21 @@ test('paceQuality: en velocidad media, con todo confirmado y sin calibrar, allOk
   assert.deepEqual(q.tips.map((i) => i.id), ['mode', 'cal']);
 });
 
-test('skySummary: media de nubes de día, palabra y UV máximo; sin datos no inventa', () => {
-  const w = (clouds, extra = {}) => ({ clouds, uv: 3, isDay: 1, ...extra });
-  assert.deepEqual(R.skySummary([w(10), w(30, { uv: 5.4 })]), { word: 'Poco nuboso', clouds: 20, uv: 5, sunny: true });
-  assert.equal(R.skySummary([w(5), w(10)]).word, 'Despejado');
-  assert.equal(R.skySummary([w(90), w(95)]).word, 'Cubierto');
-  assert.equal(R.skySummary([w(95), w(0, { isDay: 0 })]).clouds, 95, 'la noche no cuenta');
+test('skySummary: media de nubes de día, palabra, UV máximo y el tramo más largo con sol; sin datos no inventa', () => {
+  const H = 3600000, w = (clouds, h, extra = {}) => ({ clouds, uv: 3, isDay: 1, eta: h * H, ...extra });
+  const s = R.skySummary([w(10, 9), w(30, 10, { uv: 5.4 })]);
+  assert.deepEqual({ ...s, sun: undefined }, { word: 'Poco nuboso', clouds: 20, uv: 5, sunny: true, sun: undefined });
+  assert.equal(R.skySummary([w(5, 9), w(10, 10)]).word, 'Despejado');
+  assert.equal(R.skySummary([w(90, 9), w(95, 10)]).word, 'Cubierto');
+  assert.equal(R.skySummary([w(95, 9), w(0, 10, { isDay: 0 })]).clouds, 95, 'la noche no cuenta');
   assert.equal(R.skySummary([]), null);
   assert.equal(R.skySummary([{ temp: 3 }]), null);
-  assert.equal(R.skySummary([{ clouds: 40, isDay: 1 }]).uv, null);
+  assert.equal(R.skySummary([{ clouds: 40, isDay: 1, eta: 0 }]).uv, null);
+  // 9 sol, 10 sol, 11 nubes, 12 sol, 13 sol, 14 sol → gana el tramo 12–14 (más largo)
+  const m = R.skySummary([w(10, 9), w(10, 10), w(90, 11), w(20, 12), w(20, 13), w(20, 14)]);
+  assert.deepEqual(m.sun, { t0: 12 * H, t1: 14 * H, whole: false });
+  // todo el rato con sol
+  assert.equal(R.skySummary([w(10, 9), w(10, 10), w(10, 11)]).sun.whole, true);
+  // un tramo de menos de 20 min no cuenta
+  assert.equal(R.skySummary([w(90, 9), w(10, 10), w(90, 10.2)]).sun, null);
 });

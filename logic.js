@@ -2499,11 +2499,22 @@ export function paceQuality({ pace, calibrated = false, ridesOther = false, eleS
  * Devuelve null sin previsión de nubes. `word`: Despejado (<20 %), Poco nuboso (<50), Nuboso (<80), Cubierto.
  */
 export function skySummary(along) {
-  const pts = (along || []).filter((w) => Number.isFinite(w?.clouds) && w.isDay !== 0);
+  const all = (along || []).filter((w) => w && Number.isFinite(w.eta));
+  const pts = all.filter((w) => Number.isFinite(w.clouds) && w.isDay !== 0);
   if (!pts.length) return null;
   const clouds = Math.round(pts.reduce((a, w) => a + w.clouds, 0) / pts.length);
   const uvs = pts.map((w) => w.uv).filter(Number.isFinite);
   const uv = uvs.length ? Math.max(...uvs) : null;
   const word = clouds < 20 ? 'Despejado' : clouds < 50 ? 'Poco nuboso' : clouds < 80 ? 'Nuboso' : 'Cubierto';
-  return { word, clouds, uv: uv === null ? null : Math.round(uv), sunny: clouds < 50 };
+  // tramos seguidos con sol (menos de 50 % de nubes y de día): el más largo, entre la hora de su primer y su último punto
+  const sun = (w) => Number.isFinite(w.clouds) && w.clouds < 50 && w.isDay !== 0;
+  let best = null, cur = null;
+  for (const w of all) {
+    if (sun(w)) cur = cur ? { t0: cur.t0, t1: w.eta } : { t0: w.eta, t1: w.eta };
+    else cur = null;
+    if (cur && (!best || cur.t1 - cur.t0 > best.t1 - best.t0)) best = { ...cur };
+  }
+  const first = all[0]?.eta, last = all[all.length - 1]?.eta;
+  const whole = !!best && Number.isFinite(first) && best.t0 <= first && best.t1 >= last;
+  return { word, clouds, uv: uv === null ? null : Math.round(uv), sunny: clouds < 50, sun: best && best.t1 - best.t0 >= 20 * 60000 ? { ...best, whole } : null };
 }
