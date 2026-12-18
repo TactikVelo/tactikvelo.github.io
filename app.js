@@ -185,6 +185,29 @@ function withBase(fn) {
 const refillStopList = () => withBase(() => (S.feeding && S.pace.refillMin > 0 ? R.refillDwells(refillsNow().map((r) => r.d), dwellsNow(), S.pace.refillMin) : []));
 /** Aire de cada tramo (viento de cara y densidad) según la previsión a la hora de paso; solo si la previsión es de estos puntos y este día. */
 const envFor = (start) => (S.wx && S.wxKey === wxKeyNow() ? { envAt: R.airEnv(S.samples, S.wx, start) } : {});
+/** ¿Se puede hablar de IF y «% del FTP»? No con «Personalizado» si el FTP nunca se ha puesto (valdría el de fábrica). */
+const ftpShown = () => !(S.pace.intent === 'custom' && !S.pace.ok?.ftp);
+const loadHtml = () => {
+  const L = S.load;
+  if (!L) return '';
+  const bits = [`${int(L.kJ)} kJ`, `NP ${int(L.np)} W`];
+  if (ftpShown() && L.if !== null) bits.push(`IF ${new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(L.if)}`);
+  const note = [S.tl?.wind ? 'con viento previsto' : 'sin previsión de viento', ftpShown() && !S.pace.ok?.ftp ? 'FTP sin confirmar' : ''].filter(Boolean).join(' · ');
+  return `<p class="pace-load" id="pace-load"><span class="eyebrow">Carga estimada</span><span class="num">${bits.join(' · ')}</span><small>${note}</small></p>`;
+};
+/** Sugerencia de hidratos por la intensidad (sección 4): la banda de la intención, con «Aplicar» y sin cambiar nada hasta pulsarlo. */
+const carbHtml = () => {
+  const L = S.load;
+  if (!L) return '';
+  const sg = R.carbSuggest(S.pace, L), kj = `${int(L.kJ)} kJ est.`;
+  if (!sg) return `<p class="carbsug"><span class="eyebrow">Sugerido</span>Pon tu FTP en Ritmo y te sugiero los g/h según tu intensidad real <span class="num">(${kj})</span>.</p>`;
+  const who = sg.byIF ? `tu intensidad (IF ${new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(L.if)})` : R.INTENTS[sg.intent].short;
+  const range = `${sg.lo}–${sg.hi}${sg.plus ? '+' : ''} g/h`, inside = S.gph >= sg.lo && (sg.plus || S.gph <= sg.hi);
+  const short = L.movingMs < 3600000 ? ' En salidas de menos de una hora el plan apenas pone tomas.' : '';
+  const tail = !S.pace.ok?.ftp && S.pace.intent !== 'custom' ? ' <small>FTP sin confirmar</small>' : '';
+  return `<div class="carbsug"><span class="eyebrow">Sugerido para ${esc(who)}</span><b class="num">${range}</b> <span class="num">(${kj})</span>${tail}
+    ${inside ? `<p class="hint">Tu objetivo de <span class="num">${S.gph} g/h</span> ya está en ese rango.${short}</p>` : `<div class="row"><button type="button" class="btn small" data-act="gph-suggest" data-v="${sg.mid}">Aplicar <span class="num">${sg.mid} g/h</span></button></div>${short ? `<p class="hint">${short.trim()}</p>` : ''}`}</div>`;
+};
 function retime() {
   const P = S.track.points, base = dwellsNow(), weather = () => (S.wx && S.wxKey === wxKeyNow() ? R.weatherAlong(S.samples, S.etas, S.wx) : null);
   // 1.º recorrido: solo las paradas que ya tienen su rato (bares, avituallamientos de carrera). Con él se deciden los rellenos.
@@ -196,6 +219,7 @@ function retime() {
   // 2.º recorrido (el que se ve): lo mismo más cada parada de relleno
   if (stops.length) { S.tl = R.timeline(P, R.paceTimeline(S.pace, [...base, ...stops], envFor(S.start))); S.etas = etasFor(S.start); S.along = weather(); }
   S.stopsKey = JSON.stringify(stops);
+  S.load = R.rideLoad(S.tl.seg, S.pace.ftp);   // kJ, NP e IF del tiempo que se ve (con paradas y viento si los hay)
   if (S.cursorD != null) S.tCursor = R.timeAt(P, S.tl.t, S.cursorD);   // el cursor de las gráficas sigue en el mismo km
 }
 const wxKeyNow = () => `${S.samples.map((q) => `${q.lat.toFixed(3)},${q.lon.toFixed(3)}`).join(';')}|${startOfDay(S.start)}`;
@@ -895,6 +919,7 @@ function ritmoHtml() {
     <p class="mono-s num">CdA ${bp.cda.toFixed(2)} · Crr ${bp.crr.toFixed(4)} · bajada máx. ${bp.vmax} km/h</p>
     <label class="pf pf-wide"><span class="pf-l">Intención del día</span><select data-intent aria-describedby="intent-line">${Object.entries(R.INTENTS).map(([k, v]) => `<option value="${k}" ${p.intent === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>
     <p class="intent-line num" id="intent-line">Llano ${w.flat} W · subida ${w.climb} W · bajada ${w.down} W</p>
+    ${loadHtml()}
     ${custom ? `<div class="pace-grid pace-3">${num('pFlat', 'Llano', 'W', 60, 500)}${num('pClimb', 'Subida', 'W', 60, 600)}${num('pDown', 'Bajada', 'W', 20, 400)}</div>` : ''}
     <label class="check"><input type="checkbox" data-drift-on ${p.drift.on ? 'checked' : ''}> Deriva de fatiga: menos vatios al final</label>
     ${p.drift.on ? `<div class="pace-grid pace-3">${dnum('pct', 'Baja', '%', 1, 30)}${dnum('afterH', 'Desde', 'h', 0.5, 24, 0.5)}${dnum('afterKm', 'o km', 'km', 10, 1000)}</div>` : ''}
@@ -2704,6 +2729,8 @@ function hrText(r) {
   if (r.kind === 'start') { ttl = 'Salida'; det = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'Sin bidones'; }
   else if (r.kind === 'climb-start') {
     ttl = `Subida ${no} · ${R.catLabel(r.cat)}${nm}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`;
+    const cw = R.climbWatts(S.track.points, S.tl.seg, climb);
+    if (cw !== null) det += ` · <span class="num">${int(cw)} W${ftpShown() && S.pace.ok?.ftp && S.pace.ftp > 0 ? ` · ${int((cw / S.pace.ftp) * 100)} % FTP` : ''}</span>`;
     if (r.wall) det += ` · incluye ${wallLen(r.wall.length)} al ${pct(r.wall.avg)} en el km ${km(r.wall.d)}${r.wall.more > 0 ? ` y ${r.wall.more} tramo${r.wall.more === 1 ? '' : 's'} más` : ''}`;
   }
   else if (r.kind === 'wall') { ttl = `Muro ${pct(r.avg)}`; det = [wallLen(r.length), r.max > r.avg + 0.005 ? `máx. ${pct(r.max)}` : '', r.n > 1 ? `${r.n} tramos` : ''].filter(Boolean).join(' · '); }
@@ -2808,6 +2835,7 @@ function fuelHtml(tomas) {
     <div class="row fsub-all">${foldBtns('fsub-all', 'bloques')}</div>
     ${planHtml}
     ${FA('hidratos', 'Hidratos por hora', true, !planOn, `${S.gph} g/h`, 'Ajustes del plan')}
+    ${carbHtml()}
     <div class="opts">${opts.map(([v, a, b]) => `<button data-gph="${v}" class="${S.gph === v ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}
       <button data-act="gph-manual" class="${![40, 80, 100].includes(S.gph) ? 'on' : ''}"><b>Manual</b><small>${![40, 80, 100].includes(S.gph) ? `${S.gph} g/h` : 'Tu cantidad'}</small></button></div>
     <p class="hint info" data-info="tactica">Un toque y el plan se rehace: tomas, bebida y bidones. El sodio sale de la temperatura de la ruta, no de la intensidad.</p>
@@ -3988,6 +4016,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'risk-off') { (S.riskOff ||= {})[b.dataset.id] = b.dataset.l; update(); }
   else if (act === 'qv-open') openQuick(b);
   else if (act === 'er-open') { e.preventDefault(); enrutaEnter(b); }
+  else if (act === 'gph-suggest') { const v = +b.dataset.v; if (v > 0 && v <= 200 && keepOwn()) { S.gph = v; fuel().tomas = null; update(); } }
   else if (act === 'er-exit') erLeave();
   else if (act === 'qv-close') document.getElementById('qv')?.close();
   else if (act === 'qv-gps') { if (QV.gps && QV.gps.want) qvGpsStop(true); else qvGpsStart(); renderQuick(); }

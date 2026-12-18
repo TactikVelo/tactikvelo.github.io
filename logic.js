@@ -1528,6 +1528,54 @@ export function airEnv(samples, response, startMs) {
     return out;
   };
 }
+/**
+ * Carga de la salida a partir de `timeline(...).seg` (tiempo en marcha y vatios de pedal por tramo):
+ * kJ (≈ kcal gastadas), vatios medios, NP (media móvil de 30 s elevada a la 4.ª; las paradas no cuentan) e IF = NP / FTP.
+ * La media móvil se saca de la energía acumulada, no de muestrear tramos que duran menos de un segundo. `null` sin `seg`.
+ */
+export function rideLoad(seg, ftp = 0) {
+  if (!seg?.dt?.length) return null;
+  const n = seg.dt.length;
+  let kJ = 0, ms = 0;
+  for (let i = 0; i < n; i++) { kJ += (seg.w[i] * seg.dt[i]) / 1e6; ms += seg.dt[i]; }
+  if (!(ms > 0)) return null;
+  const secs = Math.floor(ms / 1000), E = new Float64Array(secs + 1);   // E[k] = julios acumulados al segundo k de marcha
+  let ct = 0, ce = 0, k = 1;
+  for (let i = 0; i < n && k <= secs; i++) {
+    const dt = seg.dt[i], w = seg.w[i];
+    while (k <= secs && k * 1000 <= ct + dt) { E[k] = ce + (w * (k * 1000 - ct)) / 1000; k++; }
+    ce += (w * dt) / 1000; ct += dt;
+  }
+  let np = (kJ * 1000) / (ms / 1000);
+  if (secs >= 30) {
+    let acc = 0;
+    for (let j = 30; j <= secs; j++) { const a = (E[j] - E[j - 30]) / 30; acc += a ** 4; }
+    np = (acc / (secs - 29)) ** 0.25;
+  }
+  const avgW = (kJ * 1000) / (ms / 1000);
+  return { kJ, avgW, np, if: ftp > 0 ? np / ftp : null, movingMs: ms };
+}
+/** Hidratos que sugiere cada intención (g/h): z2 50–60, tempo 70–80, sweet spot y competición 85–100+. `mid` es lo que aplica el botón. */
+export const CARB_BANDS = { z2: { lo: 50, hi: 60, mid: 55 }, tempo: { lo: 70, hi: 80, mid: 75 }, sweet: { lo: 85, hi: 100, mid: 90, plus: true }, race: { lo: 85, hi: 100, mid: 95, plus: true } };
+/**
+ * Sugerencia de g/h para un ritmo: por su intención; «Personalizado» solo si hay FTP confirmado, y entonces por el IF
+ * (< 0,70 como Z2, < 0,85 como Tempo, si no como Sweet Spot). `null` si no se puede decir (falta el FTP o la carga).
+ */
+export function carbSuggest(pace, load) {
+  const p = pace || {};
+  if (CARB_BANDS[p.intent]) return { ...CARB_BANDS[p.intent], intent: p.intent };
+  if (p.intent !== 'custom' || !p.ok?.ftp || !load || !Number.isFinite(load.if)) return null;
+  const key = load.if < 0.7 ? 'z2' : load.if < 0.85 ? 'tempo' : 'sweet';
+  return { ...CARB_BANDS[key], intent: key, byIF: true };
+}
+/** Vatios medios (de pedal) en un puerto: media de los tramos entre su inicio y su cima, ponderada por el tiempo en marcha. `null` sin `seg`. */
+export function climbWatts(points, seg, c) {
+  if (!seg?.dt?.length || !points?.length || !c) return null;
+  const a = Math.max(0, indexAt(points, c.start) - 1), b = Math.min(seg.dt.length - 1, Math.max(a, indexAt(points, c.end) - 1));
+  let e = 0, t = 0;
+  for (let i = a; i <= b; i++) { e += seg.w[i] * seg.dt[i]; t += seg.dt[i]; }
+  return t > 0 ? e / t : null;
+}
 /** Ritmo guardado antes (velocidad media o vatios sueltos) o incompleto → ritmo con FTP/perfil. Una media pasa a vatios
  *  en dos puntos (llano y subida del 5 %) para conservar a la vez la velocidad en llano y el tiempo en las subidas de antes;
  *  la bajada usa los vatios de llano. Es el ritmo de la persona: el tiempo casi no cambia hasta que ponga su FTP. */

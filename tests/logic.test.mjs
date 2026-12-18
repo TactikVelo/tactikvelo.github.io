@@ -2265,3 +2265,66 @@ test('timeline: varias paradas desordenadas se suman en el orden de entrada y da
   assert.deepEqual(x.t.dw.map((w) => w.d), [10000, 20000, 30000], 't.dw sale ordenado por distancia');
   assert.ok(Math.abs(x.total - (R.timeline(a.points, { ...opts }).total + 23 * 60000)) < 1e-6, 'las tres paradas suman 23 min');
 });
+
+// ---- Carga de la salida y nutrición (fase 3) ----
+test('timeline guarda por tramo el tiempo en marcha y los vatios de pedal; solo en modo potencia', () => {
+  const a = llano(), tl = R.timeline(a.points, { ...opts, pFlat: 180 });
+  assert.equal(tl.seg.dt.length, a.points.length - 1);
+  assert.ok(Math.abs(tl.seg.dt.reduce((x, y) => x + y, 0) - tl.moving) < 1e-3, 'suma el tiempo en marcha');
+  assert.ok(tl.seg.w.every((w) => w === 180), 'en llano pedalea los vatios del perfil');
+  assert.equal(R.timeline(a.points, { mode: 'speed', flatKmh: 27 }).seg, undefined);
+  // con paradas el tiempo en marcha no las cuenta
+  const par = R.timeline(a.points, { ...opts, pFlat: 180, dwells: [{ d: 10000, min: 20 }], stopsMin: 10 });
+  assert.ok(Math.abs(par.seg.dt.reduce((x, y) => x + y, 0) - par.moving) < 1e-3);
+});
+test('rideLoad: potencia constante → kJ = vatios × tiempo y NP = esa potencia; con vatios variables NP supera la media', () => {
+  const a = llano(), tl = R.timeline(a.points, { ...opts, pFlat: 180 }), L = R.rideLoad(tl.seg, 250);
+  assert.ok(Math.abs(L.kJ - (180 * tl.moving) / 1e6) < 0.01, `${L.kJ}`);
+  assert.ok(Math.abs(L.np - 180) < 0.5 && Math.abs(L.avgW - 180) < 0.01 && Math.abs(L.if - 180 / 250) < 0.01, JSON.stringify(L));
+  const m = perfil(40, (k) => 300 + 150 * Math.sin(k / 3)), tm = R.timeline(m.points, { ...opts, pFlat: 150, pClimb: 280, pDown: 40 }), M = R.rideLoad(tm.seg, 250);
+  assert.ok(M.np > M.avgW + 3, `NP ${M.np} > media ${M.avgW}`);
+  assert.equal(R.rideLoad(undefined, 250), null);
+  assert.equal(R.rideLoad({ dt: new Float64Array(0), w: new Float32Array(0) }, 250), null);
+  const corto = R.rideLoad({ dt: Float64Array.of(10000), w: Float32Array.of(200) }, 0);   // menos de 30 s: NP = la media
+  assert.equal(corto.np, 200); assert.equal(corto.if, null);
+});
+test('rideLoad: tramos de duración desigual dan lo mismo que la potencia constante', () => {
+  const dt = Float64Array.of(400, 2500, 130, 9000, 700, 60000), w = Float32Array.of(200, 200, 200, 200, 200, 200);
+  const L = R.rideLoad({ dt, w }, 250);
+  assert.ok(Math.abs(L.np - 200) < 1e-6 && Math.abs(L.kJ - (200 * 72730) / 1e6) < 1e-6, JSON.stringify(L));
+});
+test('timeline: en una bajada topada por vmax se pedalea menos que el perfil (nunca negativo); en una rampa durísima no se infla', () => {
+  const baja = perfil(10, (k) => 1200 - k * 110), tb = R.timeline(baja.points, { ...opts, pDown: 100 });
+  assert.ok(Math.min(...tb.seg.w) >= 0 && Math.max(...tb.seg.w) <= 100.001, 'a lo sumo los vatios de bajada del perfil');
+  assert.ok(tb.seg.w.some((w) => w < 100), 'topada por la velocidad máxima: pedalea menos');
+  const sube = perfil(2, (k) => 300 + k * 260), ts = R.timeline(sube.points, { ...opts, pClimb: 220 });
+  assert.ok(ts.seg.w.every((w) => Math.abs(w - 220) < 0.01), 'con vmin se cuenta el nominal');
+  // con viento de cola y densidad la bajada topada usa la física del tramo
+  const tv = R.timeline(baja.points, { ...opts, pDown: 100, envAt: () => ({ wind: -6, rho: 1.1 }) });
+  assert.ok(Math.min(...tv.seg.w) >= 0 && Math.max(...tv.seg.w) <= 100.001);
+});
+test('carbSuggest: bandas por intención; «Personalizado» solo con FTP confirmado y por el IF', () => {
+  assert.deepEqual([R.carbSuggest({ intent: 'z2' }).lo, R.carbSuggest({ intent: 'z2' }).hi, R.carbSuggest({ intent: 'z2' }).mid], [50, 60, 55]);
+  assert.deepEqual([R.carbSuggest({ intent: 'tempo' }).lo, R.carbSuggest({ intent: 'tempo' }).hi, R.carbSuggest({ intent: 'tempo' }).mid], [70, 80, 75]);
+  const sw = R.carbSuggest({ intent: 'sweet' }), rc = R.carbSuggest({ intent: 'race' });
+  assert.deepEqual([sw.lo, sw.hi, sw.mid, sw.plus, rc.mid], [85, 100, 90, true, 95]);
+  assert.equal(R.carbSuggest({ intent: 'custom', ok: { ftp: false } }, { if: 0.9 }), null, 'sin FTP no inventa');
+  assert.equal(R.carbSuggest({ intent: 'custom', ok: { ftp: true } }, null), null);
+  assert.equal(R.carbSuggest({ intent: 'custom', ok: { ftp: true } }, { if: 0.6 }).intent, 'z2');
+  assert.equal(R.carbSuggest({ intent: 'custom', ok: { ftp: true } }, { if: 0.8 }).intent, 'tempo');
+  assert.equal(R.carbSuggest({ intent: 'custom', ok: { ftp: true } }, { if: 0.95 }).intent, 'sweet');
+  assert.equal(R.carbSuggest(undefined, null), null);
+});
+test('climbWatts: media de los vatios del puerto, con la deriva por tiempo en marcha y no por la hora de reloj', () => {
+  const a = perfil(40, (k) => (k < 10 ? 300 : k < 20 ? 300 + (k - 10) * 60 : 900)), c = { start: 10000, end: 20000 };
+  const base = { ...opts, pFlat: 150, pClimb: 280, pDown: 60 };
+  const tl = R.timeline(a.points, base), w = R.climbWatts(a.points, tl.seg, c);
+  assert.ok(Math.abs(w - 280) < 5, `${w}`);
+  assert.equal(R.climbWatts(a.points, undefined, c), null);
+  // deriva a las 30 min en marcha: con 40 min de paradas antes del puerto el puerto es de piernas cansadas solo si ya llevan 30 min pedaleando
+  const dr = { f: 0.9, afterMs: 30 * 60000, afterM: 0 };
+  const conParada = R.timeline(a.points, { ...base, drift: dr, dwells: [{ d: 2000, min: 40 }] });
+  const sinParada = R.timeline(a.points, { ...base, drift: dr });
+  assert.ok(Math.abs(R.climbWatts(a.points, conParada.seg, c) - R.climbWatts(a.points, sinParada.seg, c)) < 0.5, 'las paradas no adelantan la fatiga');
+  assert.ok(R.climbWatts(a.points, sinParada.seg, c) < w - 5, 'cansado pedalea menos');
+});
