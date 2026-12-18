@@ -2518,3 +2518,12 @@ export function skySummary(along) {
   const whole = !!best && Number.isFinite(first) && best.t0 <= first && best.t1 >= last;
   return { word, clouds, uv: uv === null ? null : Math.round(uv), sunny: clouds < 50, sun: best && best.t1 - best.t0 >= 20 * 60000 ? { ...best, whole } : null };
 }
+
+/** Por qué conviene otra hora de salida: solo lo que de verdad mejora (km de viento de cara, lluvia máxima, minutos de noche). */
+export function startReasons(a, b) {
+  const out = [], save = a.headKm - b.headKm;
+  if (save >= 1) out.push(`${Math.round(save)} km menos de viento de cara`);
+  if (a.rain - b.rain >= 10) out.push(`lluvia del ${Math.round(a.rain)} al ${Math.round(b.rain)} %`);
+  if (a.dark - b.dark >= 15) out.push(`${Math.round(a.dark - b.dark)} min menos de noche`);
+  return out.length ? out.slice(0, 2) : ['condiciones algo mejores'];
+}

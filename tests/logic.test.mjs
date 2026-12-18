@@ -2067,3 +2067,10 @@ test('skySummary: media de nubes de día, palabra, UV máximo y el tramo más la
   // un tramo de menos de 20 min no cuenta
   assert.equal(R.skySummary([w(90, 9), w(10, 10), w(90, 10.2)]).sun, null);
 });
+
+test('startReasons solo cuenta lo que mejora de verdad', () => {
+  assert.deepEqual(R.startReasons({ headKm: 30, rain: 20, dark: 0 }, { headKm: 12, rain: 20, dark: 0 }), ['18 km menos de viento de cara']);
+  assert.deepEqual(R.startReasons({ headKm: 10, rain: 60, dark: 40 }, { headKm: 10, rain: 20, dark: 0 }), ['lluvia del 60 al 20 %', '40 min menos de noche']);
+  assert.deepEqual(R.startReasons({ headKm: 30, rain: 60, dark: 40 }, { headKm: 10, rain: 20, dark: 0 }).length, 2);
+  assert.deepEqual(R.startReasons({ headKm: 10.4, rain: 15, dark: 10 }, { headKm: 10, rain: 10, dark: 0 }), ['condiciones algo mejores']);
+});

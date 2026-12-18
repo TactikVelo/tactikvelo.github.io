@@ -102,6 +102,7 @@ const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   pin: 'M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   panel: 'M3 5h18v14H3zM3 13h18M9.5 16.5h5',
+  reverse: 'M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
   locate: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   peak: 'M3 19l6.5-12 4 7 2.5-4L21 19z',
   warn: 'M12 4l9 16H3zM12 10v4M12 17v.01',
@@ -617,22 +618,36 @@ const windOf = (st) => ({ st, ...R.windKm(S.samples.map((q) => q.d), st === S.st
 
 /** Par de botones «Plegar / Abrir» con chevrón de trazo fino (sin subrayados). */
 const foldBtns = (act, what) => `<span class="foldbtns" role="group" aria-label="Plegar o abrir ${what}"><button type="button" data-act="${act}" data-v="0">${ic('chevup')}<span>Plegar ${what}</span></button><button type="button" data-act="${act}" data-v="1">${ic('chevdn')}<span>Abrir ${what}</span></button></span>`;
-/** Sugerencia de hora de salida: la mejor del día con la previsión ya cargada (sin red). Se guarda por clave para no recalcular 96 salidas en cada repintado. */
-let SUG = { k: '', v: null };
-function startSuggestion() {
+/** Estado de «Mejor hora»: la misma hora que recomienda el diálogo (`bestOfDay`), con la previsión ya cargada (sin red).
+ *  Estados: loading · better (hay una hora mejor) · best (ya sales a la mejor) · out (la previsión no llega a ese día) · late (ese día ya no cabe) · error.
+ *  Se guarda entera por clave para no recalcular 96 salidas en cada repintado; la clave incluye los puntos (sentido y tramo), el ritmo y la previsión. */
+let BHS = { k: '', v: null };
+function bestHourState() {
+  if (S.wxErr) return { s: 'error' };
   const first = Array.isArray(S.wx) ? S.wx[0] : S.wx;
-  if (!first?.hourly?.time?.length || !S.samples || !S.tl) return null;
-  const day = startOfDay(S.start), k = [S.id, S.start, S.tl.total, first.hourly.time.length, first.hourly.time[0]].join('|');
-  if (SUG.k === k) return SUG.v;
-  let v = null;
+  if (!first?.hourly?.time?.length || !S.samples || !S.tl) return { s: 'loading' };
+  const times = first.hourly.time, last = times[times.length - 1] * 1000, day = startOfDay(S.start);
+  const k = [S.id, S.start, S.tl.total, wxKeyNow(), times.length, times[0], S.along ? 1 : 0].join('|');
+  if (BHS.k === k) return BHS.v;
+  let v;
   try {
-    const best = bestOfDay(day);
-    if (best && Math.abs(best.st - S.start) >= 900000) {
-      const a = windOf(S.start), b = windOf(best.st), save = Math.max(0, (a.head - b.head) / 1000);
-      v = { st: best.st, save };
+    if (day + S.tl.total > last) v = { s: 'out' };
+    else {
+      const best = bestOfDay(day);
+      if (!best) v = { s: 'late' };
+      else {
+        const wA = S.along || R.weatherAlong(S.samples, etasFor(S.start), S.wx), dA = darkMinutes(S.start, S.start + S.tl.total);
+        if (Math.abs(best.st - S.start) < 900000 || R.departureScore(wA, dA) <= best.score + 0.01) v = { s: 'best' };
+        else {
+          const wB = R.weatherAlong(S.samples, etasFor(best.st), S.wx), dB = darkMinutes(best.st, best.st + S.tl.total);
+          const ds = S.samples.map((q) => q.d), A = R.windKm(ds, wA, S.track.distance), B = R.windKm(ds, wB, S.track.distance);
+          const rain = (w) => Math.max(0, ...w.map((x) => x.rainProb ?? 0));
+          v = { s: 'better', st: best.st, why: R.startReasons({ headKm: A.head / 1000, rain: rain(wA), dark: dA }, { headKm: B.head / 1000, rain: rain(wB), dark: dB }) };
+        }
+      }
     }
-  } catch { v = null; }
-  SUG = { k, v }; return v;
+  } catch { v = { s: 'error' }; }
+  BHS = { k, v }; return v;
 }
 function windBlock(day) {
   const cands = windCands(day);
@@ -900,7 +915,7 @@ function renderPlan() {
       <div class="chiprow seg mini chips" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
-      <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button></div>
+      <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button><button type="button" class="btn small" data-act="reverse" aria-label="Invertir el sentido de la ruta">${ic('reverse')}<span>Invertir sentido</span></button></div>
       </div>
     </details>
     <details class="card2 sub fsub" id="profbox" data-sec="subperfil" ${isOpen('subperfil', true) ? 'open' : ''}>
@@ -1089,35 +1104,40 @@ function renderTop() {
       </div>`;
   // un veredicto que no es «GO» no se esconde en la otra pestaña: una línea con su color lleva a ella
   const vmini = tab === 'ruta' && v && v.level !== 'go' ? `<button type="button" class="vmini ${v.level}" data-toptab="tiempo" aria-label="${esc(v.label)}: ver el detalle en Tiempo y avisos"><b class="vlabel">${esc(v.label)}</b><span class="vline">${esc(v.line || '')}</span><span class="vmore" aria-hidden="true">›</span></button>` : '';
-  const g = startSuggestion();
   const panelRuta = `
       ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
       ${gridRuta}
       ${vmini}
       <details class="ritmo" data-sec="ritmo3" ${S.open.ritmo3 === true ? 'open' : ''}><summary><span class="eyebrow">Ritmo</span><b>Cambiar ritmo</b></summary><div class="ritmo-body">${ritmoHtml()}</div></details>
-      <div class="depart" role="group" aria-label="Ajustar la salida">
-        <button type="button" class="rb" data-act="shift" data-min="-15">−15</button><button type="button" class="rb" data-act="shift" data-min="15">+15</button><button type="button" class="rb" data-act="best">Mejor hora</button><button type="button" class="rb" data-act="reverse">Invertir</button>${PACING_URL ? `<button type="button" class="rb pacing-go" data-act="to-pacing">Pacing</button>` : ''}
-      </div>`;
+`;
   const panelTiempo = `
       ${gridTiempo}
       ${verdictHtml()}
       ${riskHtml()}
-      ${g ? `<p class="sugst"><span class="sg-t"><span class="eyebrow">Sugerencia</span><b class="num">Salir a las ${hm(g.st)}</b><small>${g.save >= 5 ? `${int(g.save)} km menos de viento de cara` : 'menos viento y lluvia'}</small></span><span class="sg-b"><button type="button" class="rb" data-act="best">Ver horas</button><button type="button" class="rb ap" data-act="best-apply" data-st="${g.st}">Aplicar</button></span></p>` : ''}
       <p class="tp-more"><button type="button" class="linkbtn" data-act="goto" data-to="sec-resumen">Hora a hora en la sección 01</button></p>`;
   const tabBtn = (id, label, extra, aria) => `<button type="button" role="tab" id="tt-${id}" class="${tab === id ? 'on' : ''}" data-toptab="${id}" aria-selected="${tab === id}" aria-controls="tp-${id}" tabindex="${tab === id ? 0 : -1}"${aria ? ` aria-label="${aria}"` : ''}>${label}${extra}</button>`;
-  document.getElementById('top').innerHTML = `
+  const bh = bestHourState();
+  const BH_TXT = { loading: ['…', 'calculando con la previsión'], best: [hm(S.start), 'Ya sales a la mejor hora'], out: ['—', 'La previsión aún no llega a ese día'], late: ['—', 'Ese día ya no da tiempo a hacerla con la previsión'], error: ['—', 'Sin previsión'] };
+  const [bhMain, bhSub] = bh.s === 'better' ? [hm(bh.st), bh.why.join(' · ')] : BH_TXT[bh.s];
+  const besth = `<div class="besth" role="group" aria-label="Mejor hora de salida"><span class="bh-t"><span class="eyebrow">Mejor hora</span><b class="num">${bhMain}</b><small>${esc(bhSub)}</small></span><span class="bh-b"><button type="button" class="rb" data-act="best">Ver horas</button>${bh.s === 'better' ? `<button type="button" class="rb ap" data-act="best-apply" data-st="${bh.st}">Aplicar</button>` : ''}</span></div>`;
+  const VIEW_D = { sencilla: 'Resumen, mapa y perfil. Sin gráficas del tiempo, avituallamiento ni exportar.', rapida: 'Con avituallamiento resumido: sin gráficas del tiempo ni ajustes finos de comida.', completa: 'Todo: gráficas del tiempo, avituallamiento al detalle, exportar y comparar.' };
+  const vbtn = (k, l) => `<button type="button" data-view="${k}" class="${S.view === k ? 'on' : ''}" aria-pressed="${S.view === k}">${l}</button>`;
+  const topEl = document.getElementById('top'), ae = document.activeElement;
+  const keep = ae && topEl.contains(ae) ? (ae.dataset.view ? `[data-view="${ae.dataset.view}"]` : ae.dataset.toptab ? `[data-toptab="${ae.dataset.toptab}"]` : ae.dataset.act ? `[data-act="${ae.dataset.act}"]` : null) : null;
+  topEl.innerHTML = `
     <div class="brief">
       <p class="eyebrow">${dayShort(S.start)}</p>
       <h2 class="bt"><span class="bt-n">${esc(S.name)}</span></h2>
+      ${besth}
       <div class="toptabs" role="tablist" aria-label="Resumen de la salida">
         ${tabBtn('ruta', 'Ruta', '')}
         ${tabBtn('tiempo', 'Tiempo y avisos', RL.length ? `<b class="tt-n ${badN ? 'bad' : 'warn'}">${RL.length}</b>` : '', RL.length ? `Tiempo y avisos, ${RL.length} ${RL.length === 1 ? 'aviso' : 'avisos'}${badN ? ', con peligros' : ''}` : '')}
       </div>
       <div class="tp" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${tab === 'ruta' ? panelRuta : panelTiempo}</div>
       <div class="qvrow"><button type="button" class="btn block qv-go" data-act="qv-open">Vista rápida</button><button type="button" class="btn block qv-go" data-act="er-open">En ruta</button></div>
-      <div class="bfoot"><div class="seg" id="view"><button data-view="sencilla" class="${S.view === 'sencilla' ? 'on' : ''}">Sencilla</button><button data-view="rapida" class="${S.view === 'rapida' ? 'on' : ''}">Rápida</button><button data-view="completa" class="${S.view === 'completa' ? 'on' : ''}">Completa</button></div>
-        ${foldBtns('sec-all', 'todo')}</div>
+      <div class="vsel" role="group" aria-labelledby="vsel-t" aria-describedby="vsel-d"><p class="eyebrow" id="vsel-t">¿Qué TactikVelo quieres?</p><div class="seg" id="view">${vbtn('sencilla', 'Sencilla')}${vbtn('rapida', 'Rápida')}${vbtn('completa', 'Completa')}</div><p class="vsel-d" id="vsel-d">${VIEW_D[S.view] || VIEW_D.completa}</p></div>
     </div>`;
+  if (keep) (topEl.querySelector(keep) || (keep.includes('best-apply') ? topEl.querySelector('[data-act="best"]') : null))?.focus();
 }
 
 function hardest() {
@@ -3997,7 +4017,7 @@ document.addEventListener('click', async (e) => {
     try { localStorage.setItem('pacing-route', JSON.stringify({ name: S.name || 'Mi ruta', pts: R.decimate(S.track.points, 3500) })); } catch { return toast('No se pudo pasar la ruta a Pacing'); }
     location.href = `${PACING_URL}?de=ruta`;
   }
-  else if (act === 'reverse') { SMART_UNDO = null; const off = S.range ? S.range[0] : 0, flip = (d) => S.full.distance - (d + off); SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.cursorD = null; S.tCursor = null; S.reversed = !S.reversed; if (S.fuel?.avoid) S.fuel.avoid = S.fuel.avoid.map(flip); for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || r.font || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: flip(w.d) })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
+  else if (act === 'reverse') { if (S.range && !confirm('Invertir el sentido quita el tramo que has elegido. ¿Seguir?')) return; SMART_UNDO = null; const off = S.range ? S.range[0] : 0, flip = (d) => S.full.distance - (d + off); SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.cursorD = null; S.tCursor = null; S.reversed = !S.reversed; if (S.fuel?.avoid) S.fuel.avoid = S.fuel.avoid.map(flip); for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || r.font || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: flip(w.d) })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
   else if (act === 'addwp') setAdding(true);
   else if (act === 'cancelwp') setAdding(false);
   else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Rellenarás en ese avituallamiento'); } }
