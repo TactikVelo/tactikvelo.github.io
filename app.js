@@ -287,7 +287,7 @@ function gearHtml() {
 function clothingHtml() {
   const t = clothTips();
   if (!t.length) return '';
-  return `<div class="cloth"><div class="lbl">Qué ponerse</div><ul class="tips">${t.map((x) => `<li class="tip ${x.level}"><b>${esc(x.title)}</b><small class="muted num">${x.d > 0 ? `km ${km(x.d)} · ` : ''}${hm(x.ms)}</small><p>${esc(x.text)}</p></li>`).join('')}</ul><p class="hint">Orientativo: ajústalo a lo friolero o caluroso que seas.</p></div>`;
+  return `<div class="cloth"><div class="lbl">Qué ponerse</div><ul class="tips">${t.map((x) => `<li class="tip ${x.level}"><b>${esc(x.title)}</b><small class="muted num">${x.d > 0 ? `km ${km(x.d)} · ` : ''}${hm(x.ms)}</small><p>${esc(x.text)}</p></li>`).join('')}</ul><p class="hint info" data-info="cloth-orient">Orientativo: ajústalo a lo friolero o caluroso que seas.</p></div>`;
 }
 /** Aviso cuando la previsión que se ve es la guardada (sin cobertura o mientras llega la nueva). */
 const wxStaleNote = () => {
@@ -3505,7 +3505,7 @@ function renderQuick() {
   const invQ = S.feeding ? invData() : null, cl = clothTips();
   const gk = gearItems(), gearKey = gk.meteo.filter((x) => x.crit && !gk.st.done[x.id]);
   const gearHtmlQ = gearKey.length ? `<p class="qv-line qv-gear"><b>Equipo clave</b> · ${gearKey.map((x) => esc(x.label)).join(' · ')} <button type="button" class="linkbtn" data-act="gear-go">Ver la lista</button></p>` : '';
-  const clothHtml = cl.length ? `<details class="qv-d" data-qk="cloth" ${QVS.cloth ? 'open' : ''}><summary>Qué ponerse</summary>${cl.map((x) => `<p class="qv-line"><b>${esc(x.title)}</b>${x.d > 0 ? ` · km ${km(x.d)}` : ''} · ${hm(x.ms)}<br>${esc(x.text)}</p>`).join('')}</details>` : '';
+  const briefHtml = cl.length || gearHtmlQ ? `<section class="qv-brief" aria-label="Qué ponerse">${cl.length ? clothingHtml() : ''}${gearHtmlQ}</section>` : '';
   const packHtml = invQ && (invQ.pockets.length || invQ.bike.bottles.length) ? `<details class="qv-d" data-qk="pack" ${QVS.pack ? 'open' : ''}><summary>Qué llevas</summary>${invHtml(invQ, true)}${tot ? water : ''}</details>` : '';
 
   const keep = dlg.querySelector('.qv-body')?.scrollTop || 0;
@@ -3515,6 +3515,7 @@ function renderQuick() {
 `, bodyH = `    <div class="qv-body">
       ${head}
       ${verdictHtml()}
+      ${briefHtml}
       ${banner}${gpsMsg}
       ${nowCard}
       ${totals}
@@ -3522,8 +3523,6 @@ function renderQuick() {
       ${road}
       <div class="qv-head"><h3>Tiempo</h3>${edit('sec-tiempo', 'el tiempo', 'wx')}</div>
       ${wxHtml}
-      ${gearHtmlQ}
-      ${clothHtml}
       ${packHtml}
       ${geo ? '<div class="qv-foot"><p class="hint">Tu posición no sale del móvil ni se guarda.</p></div>' : ''}
     </div>

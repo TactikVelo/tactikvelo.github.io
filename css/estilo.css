@@ -981,3 +981,8 @@ details.info > summary::-webkit-details-marker { display: none; }
 details.info > summary::after { content: ""; position: absolute; inset: -8px; }
 details.info[open] > summary { background: var(--navy); border-color: var(--navy); color: #fff; }
 details.info > .info-body { margin: 0 0 .4rem; font-size: var(--fs-3); color: var(--muted); }
+
+/* Vista rápida: briefing de qué ponerse, a la vista (como en «Tiempo en la ruta») */
+.qv-brief { margin: .8rem 0 .4rem; }
+.qv-brief .cloth { margin: 0; }
+.qv-brief .qv-gear { margin: .5rem 0 0; }
