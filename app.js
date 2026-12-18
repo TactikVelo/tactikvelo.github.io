@@ -3427,7 +3427,7 @@ function qvPick(dlg, body, mode) {
   best.classList.add('pick'); best.setAttribute('data-pick', `Punto elegido · km ${km(S.cursorD)}`);
   if (QV.jump && body) { QV.jump = false; body.scrollTop = Math.max(0, best.offsetTop - body.clientHeight / 3); }
 }
-const QVS = { wx: false, pack: false, cloth: false, all: false }; // plegables abiertos: se conservan al repintar
+const QVS = { wx: false, pack: false, cloth: false, risk: false, all: false }; // plegables abiertos: se conservan al repintar
 function renderQuick() {
   const dlg = ensureQuick();
   if (!S.track || !S.tl) return;
@@ -3454,7 +3454,13 @@ function renderQuick() {
   const head = `<p class="qv-name"><b>${esc(S.name)}</b></p>
     <p class="qv-sum num">${hm(S.start)} → ${hm(end)} · ${dur(T)}</p>
     <p class="qv-line num">${km(S.track.distance)} km · +${int(S.track.gain)} m${ports.length ? ` · ${ports.length} puerto${ports.length === 1 ? '' : 's'} · ${int(portGain)} m en subida` : ''}</p>
-    ${risks.length || alerts.length ? `<ul class="qv-alerts">${risks.map((r) => `<li class="risk ${r.level}"><b>${r.level === 'bad' ? 'Peligro' : 'Aviso'}</b> ${esc(r.text)}${r.hint ? `<small>${esc(r.hint)}</small>` : ''}</li>`).join('')}${alerts.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}`;
+    ${(() => {
+      const bad = risks.filter((r) => r.level === 'bad').length, warn = risks.length - bad;
+      const chips = `${bad ? `<b class="rc bad">${bad} peligro${bad === 1 ? '' : 's'}</b>` : ''}${warn ? `<b class="rc warn">${warn} aviso${warn === 1 ? '' : 's'}</b>` : ''}`;
+      const tags = alerts.length ? `<ul class="qv-alerts">${alerts.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : '';
+      const box = risks.length ? `<details class="riskbar qv-risk" data-qk="risk" data-lvl="${bad ? 'bad' : 'warn'}" ${QVS.risk ? 'open' : ''}><summary aria-label="Avisos de seguridad"><span class="rchips">${chips}</span><span class="rtop">${esc(risks[0].text)}</span></summary><ul class="risks">${risks.map((r) => `<li class="risk ${r.level}"><span class="rl"><b>${r.level === 'bad' ? 'Peligro' : 'Aviso'}</b> ${esc(r.text)}</span>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}</li>`).join('')}</ul></details>` : '';
+      return box + tags;
+    })()}`;
   const banner = wxStaleNote() + (qv.mode === 'during' && gpsD === null ? '<p class="qv-ban">En marcha · según el plan, no por GPS</p>' : qv.mode === 'after' ? '<p class="qv-ban">La salida ya ha terminado</p>' : '');
   const gpsMsg = !G ? '' : G.err ? `<p class="warn">${esc(G.err)}</p>` : !G.want ? ''
     : G.out ? `<p class="warn">${S.range ? 'Estás fuera del tramo elegido' : 'Estás fuera de la ruta'} (a ${int(G.offM)} m). Mientras, se sigue por el reloj.</p>`
