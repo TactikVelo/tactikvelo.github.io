@@ -925,7 +925,7 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 .er-handle i { display: block; width: 44px; height: 4px; background: var(--line-strong); border-radius: 2px; }
 .er-handle:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
 .er-osm { position: absolute; left: .6rem; font-size: .66rem; color: var(--muted); text-decoration: none; }
-.er-kpi { flex: none; padding: .1rem .8rem .25rem; font-size: .85rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.er-kpi { flex: none; padding: .1rem .8rem .25rem; font-size: clamp(.66rem, 3.4vw, .85rem); font-weight: 700; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .er-mini { flex: none; height: 44px; margin: 0 .8rem .4rem; touch-action: none; cursor: crosshair; }
 .er-mini svg { width: 100%; height: 44px; display: block; }
 .er-mfill { fill: var(--line); }

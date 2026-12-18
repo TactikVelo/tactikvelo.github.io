@@ -200,3 +200,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - Colapsado: línea de datos del km marcado (`R.kpiLine`) y un perfil mínimo arrastrable. Medio: gráficas apiladas. Expandido: la hoja de ruta de la vista rápida (`renderQuick` pinta en `#er-road` cuando el panel está abierto y `qvLive()` mantiene vivos el reloj, el GPS y la pantalla encendida).
 - `selectedKm` es `S.cursorD` y solo se escribe en `focusAt`. Desde el perfil mínimo y desde las filas de la hoja de ruta, el mapa se centra en el punto por encima del panel (`mapCenterOn`).
 - Dentro del modo no está el panel «Más» de capas (los cuatro chips sí) ni se tocan las secciones.
+
+## Tipografía
+- Títulos: Saira; texto: Inter; **cifras: JetBrains Mono** (`--mono`, fichero variable `fonts/jetbrains-mono-latin-wght-normal.woff2`, licencia OFL en `fonts/LICENSE-JetBrainsMono.txt`, tomado del paquete npm `@fontsource-variable/jetbrains-mono` 5.3.1). Los tres van en local y en la caché sin conexión (`sw.js`, `CACHE` = `tv-v7`).
+- Los lienzos de la ficha, la chuleta y las tiras usan Inter y Saira; ninguno dibuja con la monoespaciada.

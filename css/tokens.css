@@ -21,7 +21,7 @@
   --sh-1: none; --sh-2: none; --glow-volt: none; --glow-cyan: none;
   /* lenguaje «hoja de ruta»: el volt marca el track, los avituallamientos críticos y el objetivo (siempre como relleno con borde marino); el cian es meteorología; los controles son marino */
   --tick: #3F5500; --meteo: #006B82; --grid: #CBD5E1;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --fs-hero: clamp(2rem, 9.5vw, 2.6rem); --fs-eyebrow: .7rem; --track: .12em;
   --ease: cubic-bezier(.2, .8, .2, 1); --t-fast: 120ms; --t: 220ms;
 

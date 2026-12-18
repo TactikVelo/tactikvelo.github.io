@@ -2,6 +2,7 @@
 /* Tipografía local (sin servicios externos): Inter para el texto y Saira, ancha, para el logotipo y los números grandes. */
 @font-face { font-family: Inter; font-style: normal; font-weight: 100 900; font-display: swap; src: url(../fonts/inter-latin-wght-normal.woff2) format("woff2-variations"); }
 @font-face { font-family: Saira; font-style: normal; font-weight: 100 900; font-stretch: 50% 125%; font-display: swap; src: url(../fonts/saira-latin-wdth-normal.woff2) format("woff2-variations"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url(../fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2-variations"), url(../fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 html, body { max-width: 100%; overflow-x: clip; overscroll-behavior-y: contain; }
