@@ -229,7 +229,8 @@ const K_INV = (id) => `tv-inv-${id}`, K_POCKETS = 'tv-bolsillos';
 const pocketsOn = () => store.get(K_POCKETS, false) === true;
 function invData() {
   const tomas = S.feeding ? feeding() : [], picks = picksNow();
-  const stops = [...picks.map((x) => x.ms), ...tomas.filter((t) => t.items.some((i) => i.id === R.AVIT_FOOD.id)).map((t) => t.ms)].filter((x) => x > 0);
+  const F = fuel(), refHc = F.refillWith === 'igual' ? F.bottles.some((b) => !b.pick && b.hc > 0) : (foodsById()[F.refillWith]?.hc || 0) > 0;
+  const stops = [...picks.map((x) => x.ms), ...(S.feeding && refHc ? [...refillsNow().map((r) => r.ms), ...stationRefills().map((x) => x.ms)] : []), ...tomas.filter((t) => t.items.some((i) => i.id === R.AVIT_FOOD.id)).map((t) => t.ms)].filter((x) => x > 0);
   // lo que bebes de cada origen (al salir, recargas, bidones que coges): es lo que cuenta el plan de ingesta
   let drinkBySrc = null;
   if (S.feeding) {
@@ -252,9 +253,9 @@ function invHtml(inv, compact = false) {
   const t = inv.totals, bd = R.inventoryBreakdown(t), h = (n) => (n > 0 ? `${int(n)} g` : '0 g');
   const third = bd.gap ? ['Sin cubrir', h(bd.gap), 'no lo llevan tomas ni bidones', ' gap'] : bd.extra ? ['Te sobran', h(bd.extra), 'más que el objetivo', ''] : ['Sin cubrir', '0 g', 'todo cuadra', ''];
   const score = `<div class="score invscore" role="group" aria-label="Resumen de lo que llevas"><div class="sc"><span class="eyebrow">Llevas</span><b class="num">${h(t.hc)}</b><small>${int(t.na)} mg de sodio</small></div><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${h(t.objective)}</b><small>${t.stopHc ? `${h(t.stopHc)} en paradas` : `${S.gph} g/h`}</small></div><div class="sc${third[3]}"><span class="eyebrow">${third[0]}</span><b class="num">${third[1]}</b><small>${third[2]}</small></div></div>`;
-  const bar = bd.parts.length ? `<div class="invbar" role="img" aria-label="${esc(bd.parts.map((x) => `${x.label}: ${x.g} g`).join(', '))}">${bd.parts.map((x) => `<i class="ib-${x.key}" style="flex:${x.g} 1 0"></i>`).join('')}</div>
+  const bar = bd.parts.length ? `<div class="invbar" role="img" aria-label="${esc(bd.parts.map((x) => `${x.label}: ${x.g} g`).join(', '))}"${bd.drinkNote ? ` title="${esc(bd.drinkNote)}"` : ''}>${bd.parts.map((x) => `<i class="ib-${x.key}" style="flex:${x.g} 1 0"></i>`).join('')}</div>
     <ul class="invleg">${bd.parts.map((x) => `<li><i class="ib-${x.key}"></i>${esc(x.label)} <b class="num">${x.g} g</b></li>`).join('')}</ul>` : '';
-  const note = bd.note ? `<p class="hint num invnote">${esc(bd.note)}</p>` : ''
+  const note = bd.note ? `<p class="hint num invnote">${esc(bd.note)}</p>` : '';
   const dnote = bd.drinkNote && !compact ? `<p class="hint">${esc(bd.drinkNote)}</p>` : '';
   const toggle = compact ? '' : `<label class="check invtoggle"><input type="checkbox" data-inv-pockets ${inv.byPocket ? 'checked' : ''}> Organizar el maillot por bolsillos (izquierdo, derecho y central)</label>`;
   return `${score}${bar}${note}${dnote}${inv.warn ? `<p class="warn">${esc(inv.warn)}</p>` : ''}${(() => { const q = inv.plan; if (!q || q.tomas === q.carried) return ''; const w = [q.parada ? `${q.parada} se comen en paradas (te las dan allí)` : '', q.bebida ? `${q.bebida} son solo bebida` : ''].filter(Boolean).join(' y '); return `<p class="hint">El plan tiene ${q.tomas} tomas y ${q.carried} van en el maillot${w ? `: ${w}` : ''}.</p>`; })()}${toggle}<div class="invgrid">${zone(['bici', 'coger'], 'En la bici', 'bidones')}${inv.pockets.map((pk) => zone(pk.key, esc(pk.label.split(' · ')[0]), esc(pk.label.split(' · ')[1] || ''))).join('')}${zone('central', inv.byPocket ? 'Bolsillo central' : 'Recarga', 'sobres')}</div>${compact ? '' : '<p class="hint">Lo de las fuentes y el agua que coges va en «Bidones y agua». Si cambias una toma o un relleno, esta lista se rehace sola.</p>'}`;
@@ -3788,7 +3789,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'pack-copy') {
     const inv = invData(), strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
     const rows = invRows(inv), zn = { bici: 'En la bici', coger: 'Que coges', central: 'Bolsillo central' };
-    const out = [`Inventario de salida · ${S.name}`, `Total cargado: ${inv.totals.hc} g CHO · ${inv.totals.na} mg Na | Objetivo ruta: ${inv.totals.objective} g CHO`];
+    const out = [`Inventario de salida · ${S.name}`, `Total del plan: ${inv.totals.hc} g CHO · ${inv.totals.na} mg Na | Objetivo ruta: ${inv.totals.objective} g CHO`];
     for (const z of ['bici', 'coger', ...inv.pockets.map((pk) => pk.key), 'central']) {
       const l = rows.filter((r) => r.zone === z); if (!l.length) continue;
       const pk = inv.pockets.find((q) => q.key === z); out.push(`${pk ? pk.label : zn[z]}:`, ...l.map((r) => `- ${strip(r.text)}`));

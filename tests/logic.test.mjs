@@ -1495,14 +1495,14 @@ test('inventory: reparte las tomas en dos bolsillos con horas reales, sin avitua
   assert.ok(!all.some((x) => x.id === 'avit' || x.id === 'isot'));
   const gels = all.filter((x) => x.id === 'gel').reduce((a, x) => a + x.n, 0), bars = all.filter((x) => x.id === 'barrita').reduce((a, x) => a + x.n, 0);
   assert.equal(gels, 5); assert.equal(bars, 2); // nada se pierde
-  assert.equal(r.totals.hc, 120 + 5 * 30 + 2 * 45); // bidones + bolsillos
+  assert.equal(r.totals.hc, 120 + 5 * 30 + 2 * 45 + 3 * 20); // bidones + bolsillos + las 3 bebidas que van en tomas (el plan también las cuenta)
   assert.equal(r.totals.objective, 280);
   assert.equal(r.bike.bottles[0].n, 2);
 });
 test('inventory: aviso cuando lo cargado no llega al objetivo hasta el primer avituallamiento', () => {
   const tomas = [mt(30, [gel, 1])];
   const corto = R.inventory({ tomas, bottles: [{ n: 1, ml: 600, hc: 0, na: 0 }], totalMs: 3 * 3600000, gph: 60, firstStopMs: 90 * 60000 });
-  assert.equal(corto.totals.objectiveUp, 90); assert.match(corto.warn, /primer avituallamiento/);
+  assert.equal(corto.totals.objectiveUp, 90); assert.match(corto.warn, /primera parada o recarga/);
   const ok = R.inventory({ tomas: [mt(30, [gel, 3])], bottles: [], totalMs: 3 * 3600000, gph: 60, firstStopMs: 90 * 60000 });
   assert.equal(ok.warn, '');
   assert.equal(R.inventory({}).pockets.length, 0);
@@ -1958,4 +1958,27 @@ test('inventory con drinkBySrc cuenta recargas y bidones que coges, como el plan
   assert.deepEqual(bd.parts.map((x) => x.key), ['bici', 'recarga', 'coges', 'maillot']);
   assert.equal(sin.totals.refillHc, 0);
   assert.ok(R.inventoryBreakdown(sin.totals).parts.every((x) => !['recarga', 'coges'].includes(x.key)));
+});
+
+test('el inventario cuadra con fuelTotals: una toma de bebida, una recarga, un bidón que coges y una parada', () => {
+  const H = 3600000;
+  const gel = { id: 'gel', name: 'Gel', hc: 25, na: 50, kind: 'gel' }, isot = { id: 'isot', name: 'Bebida isotónica', hc: 30, na: 300, kind: 'bebida', ml: 500 };
+  const tomas = [
+    { ms: 0.5 * H, items: [{ id: 'gel', n: 2, food: gel }] },
+    { ms: 1.5 * H, items: [{ id: 'isot', n: 1, food: isot }] },
+    { ms: 2.5 * H, items: [{ id: R.AVIT_FOOD.id, n: 1, hc: 40, na: 0, food: { ...R.AVIT_FOOD, hc: 40 } }] },
+  ];
+  const by = { start: { hc: 120, na: 480 }, refill: { hc: 50, na: 300 }, pick: { hc: 29, na: 100 } };
+  const drink = { hcAt: () => 199, naAt: () => 880 };
+  const plan = R.fuelTotals(tomas, { gel, isot }, 4 * H, { gph: 80, drink });
+  const inv = R.inventory({ tomas, bottles: [{ n: 1, ml: 600, hc: 120, na: 480 }], totalMs: 4 * H, gph: 80, drinkBySrc: by });
+  assert.equal(inv.totals.hc + inv.totals.stopHc, Math.round(plan.hc));
+  assert.equal(inv.totals.tomaDrinkHc, 30);
+  assert.ok(R.inventoryBreakdown(inv.totals).parts.some((x) => x.key === 'bebida'));
+});
+
+test('el aviso de lo que cargas habla de lo cargado al salir y de la primera parada o recarga', () => {
+  const H = 3600000;
+  const r = R.inventory({ tomas: [], bottles: [{ n: 1, ml: 600, hc: 30, na: 0 }], totalMs: 4 * H, gph: 80, firstStopMs: 1.5 * H });
+  assert.match(r.warn, /^Al salir cargas 30 g de hidratos y hasta la primera parada o recarga necesitas 120 g\.$/);
 });

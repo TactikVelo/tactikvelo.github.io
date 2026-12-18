@@ -2200,11 +2200,14 @@ export function inventory({ tomas = [], bottles = [], picks = [], sachets = null
   const dr = drinkBySrc && typeof drinkBySrc === 'object' ? drinkBySrc : null;
   const dg = (o, k) => Math.max(0, Number(dr?.[o]?.[k]) || 0);
   const bikeUse = dr ? dg('start', 'hc') : bikeHc, refillHc = dr ? dg('refill', 'hc') : 0, pickHc = dr ? dg('pick', 'hc') : 0;
-  const allHc = Math.round(bikeUse + refillHc + pickHc + pocketHc);
-  const allNa = Math.round((dr ? dg('start', 'na') + dg('refill', 'na') + dg('pick', 'na') : bikeNa) + pocketNa);
+  // una toma que es una bebida (isotónica, energética) también suma: el plan la cuenta aunque no vaya en bolsillo ni en bidón
+  const drinkToma = (tomas || []).flatMap((tk) => tk.items || []).filter((it) => it.id !== AVIT_FOOD.id && asFood(it).kind === 'bebida' && it.n > 0);
+  const tomaDrinkHc = drinkToma.reduce((a, it) => a + (asFood(it).hc || 0) * it.n, 0), tomaDrinkNa = drinkToma.reduce((a, it) => a + (asFood(it).na || 0) * it.n, 0);
+  const allHc = Math.round(bikeUse + refillHc + pickHc + pocketHc + tomaDrinkHc);
+  const allNa = Math.round((dr ? dg('start', 'na') + dg('refill', 'na') + dg('pick', 'na') : bikeNa) + pocketNa + tomaDrinkNa);
   const warn = gph > 0 && loaded < objectiveUp * 0.9
-    ? `Con lo que llevas cubres ${loaded} g de hidratos y hasta ${hasPart ? 'el primer avituallamiento' : 'la meta'} necesitas ${objectiveUp} g.` : '';
-  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], plan: { tomas: all.length, carried: solid.length, ...skipped }, byPocket, totals: { hc: allHc, na: allNa, objective, objectiveUp, partial: hasPart, stopHc, bikeHc: Math.round(bikeUse), refillHc: Math.round(refillHc), pickHc: Math.round(pickHc), pocketHc: Math.round(pocketHc), rest: Math.max(0, objective - allHc - stopHc), extra: Math.max(0, allHc + stopHc - objective) }, warn };
+    ? `Al salir cargas ${loaded} g de hidratos y hasta ${hasPart ? 'la primera parada o recarga' : 'la meta'} necesitas ${objectiveUp} g.` : '';
+  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], plan: { tomas: all.length, carried: solid.length, ...skipped }, byPocket, totals: { hc: allHc, na: allNa, objective, objectiveUp, partial: hasPart, stopHc, bikeHc: Math.round(bikeUse), bikeLoaded: Math.round(bikeHc), tomaDrinkHc: Math.round(tomaDrinkHc), refillHc: Math.round(refillHc), pickHc: Math.round(pickHc), pocketHc: Math.round(pocketHc), rest: Math.max(0, objective - allHc - stopHc), extra: Math.max(0, allHc + stopHc - objective) }, warn };
 }
 
 // ---------- Chuleta de tubo: tiras a escala real ----------
@@ -2384,11 +2387,12 @@ export function parseServices(items, points, { radius = 450 } = {}) {
  * y la frase de dónde están los gramos que faltan o sobran. Sin consejos: solo datos.
  */
 export function inventoryBreakdown(totals) {
-  const t = totals || {}, base = Math.max(1, t.objective || 0, (t.bikeHc || 0) + (t.refillHc || 0) + (t.pickHc || 0) + (t.pocketHc || 0) + (t.stopHc || 0));
+  const t = totals || {}, base = Math.max(1, t.objective || 0, (t.bikeHc || 0) + (t.refillHc || 0) + (t.pickHc || 0) + (t.tomaDrinkHc || 0) + (t.pocketHc || 0) + (t.stopHc || 0));
   const parts = [
     { key: 'bici', label: 'En la bici', g: t.bikeHc || 0 },
     { key: 'recarga', label: 'En recargas', g: t.refillHc || 0 },
     { key: 'coges', label: 'Bidones que coges', g: t.pickHc || 0 },
+    { key: 'bebida', label: 'Bebida en tomas', g: t.tomaDrinkHc || 0 },
     { key: 'maillot', label: 'En el maillot', g: t.pocketHc || 0 },
     { key: 'parada', label: 'En paradas', g: t.stopHc || 0 },
     { key: 'falta', label: 'Sin cubrir', g: t.rest >= 15 ? t.rest : 0 },
@@ -2398,7 +2402,7 @@ export function inventoryBreakdown(totals) {
     ? `Faltan ${gap} g para llegar a los ${t.objective} g del objetivo: ni las tomas ni los bidones los llevan${t.stopHc ? `; ${t.stopHc} g más te los dan en paradas` : ''}.`
     : t.extra >= 15 ? `Llevas ${t.extra} g más que el objetivo de ${t.objective} g.`
     : t.objective > 0 ? `Cuadra con el objetivo de ${t.objective} g${t.stopHc ? ` (${t.stopHc} g de ellos en paradas)` : ''}.` : '';
-  const drinkNote = t.refillHc || t.pickHc ? 'Los hidratos de bidones y recargas son los que te da tiempo a beber a tu ritmo, así que pueden ser menos que lo que llevan.' : '';
+  const drinkNote = t.refillHc || t.pickHc || (t.bikeLoaded || 0) - (t.bikeHc || 0) > 5 ? 'Los hidratos de bidones y recargas son los que te da tiempo a beber a tu ritmo, así que pueden ser menos que lo que llevan.' : '';
   return { parts, gap, extra: t.extra >= 15 ? t.extra : 0, note, drinkNote };
 }
 
