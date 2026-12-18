@@ -1082,3 +1082,9 @@ details.info > .info-body { margin: 0 0 .4rem; font-size: var(--fs-3); color: va
 label.pf.pf-wide { margin-top: .2rem; }
 label.pf.pf-wide select { width: 100%; min-height: 44px; font-weight: 600; }
 .intent-line { margin: .3rem 0 .55rem; font: 600 .82rem/1.3 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+
+/* Fila EN MOVIMIENTO / PARADAS / TOTAL bajo la rejilla de la sección 01 */
+.trow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: .5rem 0 0; border: 1px solid var(--line-strong); border-radius: var(--r-xs, 2px); font: 600 .95rem/1.2 var(--mono); }
+.trow span { padding: .45rem .5rem; min-width: 0; }
+.trow span + span { border-left: 1px solid var(--line); }
+.trow small { display: block; margin: 0 0 .15rem; font: 700 .62rem/1.2 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }

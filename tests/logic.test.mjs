@@ -2159,3 +2159,23 @@ test('startReasons solo cuenta lo que mejora de verdad', () => {
   assert.deepEqual(R.startReasons({ headKm: 30, rain: 60, dark: 40 }, { headKm: 10, rain: 20, dark: 0 }).length, 2);
   assert.deepEqual(R.startReasons({ headKm: 10.4, rain: 15, dark: 10 }, { headKm: 10, rain: 10, dark: 0 }), ['condiciones algo mejores']);
 });
+
+test('refillDwells: una parada por relleno, sin duplicar donde ya hay una parada con su rato', () => {
+  assert.deepEqual(R.refillDwells([30000, 10000, 10100], [], 5), [{ d: 10000, min: 5 }, { d: 30000, min: 5 }], 'ordenadas y sin dos juntas');
+  assert.deepEqual(R.refillDwells([10000, 50000], [{ d: 10200, min: 10 }], 5), [{ d: 50000, min: 5 }], 'ya hay parada a menos de 300 m');
+  assert.deepEqual(R.refillDwells([10000], [], 0), [], '0 min = sin paradas de rellenar');
+  assert.deepEqual(R.refillDwells([NaN, 5000], [], 99), [{ d: 5000, min: 15 }], 'tope de 15 min y sin km raros');
+});
+test('migratePace: las paradas por defecto son 5 min al rellenar y 10 en una parada manual, y se acotan', () => {
+  const a = R.migratePace(undefined), b = R.migratePace({ intent: 'z2', ftp: 250, refillMin: 99, stopMin: -3 });
+  assert.deepEqual([a.refillMin, a.stopMin, b.refillMin, b.stopMin], [5, 10, 15, 0]);
+  assert.equal(R.migratePace({ mode: 'speed', kmh: 27 }).refillMin, 5);
+});
+test('las paradas de rellenar alargan la ruta y desplazan la hora de lo que viene después, sin tocar lo anterior', () => {
+  const t = perfil(60, () => 200), pace = { ftp: 250, intent: 'z2', profile: 'road_endurance', rider: 72, bike: 8 };
+  const sin = R.timeline(t.points, R.paceTimeline(pace)), con = R.timeline(t.points, R.paceTimeline(pace, R.refillDwells([20000, 40000], [], 5)));
+  assert.ok(Math.abs(con.total - sin.total - 10 * 60000) < 1, 'dos paradas de 5 min suman 10 min');
+  assert.equal(con.moving, sin.moving, 'el tiempo en movimiento no cambia');
+  assert.equal(R.timeAt(t.points, con.t, 19000), R.timeAt(t.points, sin.t, 19000), 'antes de la primera parada nada cambia');
+  assert.ok(Math.abs(R.timeAt(t.points, con.t, 30000) - R.timeAt(t.points, sin.t, 30000) - 5 * 60000) < 1, 'entre las dos, 5 min más');
+});

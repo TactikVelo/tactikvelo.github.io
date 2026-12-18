@@ -1487,7 +1487,7 @@ export function migratePace(old) {
   const profile = BIKE_PROFILES[o.profile] ? o.profile : o.terrain === 'gravel' ? 'gravel' : o.terrain === 'mtb' ? 'mtb' : 'road_endurance';
   const bp = BIKE_PROFILES[profile], rider = clampN(o.rider, 30, 150, 72), bike = clampN(o.bike, 5, 30, 8);
   const drift = { on: !!o.drift?.on, afterH: clampN(o.drift?.afterH, 0.5, 24, 4), afterKm: clampN(o.drift?.afterKm, 10, 1000, 100), pct: clampN(o.drift?.pct, 1, 30, 5) };
-  const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain };
+  const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain, refillMin: clampN(o.refillMin, 0, 15, 5), stopMin: clampN(o.stopMin, 0, 60, 10) };
   const oldOk = o.ok && typeof o.ok === 'object' ? o.ok : null;
   const custom = (pFlat, pClimb, pDown, ok, extra = {}) => ({ ...base, intent: 'custom', pFlat, pClimb, pDown, ...extra, ok });
   if (INTENTS[o.intent]) { // ya es del modelo nuevo (el FTP que falte vale 250 y sigue sin confirmar)
@@ -1508,6 +1508,19 @@ export function migratePace(old) {
   const w = (v, g) => Math.max(60, Math.min(600, powerFor(v, g, newOpts) / 0.97));
   const pFlat = Math.round(Math.min(500, w(km / 3.6, 0))), pClimb = Math.round(Math.max(pFlat, w(v5, 0.05)));
   return custom(pFlat, pClimb, pFlat, paceOk(oldOk ? { ftp: false, pFlat: oldOk.kmh, pClimb: oldOk.kmh, rider: false, bike: false, profile: oldOk.terrain } : undefined), { migrated: { kmh: km, w: pFlat } });
+}
+/**
+ * Paradas de rellenar agua: una por km de relleno, de `min` minutos, sin repetir donde ya hay una parada con su rato
+ * (a menos de 300 m) ni entre dos rellenos juntos. Devuelve [{ d, min }] ordenado por km, listo para las `dwells` de `timeline`.
+ */
+export function refillDwells(ds, base = [], min = 5) {
+  const m = Math.max(0, Math.min(15, +min || 0)), out = [];
+  if (!m) return out;
+  for (const d of [...ds].filter(Number.isFinite).sort((a, b) => a - b)) {
+    if (base.some((w) => Math.abs(w.d - d) < 300) || out.some((w) => Math.abs(w.d - d) < 300)) continue;
+    out.push({ d, min: m });
+  }
+  return out;
 }
 /** Ritmo con todos los vatios multiplicados por `f` (FTP, o llano/subida/bajada en «Personalizado»). */
 export function scalePace(pace, f) {
