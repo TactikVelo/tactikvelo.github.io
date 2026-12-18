@@ -911,7 +911,7 @@ function update() {
   syncBottles();
   saveLast();
   if (BEST.open && dialog.open) renderBest();
-  if (qvOpen()) renderQuick();
+  if (qvLive()) renderQuick();
   if (S.stage !== 'plan') return renderSetup();
   renderTop(); renderSummary(); renderLegend(); drawMap(); windBadge(); if (S.windAnim) { windAnimToggle(); windCanvasReset(); } renderProfile(); renderClimbs(); renderRest();
   document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.mode));
@@ -3459,7 +3459,7 @@ function renderQuick() {
   const packHtml = invQ && (invQ.pockets.length || invQ.bike.bottles.length) ? `<details class="qv-d" data-qk="pack" ${QVS.pack ? 'open' : ''}><summary>Qué llevas</summary>${invHtml(invQ, true)}${tot ? water : ''}</details>` : '';
 
   const keep = dlg.querySelector('.qv-body')?.scrollTop || 0;
-  const fe = document.activeElement, focused = dlg.contains(fe) ? (fe.dataset?.k || fe.dataset?.act) : null; // para no perder el sitio al repintar
+  const fe = document.activeElement, erR0 = document.getElementById('er-road'), focused = dlg.contains(fe) || erR0?.contains(fe) ? (fe.dataset?.k || fe.dataset?.act) : null; // para no perder el sitio al repintar
   const wake = store.get('tv-wake', false), geo = 'geolocation' in navigator && qv.mode !== 'after';
   const barH = `<div class="qv-bar"><h2 id="qv-title" tabindex="-1">Vista rápida</h2><button type="button" class="iconbtn" data-act="qv-close" aria-label="Cerrar la vista rápida">${ic('close')}</button></div>
 `, bodyH = `    <div class="qv-body">
@@ -3493,7 +3493,8 @@ function renderQuick() {
     const k2 = erRoad.querySelector('.qv-body')?.scrollTop || 0;
     erRoad.innerHTML = bodyH + wakeH;
     const nb2 = erRoad.querySelector('.qv-body'); if (nb2) nb2.scrollTop = k2;
-    qvPick(erRoad, nb2, qv.mode);
+    qvPick(erRoad, nb2, qv.mode); ER.qvMode = qv.mode;
+    if (focused) erRoad.querySelector(`[data-k="${focused}"], [data-act="${focused}"]`)?.focus({ preventScroll: true });
   }
 }
 // ---------- Modo «En ruta»: el mapa a pantalla completa y un panel inferior de tres alturas ----------
@@ -3507,12 +3508,14 @@ function erHeights() {
   const collapsed = 136, expanded = Math.max(collapsed + 120, Math.min(Math.round(H * 0.9), H - top));
   return { collapsed, half: Math.max(collapsed + 80, Math.min(Math.round(H * 0.5), expanded - 60)), expanded };
 }
+/** Mientras el modo está abierto, la página de debajo no recibe foco ni la lee el lector de pantalla. */
+function erInert(on) { for (const el of [document.querySelector('header.top'), document.getElementById('main')]) if (el) el.toggleAttribute('inert', on); }
 function erLayout() {
   const root = document.getElementById('enruta'), sh = document.getElementById('er-sheet'); if (!root || !sh) return;
   ER.h = erHeights();
   const em = root.querySelector('.er-map'); em.style.bottom = `${ER.h.collapsed}px`; em.style.top = `${root.querySelector('.er-top')?.offsetHeight || 0}px`;
   sh.style.height = `${ER.h[S.sheet]}px`;
-  map?.invalidateSize();
+  map?.invalidateSize(); windCanvasReset();
 }
 /** Centra el mapa en un punto dejándolo visible por encima del panel (el mapa ocupa lo que deja libre el panel colapsado). */
 function mapCenterOn(lat, lon) {
@@ -3534,7 +3537,7 @@ function erUpdate() {
   if (kpi) kpi.textContent = R.kpiLine({ km: d / 1000, ele: q.es, wind: w?.wind ?? undefined, from: w?.windFrom != null ? compass(w.windFrom) : undefined });
   const cur = document.getElementById('er-mcur');
   if (cur) { const x = (d / (S.track.distance || 1)) * 360; cur.setAttribute('x1', x); cur.setAttribute('x2', x); }
-  const road = document.getElementById('er-road'); if (road && S.sheet === 'expanded') qvPick(road, null, 'before');
+  const road = document.getElementById('er-road'); if (road && S.sheet === 'expanded') qvPick(road, null, ER.qvMode || 'before');
   if (ER.follow) { ER.follow = false; mapCenterOn(q.lat, q.lon); }
 }
 function erSchedule() { if (!ER.raf) ER.raf = requestAnimationFrame(() => { ER.raf = 0; erUpdate(); }); }
@@ -3552,21 +3555,22 @@ function erSet(state) {
   const hd = sh.querySelector('.er-handle'); hd?.setAttribute('aria-valuetext', { collapsed: 'Cerrado', half: 'A la mitad', expanded: 'Abierto' }[state]);
   erFill();
   if (state === 'expanded') { clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvLive() && document.visibilityState === 'visible') renderQuick(); }, 60000); qvWake(); }
-  else if (!qvOpen()) { clearInterval(QV.timer); QV.timer = null; qvRelease(); qvGpsStop(true); }
+  else if (!qvOpen()) { clearInterval(QV.timer); QV.timer = null; qvRelease(); }   // el GPS sigue mientras estás en el modo
 }
 function erDragBind(hd, sh) {
   hd.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('a')) return;
     e.preventDefault(); hd.setPointerCapture?.(e.pointerId);
-    ER.drag = { y: e.clientY, h: sh.getBoundingClientRect().height, ly: e.clientY, lt: performance.now(), vy: 0 };
+    ER.drag = { y: e.clientY, h: sh.getBoundingClientRect().height, ly: e.clientY, lt: performance.now(), vy: 0, moved: 0 };
     sh.classList.add('dragging');
   });
   hd.addEventListener('pointermove', (e) => {
     const g = ER.drag; if (!g || !ER.h) return;
     const now = performance.now(), dt = Math.max(1, now - g.lt);
-    g.vy = 0.6 * g.vy + 0.4 * ((e.clientY - g.ly) / dt); g.ly = e.clientY; g.lt = now;
+    g.vy = 0.6 * g.vy + 0.4 * ((e.clientY - g.ly) / dt); g.ly = e.clientY; g.lt = now; g.moved = Math.max(g.moved, Math.abs(e.clientY - g.y));
     sh.style.height = `${Math.max(ER.h.collapsed, Math.min(ER.h.expanded, g.h - (e.clientY - g.y)))}px`;
   });
-  const end = () => { const g = ER.drag; if (!g) return; ER.drag = null; erSet(R.sheetSnap(sh.getBoundingClientRect().height, ER.h, g.vy)); };
+  const end = () => { const g = ER.drag; if (!g) return; ER.drag = null; erSet(g.moved < 6 ? R.sheetNext(S.sheet) : R.sheetSnap(sh.getBoundingClientRect().height, ER.h, g.vy)); };
   hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
   hd.addEventListener('keydown', (e) => {
     const i = ER_STATES.indexOf(S.sheet);
@@ -3594,6 +3598,7 @@ function enrutaEnter(from) {
   ER.ph = document.createComment('mapwrap'); wrap.parentNode.insertBefore(ER.ph, wrap);
   document.getElementById('er-map').appendChild(wrap);
   S.enruta = true; S.sheet = 'collapsed';
+  erInert(true);
   document.body.classList.add('noscroll');
   try { history.pushState({ enruta: 1 }, ''); } catch { /* sin historial: se sale con el botón */ }
   erDragBind(root.querySelector('.er-handle'), document.getElementById('er-sheet'));
@@ -3608,6 +3613,8 @@ function enrutaExit(o = {}) {
   const root = document.getElementById('enruta'), wrap = document.getElementById('mapwrap');
   if (wrap && ER.ph?.parentNode) { ER.ph.parentNode.insertBefore(wrap, ER.ph); }
   ER.ph?.remove(); ER.ph = null; S.enruta = false; S.sheet = null; ER.h = null; ER.drag = null;
+  erInert(false);
+  if (o.silent && history.state?.enruta) { try { history.replaceState(null, '', location.href); } catch { /* sin historial */ } }
   if (!qvOpen()) { clearInterval(QV.timer); QV.timer = null; qvRelease(); qvGpsStop(true); }
   root?.remove();
   if (!document.querySelector('dialog.pfull[open], .map-wrap.full, dialog#qv[open]')) document.body.classList.remove('noscroll');
@@ -3636,7 +3643,7 @@ function qvGpsFix(pos) {
   if (!rp) return;
   const wasOut = G.out; G.on = true; G.err = '';
   if (rp.outside) { G.out = true; G.offM = rp.off; } else { G.out = false; G.d = rp.d; G.t = now; }
-  if (Math.abs(rp.d - (G.paintD ?? -1e9)) > 50 || now - (G.paintT || 0) > 15000 || wasOut !== G.out) { G.paintD = rp.d; G.paintT = now; if (qvOpen()) renderQuick(); }
+  if (Math.abs(rp.d - (G.paintD ?? -1e9)) > 50 || now - (G.paintT || 0) > 15000 || wasOut !== G.out) { G.paintD = rp.d; G.paintT = now; if (qvLive()) renderQuick(); }
 }
 function qvGpsStart() {
   const G = QV.gps || (QV.gps = { want: false, on: false, id: null });
@@ -3646,7 +3653,7 @@ function qvGpsStart() {
   G.id = navigator.geolocation.watchPosition(qvGpsFix, (e) => {
     G.err = e.code === 1 ? 'Has negado la ubicación. Actívala en los ajustes del navegador para ver dónde vas.' : 'No se ha podido saber dónde estás ahora mismo.';
     if (e.code === 1) qvGpsStop(true);
-    if (qvOpen()) renderQuick();
+    if (qvLive()) renderQuick();
   }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
 }
 /** Para de escuchar el GPS. Con `forget` además olvida que lo querías y dónde ibas. */

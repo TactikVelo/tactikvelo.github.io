@@ -937,3 +937,7 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 .er-sheet[data-state="expanded"] .er-body { padding: 0; display: flex; flex-direction: column; }
 #er-road { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #er-road .qv-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+/* Dentro del panel, el área segura inferior solo se cuenta una vez (en la hoja) */
+#er-road .qv-body { padding-bottom: .8rem; }
+#er-road .qv-wakebar { padding-bottom: .5rem; }
