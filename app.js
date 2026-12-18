@@ -1045,6 +1045,9 @@ function renderTop() {
     const a = S.along.filter((w) => w.wind !== undefined);
     if (a.length) { const head = headShare(); wind = `${int(Math.max(...a.map((w) => w.wind)))} km/h`; windSub = head >= 0.005 ? `de cara el ${int(head * 100)} %` : 'sin viento de cara'; wcls = ' k-meteo'; }
   }
+  const sky = S.along ? R.skySummary(S.along) : null;
+  const wet = S.along ? S.along.reduce((b, w) => (w.rainProb > (b?.rainProb ?? -1) ? w : b), null) : null;
+  const rainK = S.along && wet && Number.isFinite(wet.rainProb) ? (wet.rainProb < 10 ? { main: 'Sin lluvia', sub: 'prevista' } : { main: `${int(wet.rainProb)} %`, sub: `hacia las ${hm(wet.eta)}` }) : null;
   document.getElementById('top').innerHTML = `
     <div class="brief">
       <p class="eyebrow">${dayShort(S.start)}</p>
@@ -1054,8 +1057,8 @@ function renderTop() {
       <div class="kgrid" role="group" aria-label="Resumen de la salida">
         <label class="k k-big k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
         <div class="k k-big"><span class="eyebrow">Llegada</span><b class="num">${hm(end)}</b></div>
-        <div class="k"><span class="eyebrow">Duración</span><b class="num">${dur(S.tl.total)}</b></div>
-        <div class="k"><span class="eyebrow">Desnivel</span><b class="num">${int(t.gain)} m</b></div>
+        <div class="k${sky ? ' k-meteo' : ''}"><span class="eyebrow">Cielo</span><b class="num">${sky ? sky.word : S.along || S.wxErr ? '—' : '…'}</b><small>${sky ? `${sky.clouds} % nubes${sky.uv !== null ? ` · UV ${sky.uv}` : ''}` : S.along || S.wxErr ? 'sin datos' : 'cargando'}</small></div>
+        <div class="k${rainK ? ' k-meteo' : ''}"><span class="eyebrow">Lluvia</span><b class="num">${rainK ? rainK.main : S.along || S.wxErr ? '—' : '…'}</b><small>${rainK ? rainK.sub : S.along || S.wxErr ? 'sin datos' : 'cargando'}</small></div>
         <div class="k${wcls}"><span class="eyebrow">Viento máx.</span><b class="num">${wind}</b><small>${windSub}</small></div>
         <div class="k"><span class="eyebrow">Media</span><b class="num">${nf1.format(t.distance / 1000 / (moving / 3600000))} km/h</b><small>sin viento</small></div>
       </div>

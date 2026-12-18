@@ -2492,3 +2492,18 @@ export function paceQuality({ pace, calibrated = false, ridesOther = false, eleS
   if (eleSrc === 'file' && eleNoise >= 4) items.push({ id: 'ele', text: `La altitud del archivo tiene ruido (±${Math.round(eleNoise)} m) y falsea las pendientes.`, fix: { ele: 'dem' } });
   return { items, tips, allOk: items.length === 0 };
 }
+
+// ---------- ¿Hace sol? ----------
+/**
+ * Resumen del cielo a lo largo de la ruta, con los puntos de día (los de noche no cuentan para «¿hay sol?»).
+ * Devuelve null sin previsión de nubes. `word`: Despejado (<20 %), Poco nuboso (<50), Nuboso (<80), Cubierto.
+ */
+export function skySummary(along) {
+  const pts = (along || []).filter((w) => Number.isFinite(w?.clouds) && w.isDay !== 0);
+  if (!pts.length) return null;
+  const clouds = Math.round(pts.reduce((a, w) => a + w.clouds, 0) / pts.length);
+  const uvs = pts.map((w) => w.uv).filter(Number.isFinite);
+  const uv = uvs.length ? Math.max(...uvs) : null;
+  const word = clouds < 20 ? 'Despejado' : clouds < 50 ? 'Poco nuboso' : clouds < 80 ? 'Nuboso' : 'Cubierto';
+  return { word, clouds, uv: uv === null ? null : Math.round(uv), sunny: clouds < 50 };
+}

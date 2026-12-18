@@ -2048,3 +2048,14 @@ test('paceQuality: en velocidad media, con todo confirmado y sin calibrar, allOk
   assert.deepEqual(q.items, []);
   assert.deepEqual(q.tips.map((i) => i.id), ['mode', 'cal']);
 });
+
+test('skySummary: media de nubes de día, palabra y UV máximo; sin datos no inventa', () => {
+  const w = (clouds, extra = {}) => ({ clouds, uv: 3, isDay: 1, ...extra });
+  assert.deepEqual(R.skySummary([w(10), w(30, { uv: 5.4 })]), { word: 'Poco nuboso', clouds: 20, uv: 5, sunny: true });
+  assert.equal(R.skySummary([w(5), w(10)]).word, 'Despejado');
+  assert.equal(R.skySummary([w(90), w(95)]).word, 'Cubierto');
+  assert.equal(R.skySummary([w(95), w(0, { isDay: 0 })]).clouds, 95, 'la noche no cuenta');
+  assert.equal(R.skySummary([]), null);
+  assert.equal(R.skySummary([{ temp: 3 }]), null);
+  assert.equal(R.skySummary([{ clouds: 40, isDay: 1 }]).uv, null);
+});

@@ -231,3 +231,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ## Cabecera del plan: un solo aspecto
 - Veredicto, avisos (`.riskbar`), Ritmo y sugerencia comparten caja (línea de 1 px, radio 2 px, sin franja de color en el lateral), etiqueta (estilo `.eyebrow`) y letra del valor (600 .9rem). Lo único con color es el estado en la etiqueta (precaución, peligro, ok) y las etiquetas de «N avisos». No volver a poner `border-left` de color en estos bloques: se hizo uniforme a petición del usuario.
+
+## Cielo y lluvia en la cabecera
+- La rejilla de datos lleva «Cielo» (palabra por la media de nubes de día + % de nubes + UV máx., `R.skySummary`) y «Lluvia» (probabilidad máxima y hora) en lugar de Duración y Desnivel, que ya salen en la línea de arriba. La noche no cuenta para «¿hay sol?».
+- `sw.js`: las peticiones de la app van con `cache: 'no-cache'` (revalidan con el servidor): GitHub Pages permite guardar 10 min y los cambios no se veían tras recargar. Al cambiar de versión, subir `CACHE`.

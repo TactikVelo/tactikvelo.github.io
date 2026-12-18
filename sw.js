@@ -1,7 +1,7 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
 // Solo toca archivos de este mismo origen; no guarda mapas, previsión ni datos de OpenStreetMap.
 // Sube el número de CACHE para forzar que se vuelva a bajar todo.
-const CACHE = 'tv-v7';
+const CACHE = 'tv-v8';
 const PRECACHE = [
   './', 'index.html', 'app.js', 'logic.js', 'fit.js', 'lib/track.js', 'card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',
   'css/tokens.css', 'css/base.css', 'css/app.css', 'css/estilo.css',
@@ -32,7 +32,7 @@ function networkFirst(req, ms) {
     const give = (r) => { if (!done && r) { done = true; resolve(r); return true; } return false; };
     const fromCache = () => caches.open(CACHE).then((c) => c.match(keyOf(req), { ignoreSearch: true })).then((r) => r || (req.mode === 'navigate' ? caches.open(CACHE).then((c) => c.match(INDEX)) : undefined));
     const timer = setTimeout(() => { if (!done) fromCache().then(give); }, ms);
-    fetch(req).then(async (res) => {
+    fetch(req, { cache: 'no-cache' }).then(async (res) => { // revalida con el servidor: GitHub Pages deja guardar 10 min y no se veían los cambios
       clearTimeout(timer);
       if (res && res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(keyOf(req), copy)).catch(() => {}); give(res); return; }
       // un 404 o 503 pasajero (p. ej. mientras GitHub publica) no debe estropear una copia buena
