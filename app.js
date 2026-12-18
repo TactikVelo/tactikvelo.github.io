@@ -101,6 +101,7 @@ const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   refresh: 'M20 12a8 8 0 1 0-3 6.2M20 5v5h-5',
   pin: 'M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  panel: 'M3 5h18v14H3zM3 13h18M9.5 16.5h5',
   locate: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   peak: 'M3 19l6.5-12 4 7 2.5-4L21 19z',
   warn: 'M12 4l9 16H3zM12 10v4M12 17v.01',
@@ -877,6 +878,7 @@ function renderPlan() {
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
       <div class="chiprow" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
+      <button type="button" class="btn block qv-go erbtn" data-act="er-open">${ic('panel')} En ruta · mapa y panel</button>
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
       <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button></div>
@@ -1098,7 +1100,8 @@ function initMap() {
   const Tools = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
     const box = L.DomUtil.create('div', 'leaflet-bar maptools');
     box.innerHTML = `<a href="#" role="button" data-act="map-full" title="Pantalla completa" aria-label="Mapa a pantalla completa">${ic('expand')}</a>
-      <a href="#" role="button" data-act="map-me" title="Dónde estoy" aria-label="Dónde estoy">${ic('locate')}</a>`;
+      <a href="#" role="button" data-act="map-me" title="Dónde estoy" aria-label="Dónde estoy">${ic('locate')}</a>
+      <a href="#" role="button" data-act="er-open" class="ertool" title="En ruta: mapa y panel" aria-label="Abrir el modo En ruta">${ic('panel')}</a>`;
     L.DomEvent.disableClickPropagation(box);
     return box;
   } });
@@ -3767,7 +3770,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'goto') goTo(b.dataset.to);
   else if (act === 'risk-off') { (S.riskOff ||= {})[b.dataset.id] = b.dataset.l; update(); }
   else if (act === 'qv-open') openQuick(b);
-  else if (act === 'er-open') enrutaEnter(b);
+  else if (act === 'er-open') { e.preventDefault(); enrutaEnter(b); }
   else if (act === 'er-exit') erLeave();
   else if (act === 'qv-close') document.getElementById('qv')?.close();
   else if (act === 'qv-gps') { if (QV.gps && QV.gps.want) qvGpsStop(true); else qvGpsStart(); renderQuick(); }

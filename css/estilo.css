@@ -885,7 +885,7 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 
 /* Chips de capas sobre el mapa: rectos, 1 px; pulsado = marino con texto blanco (solo para este estado) */
 .chiprow { display: flex; gap: 6px; margin: .5rem 0; }
-.chipbtn { flex: 1 1 0; min-height: 44px; padding: 0 8px; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 2px; font: 700 .78rem/1 var(--sans, inherit); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.chipbtn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 4px; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 2px; font-family: var(--font); font-weight: 700; font-size: clamp(.62rem, 3.2vw, .78rem); line-height: 1; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
 .chipbtn[aria-pressed="true"] { background: #0B111E; color: #fff; border-color: #0B111E; }
 .chipbtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
@@ -908,7 +908,7 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 /* ---- Modo «En ruta»: mapa a pantalla completa y panel inferior de tres alturas ---- */
 .enruta { position: fixed; inset: 0; z-index: 12; background: var(--bg); color: var(--text); overflow: hidden; }
 .er-top { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; padding: calc(.4rem + env(safe-area-inset-top)) .6rem .4rem; background: var(--card); border-bottom: 1px solid var(--line-strong); }
-.erexit { min-height: 44px; display: inline-flex; align-items: center; gap: .35rem; padding: 0 .7rem; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 2px; font: 700 .78rem/1 var(--sans, inherit); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.erexit { min-height: 44px; display: inline-flex; align-items: center; gap: .35rem; padding: 0 .7rem; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 2px; font-family: var(--font); font-weight: 700; font-size: .78rem; line-height: 1; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 .erexit svg { width: 18px; height: 18px; }
 .er-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--head, inherit); text-transform: uppercase; letter-spacing: .04em; }
 .er-chips { flex: 1 1 100%; margin: 0; }
@@ -941,3 +941,8 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 /* Dentro del panel, el área segura inferior solo se cuenta una vez (en la hoja) */
 #er-road .qv-body { padding-bottom: .8rem; }
 #er-road .qv-wakebar { padding-bottom: .5rem; }
+
+/* Botón «En ruta» en la tarjeta del mapa; dentro del modo ya no hace falta */
+.erbtn { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0 0 .5rem; }
+.erbtn svg { width: 18px; height: 18px; }
+.enruta .ertool { display: none; }

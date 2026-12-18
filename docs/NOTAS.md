@@ -204,3 +204,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ## Tipografía
 - Títulos: Saira; texto: Inter; **cifras: JetBrains Mono** (`--mono`, fichero variable `fonts/jetbrains-mono-latin-wght-normal.woff2`, licencia OFL en `fonts/LICENSE-JetBrainsMono.txt`, tomado del paquete npm `@fontsource-variable/jetbrains-mono` 5.3.1). Los tres van en local y en la caché sin conexión (`sw.js`, `CACHE` = `tv-v7`).
 - Los lienzos de la ficha, la chuleta y las tiras usan Inter y Saira; ninguno dibuja con la monoespaciada.
+
+- «En ruta» también se abre desde la tarjeta del mapa (sección 02): botón «En ruta · mapa y panel» bajo los chips de capas y un icono en la barra de herramientas del mapa (junto a pantalla completa y «Dónde estoy»). Dentro del modo ese icono se oculta.
+- Los botones de los chips y «Salir» declaran `font-family`, `font-weight` y `font-size` por separado: un `font:` abreviado con `var(--x, inherit)` es inválido y se ignora entero.
