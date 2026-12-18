@@ -230,12 +230,18 @@ const pocketsOn = () => store.get(K_POCKETS, false) === true;
 function invData() {
   const tomas = S.feeding ? feeding() : [], picks = picksNow();
   const stops = [...picks.map((x) => x.ms), ...tomas.filter((t) => t.items.some((i) => i.id === R.AVIT_FOOD.id)).map((t) => t.ms)].filter((x) => x > 0);
-  return R.inventory({ tomas, bottles: bottleGroups(), picks, sachets: powderSachets(), totalMs: S.tl.total, gph: S.gph, firstStopMs: stops.length ? Math.min(...stops) : null, byPocket: pocketsOn() });
+  // lo que bebes de cada origen (al salir, recargas, bidones que coges): es lo que cuenta el plan de ingesta
+  let drinkBySrc = null;
+  if (S.feeding) {
+    drinkBySrc = { start: { hc: 0, na: 0 }, refill: { hc: 0, na: 0 }, pick: { hc: 0, na: 0 } };
+    for (const l of drinkObj().legs) { const o = drinkBySrc[l.src]; if (o) { o.hc += l.hc * (l.ms1 - l.ms0); o.na += l.na * (l.ms1 - l.ms0); } }
+  }
+  return R.inventory({ tomas, bottles: bottleGroups(), picks, sachets: powderSachets(), totalMs: S.tl.total, gph: S.gph, firstStopMs: stops.length ? Math.min(...stops) : null, byPocket: pocketsOn(), drinkBySrc });
 }
 function invRows(inv) {
   const rows = [];
   inv.bike.bottles.forEach((g) => rows.push({ id: g.id, zone: 'bici', text: `<b class="num">${g.n}×</b> bidón de <span class="num">${g.ml} ml</span> · ${g.hc ? `<span class="num">${int(g.hc)} g</span> de hidratos` : 'agua sola'}${g.na ? ` · <span class="num">${int(g.na)} mg</span> de sodio` : ''}` }));
-  inv.bike.picks.forEach((x, i) => rows.push({ id: `k-${i}`, zone: 'coger', text: `Bidón de <span class="num">${x.ml} ml</span> que coges ${x.name ? `en ${esc(x.name)} ` : ''}(km <span class="num">${km(x.d)}</span>)` }));
+  inv.bike.picks.forEach((x, i) => rows.push({ id: `k-${i}`, zone: 'coger', text: `Bidón de <span class="num">${x.ml} ml</span> que coges ${x.name ? `en ${esc(x.name)} ` : ''}(km <span class="num">${km(x.d)}</span>) · ${x.hc ? `<span class="num">${x.hc} g</span> de hidratos` : 'agua sola'}${x.na ? ` · <span class="num">${x.na} mg</span> de sodio` : ''}` }));
   inv.pockets.forEach((pk) => pk.items.forEach((it) => rows.push({ id: `p-${pk.key}-${it.id}`, zone: pk.key, text: `<b class="num">${it.n}×</b> ${esc(it.name)}` })));
   if (inv.bike.sachets) rows.push({ id: 'sobres', zone: 'central', text: `<b class="num">${inv.bike.sachets.n}×</b> sobre de polvo para rellenar (<span class="num">${int(inv.bike.sachets.hc)} g</span> de hidratos y <span class="num">${int(inv.bike.sachets.na)} mg</span> de sodio)` });
   return rows;
@@ -248,9 +254,10 @@ function invHtml(inv, compact = false) {
   const score = `<div class="score invscore" role="group" aria-label="Resumen de lo que llevas"><div class="sc"><span class="eyebrow">Llevas</span><b class="num">${h(t.hc)}</b><small>${int(t.na)} mg de sodio</small></div><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${h(t.objective)}</b><small>${t.stopHc ? `${h(t.stopHc)} en paradas` : `${S.gph} g/h`}</small></div><div class="sc${third[3]}"><span class="eyebrow">${third[0]}</span><b class="num">${third[1]}</b><small>${third[2]}</small></div></div>`;
   const bar = bd.parts.length ? `<div class="invbar" role="img" aria-label="${esc(bd.parts.map((x) => `${x.label}: ${x.g} g`).join(', '))}">${bd.parts.map((x) => `<i class="ib-${x.key}" style="flex:${x.g} 1 0"></i>`).join('')}</div>
     <ul class="invleg">${bd.parts.map((x) => `<li><i class="ib-${x.key}"></i>${esc(x.label)} <b class="num">${x.g} g</b></li>`).join('')}</ul>` : '';
-  const note = bd.note ? `<p class="hint num invnote">${esc(bd.note)}</p>` : '';
+  const note = bd.note ? `<p class="hint num invnote">${esc(bd.note)}</p>` : ''
+  const dnote = bd.drinkNote && !compact ? `<p class="hint">${esc(bd.drinkNote)}</p>` : '';
   const toggle = compact ? '' : `<label class="check invtoggle"><input type="checkbox" data-inv-pockets ${inv.byPocket ? 'checked' : ''}> Organizar el maillot por bolsillos (izquierdo, derecho y central)</label>`;
-  return `${score}${bar}${note}${inv.warn ? `<p class="warn">${esc(inv.warn)}</p>` : ''}${(() => { const q = inv.plan; if (!q || q.tomas === q.carried) return ''; const w = [q.parada ? `${q.parada} se comen en paradas (te las dan allí)` : '', q.bebida ? `${q.bebida} son solo bebida` : ''].filter(Boolean).join(' y '); return `<p class="hint">El plan tiene ${q.tomas} tomas y ${q.carried} van en el maillot${w ? `: ${w}` : ''}.</p>`; })()}${toggle}<div class="invgrid">${zone(['bici', 'coger'], 'En la bici', 'bidones')}${inv.pockets.map((pk) => zone(pk.key, esc(pk.label.split(' · ')[0]), esc(pk.label.split(' · ')[1] || ''))).join('')}${zone('central', inv.byPocket ? 'Bolsillo central' : 'Recarga', 'sobres')}</div>${compact ? '' : '<p class="hint">Lo de las fuentes y el agua que coges va en «Bidones y agua». Si cambias una toma o un relleno, esta lista se rehace sola.</p>'}`;
+  return `${score}${bar}${note}${dnote}${inv.warn ? `<p class="warn">${esc(inv.warn)}</p>` : ''}${(() => { const q = inv.plan; if (!q || q.tomas === q.carried) return ''; const w = [q.parada ? `${q.parada} se comen en paradas (te las dan allí)` : '', q.bebida ? `${q.bebida} son solo bebida` : ''].filter(Boolean).join(' y '); return `<p class="hint">El plan tiene ${q.tomas} tomas y ${q.carried} van en el maillot${w ? `: ${w}` : ''}.</p>`; })()}${toggle}<div class="invgrid">${zone(['bici', 'coger'], 'En la bici', 'bidones')}${inv.pockets.map((pk) => zone(pk.key, esc(pk.label.split(' · ')[0]), esc(pk.label.split(' · ')[1] || ''))).join('')}${zone('central', inv.byPocket ? 'Bolsillo central' : 'Recarga', 'sobres')}</div>${compact ? '' : '<p class="hint">Lo de las fuentes y el agua que coges va en «Bidones y agua». Si cambias una toma o un relleno, esta lista se rehace sola.</p>'}`;
 }
 /** Equipo: ítems por la previsión + los de siempre (se pueden ocultar) + los tuyos. Las marcas valen solo para esa salida. */
 const K_GEARB = 'tv-equipo-base', K_GEAR = (id) => `tv-equipo-${id}`;
@@ -2008,7 +2015,7 @@ function picksNow() {
   const sts = stations();
   return fuel().bottles.map((b, k) => ({ b, k })).filter(({ b }) => b.pick && b.pick.d > 0).map(({ b, k }) => {
     const d = Math.min(b.pick.d, S.track.distance), st = sts.find((x) => Math.abs(x.d - d) < 300);
-    return { k, ml: b.ml, d, ms: R.timeAt(S.track.points, S.tl.t, d), name: st ? st.name : '', late: b.pick.d >= S.track.distance };
+    return { k, ml: b.ml, hc: Math.round(b.hc || 0), na: Math.round(b.na || 0), d, ms: R.timeAt(S.track.points, S.tl.t, d), name: st ? st.name : '', late: b.pick.d >= S.track.distance };
   }).filter((x) => !x.late);   // lo que se coge después de la meta no cuenta
 }
 /** Sobres de polvo para los rellenos: uno por bidón que rellenas, si rellenas «como al salir» y esos bidones llevan hidratos o sodio. */

@@ -179,3 +179,8 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - La nota bajo «Descargar .FIT» (`fitNote()`) cuenta lo que lleva el archivo por tipo (comida, agua, subidas, muros, tuyos) con la misma lista que `exportFIT`, y avisa si pasa de 250.
 - La caché de la simplificación (`exportIdx`) depende también de `S.reversed` y `S.range`: invertir la ruta ya no reutiliza índices del otro sentido.
 - Línea técnica del briefing (`.tline`): `duración // km // +desnivel // disciplina`, y «tramo de N km» si hay un tramo elegido.
+
+## Inventario de salida: cuadra con el plan de ingesta
+- «Llevas» suma lo que bebes de cada origen según `drinkPlan` (cada bidón y cada tramo `leg` llevan `src`: `start` al salir, `refill` en recargas, `pick` si lo coges por el camino) más el maillot, y las paradas aparte. `invData()` calcula `drinkBySrc` desde `drinkObj().legs` y se lo pasa a `R.inventory`. Así el total coincide con lo que dice el plan de hidratos (comprobado: 449 = 449 g y 463 = 463 g).
+- La barra tiene dos trozos nuevos: «En recargas» y «Bidones que coges». La fila del bidón que coges muestra sus hidratos y su sodio. Una nota avisa de que bidones y recargas son lo que da tiempo a beber, no lo que llevan.
+- `warn` («cubres X g hasta el primer avituallamiento») sigue usando solo lo cargado al salir. Sin `drinkBySrc` (pruebas o plan sin activar) `inventory()` se comporta como antes.

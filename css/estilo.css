@@ -808,7 +808,7 @@ details.sec[open] > summary.sechead { min-height: 52px; padding-block: .35rem; }
 .invscore .sc b { font-size: 1.05rem; }
 .invbar { display: flex; height: 12px; margin: .55rem 0 .3rem; border: 1px solid var(--navy); border-radius: 1px; overflow: hidden; background: var(--surface); }
 .invbar i { display: block; min-width: 2px; } .invbar i + i { border-left: 1px solid var(--surface); }
-.ib-bici { background: var(--navy); } .ib-maillot { background: #4B5870; } .ib-parada { background: #9AA6B8; } .ib-falta { background: var(--amber); }
+.ib-bici { background: var(--navy); } .ib-maillot { background: #4B5870; } .ib-parada { background: #9AA6B8; } .ib-falta { background: var(--amber); } .ib-recarga { background: #006B82; } .ib-coges { background: #2F7F95; }
 .invleg { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin: 0 0 .4rem; padding: 0; list-style: none; font-size: .76rem; color: var(--muted); }
 .invleg li { display: flex; align-items: center; gap: .35rem; }
 .invleg i { width: 10px; height: 10px; border: 1px solid var(--navy); flex: none; }

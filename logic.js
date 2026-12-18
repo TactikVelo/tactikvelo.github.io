@@ -622,7 +622,7 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
   const rate = mlh / 3600000; // ml por ms
   // bidón fresco: lleno, con lo suyo por ml (así se puede dejar a medias y seguir luego)
   let uid = 0;   // cada llenado es un bidón distinto: así se sabe cuánto dura cada uno
-  const fresh = (b) => { const kh = b.ml0 ? b.hc / b.ml0 : 0, kn = b.ml0 ? b.na / b.ml0 : 0; return { id: ++uid, ml: b.ml0, ml0: b.ml0, kh, kn, bkh: kh, bkn: kn }; };   // bkh/bkn: lo que lleva el hueco «al salir»
+  const fresh = (b) => { const kh = b.ml0 ? b.hc / b.ml0 : 0, kn = b.ml0 ? b.na / b.ml0 : 0; return { id: ++uid, ml: b.ml0, ml0: b.ml0, kh, kn, bkh: kh, bkn: kn, src: 'start' }; };   // bkh/bkn: lo que lleva el hueco «al salir»
   const start = bottles.filter((b) => !(b.pickMs > 0)), picks = bottles.filter((b) => b.pickMs > 0 && b.pickMs < total);
   const holders = Number.isFinite(hold) && hold > 0 ? hold : (start.length || picks.length);          // sitios en la bici: un bidón que coges con todos llenos sustituye al más vacío
   const legs = [];
@@ -635,14 +635,14 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
     for (const b of stock) {
       if (ms >= left) break;
       const dur = Math.min(left - ms, b.ml / rate);
-      if (dur > 0) { const leg = { ms0: ms, ms1: ms + dur, hc: b.kh * rate, na: b.kn * rate, id: b.id, ml0: b.ml0, ml: dur * rate }; legs.push(leg); b.ml -= dur * rate; b.last = leg; leg.empty = b.ml < 0.5; ms += dur; }
+      if (dur > 0) { const leg = { ms0: ms, ms1: ms + dur, hc: b.kh * rate, na: b.kn * rate, id: b.id, src: b.src, ml0: b.ml0, ml: dur * rate }; legs.push(leg); b.ml -= dur * rate; b.last = leg; leg.empty = b.ml < 0.5; ms += dur; }
     }
     if (ms < left && runOut === null) runOut = ms;
     ms = left;
     if (ev) {
       if (ev.k === 0) { for (const b of stock) if (b.last && !b.last.empty) b.last.ends = 'relleno'; }
-      if (ev.k === 0) stock = stock.map((b) => ({ id: ++uid, ml: b.ml0, ml0: b.ml0, bkh: b.bkh, bkn: b.bkn, kh: refill ? refill.hc / (refill.ml || 500) : b.bkh, kn: refill ? refill.na / (refill.ml || 500) : b.bkn }));
-      else { const nb = fresh(ev.b); if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); nb.bkh = stock[k].bkh; nb.bkn = stock[k].bkn; if (stock[k].last && !stock[k].last.empty) stock[k].last.ends = 'cambio'; stock.splice(k, 1); } stock.push(nb); }
+      if (ev.k === 0) stock = stock.map((b) => ({ id: ++uid, src: 'refill', ml: b.ml0, ml0: b.ml0, bkh: b.bkh, bkn: b.bkn, kh: refill ? refill.hc / (refill.ml || 500) : b.bkh, kn: refill ? refill.na / (refill.ml || 500) : b.bkn }));
+      else { const nb = fresh(ev.b); nb.src = 'pick'; if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); nb.bkh = stock[k].bkh; nb.bkn = stock[k].bkn; if (stock[k].last && !stock[k].last.empty) stock[k].last.ends = 'cambio'; stock.splice(k, 1); } stock.push(nb); }
       next++;
     }
   }
@@ -2159,7 +2159,7 @@ export function mergeGear(prev, items, day) {
  *   sachets: {n, hc, na}|null, totalMs, gph, firstStopMs }.
  * Los alimentos que te dan en un avituallamiento y las tomas solo de bebida no cuentan: no se llevan en el bolsillo.
  */
-export function inventory({ tomas = [], bottles = [], picks = [], sachets = null, totalMs = 0, gph = 0, firstStopMs = null, byPocket = true } = {}) {
+export function inventory({ tomas = [], bottles = [], picks = [], sachets = null, totalMs = 0, gph = 0, firstStopMs = null, byPocket = true, drinkBySrc = null } = {}) {
   const H = 3600000, hr = (ms) => Math.floor(ms / H) + 1;
   const all = (tomas || []).filter((tk) => (tk.items || []).length);
   const stopHc = Math.round(all.reduce((a, tk) => a + tk.items.filter((it) => it.id === AVIT_FOOD.id).reduce((b, it) => b + (it.hc || 0), 0), 0));
@@ -2196,9 +2196,15 @@ export function inventory({ tomas = [], bottles = [], picks = [], sachets = null
   const upTo = hasPart ? firstStopMs : totalMs;
   const objective = Math.round(gph * totalMs / H), objectiveUp = Math.round(gph * upTo / H);
   const loaded = Math.round(bikeHc + pocketHc), loadedNa = Math.round(bikeNa + pocketNa);
+  // con el plan de bebida: lo que bebes de cada origen (al salir, recargas y bidones que coges), que es lo que cuenta el plan de ingesta
+  const dr = drinkBySrc && typeof drinkBySrc === 'object' ? drinkBySrc : null;
+  const dg = (o, k) => Math.max(0, Number(dr?.[o]?.[k]) || 0);
+  const bikeUse = dr ? dg('start', 'hc') : bikeHc, refillHc = dr ? dg('refill', 'hc') : 0, pickHc = dr ? dg('pick', 'hc') : 0;
+  const allHc = Math.round(bikeUse + refillHc + pickHc + pocketHc);
+  const allNa = Math.round((dr ? dg('start', 'na') + dg('refill', 'na') + dg('pick', 'na') : bikeNa) + pocketNa);
   const warn = gph > 0 && loaded < objectiveUp * 0.9
     ? `Con lo que llevas cubres ${loaded} g de hidratos y hasta ${hasPart ? 'el primer avituallamiento' : 'la meta'} necesitas ${objectiveUp} g.` : '';
-  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], plan: { tomas: all.length, carried: solid.length, ...skipped }, byPocket, totals: { hc: loaded, na: loadedNa, objective, objectiveUp, partial: hasPart, stopHc, bikeHc: Math.round(bikeHc), pocketHc: Math.round(pocketHc), rest: Math.max(0, objective - loaded - stopHc), extra: Math.max(0, loaded + stopHc - objective) }, warn };
+  return { bike: { bottles: bikeBottles, picks: picks || [], sachets: sach }, pockets, central: sach ? ['sobres'] : [], plan: { tomas: all.length, carried: solid.length, ...skipped }, byPocket, totals: { hc: allHc, na: allNa, objective, objectiveUp, partial: hasPart, stopHc, bikeHc: Math.round(bikeUse), refillHc: Math.round(refillHc), pickHc: Math.round(pickHc), pocketHc: Math.round(pocketHc), rest: Math.max(0, objective - allHc - stopHc), extra: Math.max(0, allHc + stopHc - objective) }, warn };
 }
 
 // ---------- Chuleta de tubo: tiras a escala real ----------
@@ -2378,9 +2384,11 @@ export function parseServices(items, points, { radius = 450 } = {}) {
  * y la frase de dónde están los gramos que faltan o sobran. Sin consejos: solo datos.
  */
 export function inventoryBreakdown(totals) {
-  const t = totals || {}, base = Math.max(1, t.objective || 0, (t.bikeHc || 0) + (t.pocketHc || 0) + (t.stopHc || 0));
+  const t = totals || {}, base = Math.max(1, t.objective || 0, (t.bikeHc || 0) + (t.refillHc || 0) + (t.pickHc || 0) + (t.pocketHc || 0) + (t.stopHc || 0));
   const parts = [
     { key: 'bici', label: 'En la bici', g: t.bikeHc || 0 },
+    { key: 'recarga', label: 'En recargas', g: t.refillHc || 0 },
+    { key: 'coges', label: 'Bidones que coges', g: t.pickHc || 0 },
     { key: 'maillot', label: 'En el maillot', g: t.pocketHc || 0 },
     { key: 'parada', label: 'En paradas', g: t.stopHc || 0 },
     { key: 'falta', label: 'Sin cubrir', g: t.rest >= 15 ? t.rest : 0 },
@@ -2390,7 +2398,8 @@ export function inventoryBreakdown(totals) {
     ? `Faltan ${gap} g para llegar a los ${t.objective} g del objetivo: ni las tomas ni los bidones los llevan${t.stopHc ? `; ${t.stopHc} g más te los dan en paradas` : ''}.`
     : t.extra >= 15 ? `Llevas ${t.extra} g más que el objetivo de ${t.objective} g.`
     : t.objective > 0 ? `Cuadra con el objetivo de ${t.objective} g${t.stopHc ? ` (${t.stopHc} g de ellos en paradas)` : ''}.` : '';
-  return { parts, gap, extra: t.extra >= 15 ? t.extra : 0, note };
+  const drinkNote = t.refillHc || t.pickHc ? 'Los hidratos de bidones y recargas son los que te da tiempo a beber a tu ritmo, así que pueden ser menos que lo que llevan.' : '';
+  return { parts, gap, extra: t.extra >= 15 ? t.extra : 0, note, drinkNote };
 }
 
 // ---------- Quiebros de una línea (perfil) ----------

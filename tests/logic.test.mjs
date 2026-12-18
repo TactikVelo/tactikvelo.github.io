@@ -1931,3 +1931,31 @@ test('weatherLabel devuelve una clave de icono de línea y el texto, nunca un em
   }
   assert.deepEqual(R.weatherLabel(null), ['', '']);
 });
+
+test('drinkPlan etiqueta de dónde sale cada bidón y la suma por origen es lo bebido', () => {
+  const H = 3600000;
+  const bottles = R.bottlesFrom([{ ml: 600, hc: 120, na: 480 }, { ml: 600, hc: 0, na: 480 }, { ml: 600, hc: 60, na: 200, pick: { d: 100 } }], () => 3 * H);
+  const dp = R.drinkPlan(6 * H, { mlh: 500, bottles, refills: [2 * H], refill: { hc: 50, na: 300, ml: 500 }, holders: 2 });
+  const por = { start: 0, refill: 0, pick: 0 };
+  for (const l of dp.legs) { assert.ok(l.src in por, `origen desconocido: ${l.src}`); por[l.src] += l.hc * (l.ms1 - l.ms0); }
+  assert.ok(por.start > 0 && por.refill > 0 && por.pick > 0, JSON.stringify(por));
+  assert.ok(Math.abs(por.start + por.refill + por.pick - dp.hcAt(6 * H)) < 1e-6);
+});
+
+test('inventory con drinkBySrc cuenta recargas y bidones que coges, como el plan de ingesta', () => {
+  const H = 3600000;
+  const gel = { id: 'gel', name: 'Gel', hc: 25, na: 50, kind: 'gel' };
+  const tomas = [0.5, 1.5, 2.5, 3.5].map((h) => ({ ms: h * H, items: [{ id: 'gel', n: 2, food: gel }] }));
+  const base = { tomas, bottles: [{ n: 1, ml: 600, hc: 120, na: 480 }], totalMs: 5 * H, gph: 80 };
+  const sin = R.inventory(base);
+  assert.equal(sin.totals.hc, 120 + 200);              // comportamiento de siempre: bidón al salir + maillot
+  const con = R.inventory({ ...base, drinkBySrc: { start: { hc: 120, na: 480 }, refill: { hc: 50, na: 300 }, pick: { hc: 29, na: 100 } } });
+  assert.equal(con.totals.bikeHc, 120); assert.equal(con.totals.refillHc, 50); assert.equal(con.totals.pickHc, 29);
+  assert.equal(con.totals.hc, 120 + 50 + 29 + 200);
+  assert.equal(con.totals.na, 480 + 300 + 100 + 8 * 50);
+  assert.equal(con.totals.rest, 400 - 399);            // objetivo 400 g
+  const bd = R.inventoryBreakdown(con.totals);
+  assert.deepEqual(bd.parts.map((x) => x.key), ['bici', 'recarga', 'coges', 'maillot']);
+  assert.equal(sin.totals.refillHc, 0);
+  assert.ok(R.inventoryBreakdown(sin.totals).parts.every((x) => !['recarga', 'coges'].includes(x.key)));
+});
