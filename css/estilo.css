@@ -888,3 +888,19 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 .chipbtn { flex: 1 1 0; min-height: 44px; padding: 0 8px; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 2px; font: 700 .78rem/1 var(--sans, inherit); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 .chipbtn[aria-pressed="true"] { background: #0B111E; color: #fff; border-color: #0B111E; }
 .chipbtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Gráficas del tiempo apiladas: un solo eje de km, una sola línea vertical de 1 px que cruza todas */
+.wstack { position: relative; touch-action: pan-y; }
+.wstack .wblock.stk { margin: .5rem 0 0; }
+.wstack .whead { gap: .5rem; }
+.wstack .whead select { font-size: .95rem; max-width: 70%; }
+.wstack .whead .linkbtn { margin-left: auto; }
+.wstack .wval { display: flex; flex-wrap: wrap; gap: .1rem .8rem; font-size: .8rem; color: var(--text); margin: .1rem 0 .1rem; min-height: 1.2rem; }
+.wstack .wval .vs { white-space: nowrap; }
+.wstack .wval i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; }
+.wstack .wval i.dash { height: 0; background: none !important; border-top: 3px dashed currentColor; }
+.wstack .wchart { cursor: crosshair; }
+.wxaxis { position: relative; height: 1.5rem; margin-top: .2rem; font-size: .72rem; color: var(--muted); }
+.wxaxis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.wcross { position: absolute; top: 0; bottom: 1.7rem; width: 1px; background: #000; pointer-events: none; }
+#wstackinfo { min-height: 1.4em; margin: .4rem 0 .1rem; }

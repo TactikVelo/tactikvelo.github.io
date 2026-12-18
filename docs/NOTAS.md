@@ -185,3 +185,9 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - La barra tiene dos trozos nuevos: «En recargas» y «Bidones que coges». La fila del bidón que coges muestra sus hidratos y su sodio. Una nota avisa de que bidones y recargas son lo que da tiempo a beber, no lo que llevan.
 - `warn` («cubres X g hasta el primer avituallamiento») sigue usando solo lo cargado al salir. Sin `drinkBySrc` (pruebas o plan sin activar) `inventory()` se comporta como antes.
 - Las tomas de tipo bebida (isotónica, energética) también suman a «Llevas» (trozo «Bebida en tomas»), como en `fuelTotals`. El aviso de falta de carga habla de lo cargado al salir hasta la primera parada o recarga con hidratos (`firstStopMs` incluye esas recargas). La nota explicativa sale también cuando un bidón al salir no se termina.
+
+## Gráficas del tiempo apiladas
+- Las gráficas van en un solo bloque (`#wstack`): una leyenda de viento arriba, las horas solo en la primera gráfica y **un solo eje de km** bajo la última (`chartKmAxis`, 4 marcas como mucho y la última siempre es el total).
+- El cursor es **una línea de 1 px superpuesta** (`#wcross`), no un dibujo dentro de cada SVG. `focusAt` llama a `chartCursorUpdate()`, que solo mueve la línea y cambia los valores (`data-wval`), sin repintar los SVG. Si el bloque no existe, cae a `renderCharts()`.
+- Los valores de cada serie salen de `valueAt` en el instante del cursor y llevan su muestra de color: sustituyen a la leyenda de cada gráfica.
+- `.wstack` usa `touch-action: pan-y`: el arrastre horizontal marca el punto y el vertical sigue moviendo la página.

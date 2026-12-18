@@ -1849,7 +1849,7 @@ function focusAt(d) {
     if (!cursorMarker) cursorMarker = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#fff', weight: 3, fillColor: css('--link') || '#00E5FF', fillOpacity: 1 }).addTo(mapLayer);
     else cursorMarker.setLatLng([p.lat, p.lon]);
   }
-  renderCharts();
+  if (!chartCursorUpdate()) renderCharts();
 }
 
 const avoided = (d) => fuel().avoid.some((a) => Math.abs(a - d) < 50);
@@ -2352,7 +2352,8 @@ function niceTicks(lo, hi, n = 4) {
   for (let v = a; ; v += step) { out.push(+v.toFixed(6)); if (v >= hi - step * 1e-6) break; }
   return out;
 }
-function chartSvg(id) {
+function chartSvg(id, o = {}) {
+  const CHh = o.h || CH;
   const c = CHARTS[id], A = S.along.filter((w) => w.wind !== undefined), total = S.tl.total, [w0, w1] = cwin();
   const tx = (ms) => CP.l + ((ms - w0) / (w1 - w0)) * (CW - CP.l - CP.r);
   const vals = c.series.flatMap(([k]) => A.map((w) => w[k]).filter((v) => v !== null && v !== undefined));
@@ -2362,8 +2363,8 @@ function chartSvg(id) {
   if (hi - lo < 1) hi = lo + 1;
   const ticks = niceTicks(lo, hi);
   lo = ticks[0]; hi = ticks[ticks.length - 1];
-  const y = (v) => CP.t + (1 - (v - lo) / (hi - lo)) * (CH - CP.t - CP.b);
-  const base = CH - CP.b;
+  const y = (v) => CP.t + (1 - (v - lo) / (hi - lo)) * (CHh - CP.t - CP.b);
+  const base = CHh - CP.b;
   let g = '';
   // perfil de fondo coloreado por el viento
   {
@@ -2388,16 +2389,8 @@ function chartSvg(id) {
     const pts = A.filter((w) => w[k] !== null && w[k] !== undefined).map((w) => `${tx(w.eta - S.start).toFixed(1)},${y(w[k]).toFixed(1)}`).join(' ');
     return `<polyline points="${pts}" fill="none" stroke="${serCol(c, si)}" stroke-width="2.2" ${si ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round"/>`;
   }).join('');
-  let cur = '';
-  if (S.tCursor !== null) {
-    const x = tx(S.tCursor);
-    cur = `<line x1="${x}" x2="${x}" y1="${CP.t}" y2="${base}" stroke="var(--muted)"/>` + c.series.map(([k], si) => {
-      const v = valueAt(k, S.tCursor);
-      return v === null ? '' : `<circle cx="${x}" cy="${y(v)}" r="4.5" fill="${serCol(c, si)}" stroke="#fff" stroke-width="1.5"/>`;
-    }).join('');
-  }
-  const clip = `<clipPath id="cz-${id}"><rect x="${CP.l}" y="0" width="${CW - CP.l - CP.r}" height="${CH}"/></clipPath>`;
-  return `<svg class="wchart" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="${esc(c.title)}"><defs>${clip}</defs>${grid}<g clip-path="url(#cz-${id})">${g}${lines}${cur}</g>${hl}</svg>`;
+  const clip = `<clipPath id="cz-${id}"><rect x="${CP.l}" y="0" width="${CW - CP.l - CP.r}" height="${CHh}"/></clipPath>`;
+  return `<svg class="wchart" viewBox="0 0 ${CW} ${CHh}" role="img" aria-label="${esc(c.title)}"><defs>${clip}</defs>${grid}<g clip-path="url(#cz-${id})">${g}${lines}</g>${o.hours === false ? '' : hl}</svg>`;
 }
 /** Valor de una serie en el instante ms (desde la salida), interpolando entre puntos de previsión. */
 function valueAt(k, ms) {
@@ -2408,25 +2401,57 @@ function valueAt(k, ms) {
   for (let i = 1; i < A.length; i++) if (A[i].eta >= t) { const f = (t - A[i - 1].eta) / (A[i].eta - A[i - 1].eta || 1); return A[i - 1][k] + (A[i][k] - A[i - 1][k]) * f; }
   return A[A.length - 1][k];
 }
+/** Texto del valor de cada serie de una gráfica en el instante ms (desde la salida). */
+function chartValTxt(id, ms) {
+  const c = CHARTS[id], fmt = (v, u) => `${u === '°C' || u === 'mm' ? nf1.format(v) : int(v)}${u ? (u === '%' ? ' %' : ' ' + u) : ''}`;
+  const parts = c.series.map(([k, l, u], si) => {
+    const v = ms === null || ms === undefined ? null : valueAt(k, ms);
+    return `<span class="vs"><i class="${si ? 'dash' : ''}" style="${si ? 'color' : 'background'}:${serCol(c, si)}"></i>${c.series.length > 1 ? `${l} ` : ''}<b>${v === null ? '–' : fmt(v, u)}</b></span>`;
+  });
+  if (c.daylight) parts.push('<span class="vs"><i style="background:var(--k-luz)"></i>Luz del día</span>');
+  return parts.join('');
+}
+const CHART_H = 112; // altura de cada gráfica cuando van apiladas
+/** Fracción horizontal (0 a 1, sobre todo el ancho del SVG) de un instante: la misma para todas las gráficas apiladas. */
+const chartFx = (ms) => { const [w0, w1] = cwin(); return (CP.l + ((ms - w0) / ((w1 - w0) || 1)) * (CW - CP.l - CP.r)) / CW; };
+/** Eje único de kilómetros, bajo la última gráfica visible. */
+function chartKmAxis() {
+  const total = S.track.distance / 1000, step = [5, 10, 20, 25, 40, 50, 100, 200].find((x) => total / x <= 3.5) || 200;
+  const [w0, w1] = cwin(), P = S.track.points, tk = [];
+  for (let d = 0; d < total - step * 0.75; d += step) tk.push(d);
+  tk.push(total);
+  return `<div class="wxaxis num" aria-hidden="true">${tk.map((d, i) => {
+    const ms = Math.max(w0, Math.min(w1, R.timeAt(P, S.tl.t, d * 1000))), fx = chartFx(ms) * 100;
+    return `<span style="left:${fx.toFixed(2)}%;${i === tk.length - 1 ? 'transform:translateX(-100%)' : i === 0 ? 'transform:none' : ''}">${i === tk.length - 1 ? nf1.format(d).replace(/,0$/, '') : int(d)} km</span>`;
+  }).join('')}</div>`;
+}
 function chartsHtml() {
-  const ms = S.tCursor ?? null;
-  const dAt = (m) => R.distAtTime(S.track.points, S.tl.t, m);
-  const fmt = (v, u) => `${u === '°C' || u === 'mm' ? nf1.format(v) : int(v)}${u ? (u === '%' ? ' %' : ' ' + u) : ''}`;
+  const ms = S.tCursor ?? null, dAt = (m) => R.distAtTime(S.track.points, S.tl.t, m);
   const blocks = S.charts.map((id, ci) => {
     const c = CHARTS[id];
-    const read = ms !== null ? `<p class="readout">${km(dAt(ms))} km, ${hm(S.start + ms)} · ${c.series.map(([k, l, u]) => { const v = valueAt(k, ms); return v === null ? '' : `${l}: <b>${fmt(v, u)}</b>`; }).filter(Boolean).join(' · ')}</p>`
-      : '<p class="readout muted">Toca o arrastra en la gráfica para ver el valor en cada momento.</p>';
-    return `<div class="wblock">
+    return `<div class="wblock stk">
       <div class="whead"><select data-chart="${ci}" aria-label="Cambiar gráfica">${Object.entries(CHARTS).map(([k, v]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${v.title}</option>`).join('')}</select>
         <button class="linkbtn small" data-act="chart-del" data-i="${ci}">Ocultar</button></div>
-      <div class="legend">${c.series.map(([, l], si) => `<span><i class="${si ? 'dash' : ''}" style="${si ? 'color' : 'background'}:${serCol(c, si)}"></i>${l}</span>`).join('')}${c.daylight ? '<span><i style="background:var(--k-luz)"></i>Luz diurna</span>' : ''}</div>
-      ${read}${chartSvg(id)}</div>`;
+      <div class="wval num" data-wval="${id}">${chartValTxt(id, ms)}</div>
+      ${chartSvg(id, { h: CHART_H, hours: ci === 0 })}</div>`;
   }).join('');
   const left = Object.keys(CHARTS).filter((k) => !S.charts.includes(k));
   const windLeg = S.charts.length ? `<div class="legend wleg"><span class="muted">Fondo, viento:</span>${['cara', 'lateral', 'poco', 'favor'].map((k) => sw(windTint(k), KIND[k].toLowerCase())).join('')}</div>` : '';
   const more = ['humedad', 'uv'].some((k) => !S.charts.includes(k)) ? '<button type="button" class="btn small ghost" data-act="chart-more">Más datos (humedad, UV)</button> ' : '';
-  return `${windLeg}${blocks}<div class="row" style="margin-top:.6rem">${more}${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
+  const info = `<p class="readout num" id="wstackinfo">${ms !== null ? `Km <b>${km(dAt(ms))}</b> · ${hm(S.start + ms)}` : 'Toca o arrastra en las gráficas: una sola línea marca el mismo punto en todas, en el mapa y en el perfil.'}</p>`;
+  const cross = ms !== null ? `left:${(chartFx(ms) * 100).toFixed(2)}%` : 'display:none';
+  return `${windLeg}${info}<div class="wstack" id="wstack">${blocks}${S.charts.length ? chartKmAxis() : ''}<div class="wcross" id="wcross" style="${cross}"></div></div><div class="row" style="margin-top:.6rem">${more}${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
     <button class="linkbtn" data-act="chart-all">Ver todos</button>` : ''}</div>`;
+}
+/** Mueve la línea única y los valores sin volver a dibujar los SVG (se llama en cada movimiento del dedo). */
+function chartCursorUpdate() {
+  const st = document.getElementById('wstack'); if (!st || !S.along) return false;
+  const ms = S.tCursor ?? null, cr = document.getElementById('wcross');
+  if (cr) { if (ms === null) cr.style.display = 'none'; else { cr.style.display = ''; cr.style.left = `${(chartFx(ms) * 100).toFixed(2)}%`; } }
+  st.querySelectorAll('[data-wval]').forEach((el) => { el.innerHTML = chartValTxt(el.dataset.wval, ms); });
+  const inf = document.getElementById('wstackinfo');
+  if (inf && ms !== null) inf.innerHTML = `Km <b>${km(R.distAtTime(S.track.points, S.tl.t, ms))}</b> · ${hm(S.start + ms)}`;
+  return true;
 }
 function renderCharts() { const el = document.getElementById('wcharts'); if (el && S.along) el.innerHTML = chartsHtml(); }
 /** Ventana de tiempo común a las gráficas del tiempo: [desde, hasta] en ms desde la salida (toda la ruta si no se amplía). */
