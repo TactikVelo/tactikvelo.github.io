@@ -2236,8 +2236,8 @@ function tacticaRun(mode, fromHeader = false) {
   if (!S.fountains) fetchFountains();
   update();
   const tk = feeding(), mv = tk.filter((x) => x.moved).length, w = refillsNow().length, na = naTargetNow(), nb = R.bottleSpans(drinkObj(), S.tl.total).filter((x) => !x.dry).length;
-  toast(`Táctica creada: ${tk.length} tomas${mv ? ` (${mv} movida${mv > 1 ? 's' : ''} para esquivar rampas y bajadas)` : ''}, ${nb ? `${nb > 1 ? `${nb} bidones` : '1 bidón'} (${F.bottles.length} al salir)` : 'sin bidones'}${w ? `, ${w} relleno${w > 1 ? 's' : ''} de agua` : ''}${na ? `, sodio hacia ${na} mg/h` : ''}.`);
-  if (!tk.length) { toast('Táctica creada sin tomas: no hay nada marcado en tu despensa. Marca lo que llevas.', true); goTo('f-despensa'); return; }
+  toast(`TactikVelo creado: ${tk.length} tomas${mv ? ` (${mv} movida${mv > 1 ? 's' : ''} para esquivar rampas y bajadas)` : ''}, ${nb ? `${nb > 1 ? `${nb} bidones` : '1 bidón'} (${F.bottles.length} al salir)` : 'sin bidones'}${w ? `, ${w} relleno${w > 1 ? 's' : ''} de agua` : ''}${na ? `, sodio hacia ${na} mg/h` : ''}.`);
+  if (!tk.length) { toast('TactikVelo creado sin tomas: no hay nada marcado en tu despensa. Marca lo que llevas.', true); goTo('f-despensa'); return; }
   if (fromHeader) goTo('f-plan');   // desde la cabecera no se ve la sección 4: se enseña qué ha decidido
 }
 /** Rellenos propuestos por la app (memorizados): no pueden llamar a refillsNow, que los usa. */
@@ -2738,10 +2738,10 @@ function fuelHtml(tomas) {
       <label class="check"><input type="checkbox" data-hour="terrain" ${hp.terrain ? 'checked' : ''}> Mover cada toma hasta 8 min para no caer en una bajada ni en una rampa dura</label>` : '<p class="hint">Si solo llevas dos o tres alimentos, defines una hora y se repite: así sabes qué toca a cada minuto.</p>'}`;
   const repartoFA = `${FA('reparto', 'Reparto de las tomas', true, false, F.tomas ? 'a mano' : hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'reparto inteligente' : `cada ${S.every} min`)}`;
   const nT = `${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g`;
-  const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano: tus cambios de despensa y de objetivo no llegan a las tomas hasta que crees la táctica.</span>`
-    : TAC_AT[S.id] ? `<span class="fb-st">Táctica creada ${hm(TAC_AT[S.id])} · ${nT}</span>` : `<span class="fb-st">Plan al día · ${nT}</span>`;
+  const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano: tus cambios de despensa y de objetivo no llegan a las tomas hasta que pulses «Crear tu TactikVelo».</span>`
+    : TAC_AT[S.id] ? `<span class="fb-st">TactikVelo creado ${hm(TAC_AT[S.id])} · ${nT}</span>` : `<span class="fb-st">Plan al día · ${nT}</span>`;
   return `
-    <div class="fuelbar"><button class="btn small go" data-act="tactica">${svg('bolt')}<span>Crear tu TactikVelo</span></button>${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'táctica'}</button>` : ''}${fbSt}</div>
+    <div class="fuelbar"><button class="btn small go" data-act="tactica">${svg('bolt')}<span>Crear tu TactikVelo</span></button>${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'TactikVelo'}</button>` : ''}${fbSt}</div>
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
     <div class="row fsub-all">${foldBtns('fsub-all', 'bloques')}</div>
     ${planHtml}
@@ -4123,7 +4123,7 @@ document.addEventListener('click', async (e) => {
     S.fuel = SMART_UNDO.fuel; S.feedMode = SMART_UNDO.feedMode; S.feeding = SMART_UNDO.feeding; S.exp.tomas = SMART_UNDO.expTomas;
     if (SMART_UNDO.tacAt) TAC_AT[S.id] = SMART_UNDO.tacAt; else delete TAC_AT[S.id];
     const what = SMART_UNDO.what; SMART_UNDO = null;
-    update(); toast(what === 'tomas' ? 'Tomas deshechas' : 'Táctica deshecha');
+    update(); toast(what === 'tomas' ? 'Tomas deshechas' : 'TactikVelo deshecho');
   }
   else if (act === 'refill-add') {
     const undo = manualTry();
