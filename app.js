@@ -2484,6 +2484,19 @@ function chartKmAxis() {
     return `<span style="left:${fx.toFixed(2)}%;${i === tk.length - 1 ? 'transform:translateX(-100%)' : i === 0 ? 'transform:none' : ''}">${i === tk.length - 1 ? nf1.format(d).replace(/,0$/, '') : int(d)} km</span>`;
   }).join('')}</div>`;
 }
+const SKY_COL = { sun: 'var(--k-luz)', cloud: 'var(--line-strong)', night: 'var(--navy)' };
+/** Franja fina con el cielo a lo largo de la ruta (sol, nubes, noche), alineada con el eje de las gráficas. */
+function chartSkyStrip() {
+  const A = (S.along || []).filter((w) => w && Number.isFinite(w.eta));
+  if (A.length < 2 || !A.some((w) => Number.isFinite(w.clouds))) return { html: '', kinds: [] };
+  const T = S.tl.total, ms = A.map((w) => Math.max(0, Math.min(T, w.eta - S.start)));
+  const kind = (w) => (w.isDay === 0 ? 'night' : Number.isFinite(w.clouds) && w.clouds < 50 ? 'sun' : 'cloud');
+  const segs = A.map((w, i) => ({ k: kind(w), a: i === 0 ? 0 : (ms[i - 1] + ms[i]) / 2, b: i === A.length - 1 ? T : (ms[i] + ms[i + 1]) / 2 }));
+  const merged = segs.reduce((o, g) => { const l = o[o.length - 1]; if (l && l.k === g.k) l.b = g.b; else o.push({ ...g }); return o; }, []);
+  const x = (m) => (chartFx(m) * 100).toFixed(2);
+  const html = `<div class="wsky" role="img" aria-label="Cielo a lo largo de la ruta: ${[...new Set(merged.map((g) => ({ sun: 'sol', cloud: 'nubes', night: 'noche' })[g.k]))].join(', ')}">${merged.map((g) => `<i style="left:${x(g.a)}%;width:${(x(g.b) - x(g.a)).toFixed(2)}%;background:${SKY_COL[g.k]}"></i>`).join('')}</div>`;
+  return { html, kinds: [...new Set(merged.map((g) => g.k))] };
+}
 function chartsHtml() {
   const ms = S.tCursor ?? null, dAt = (m) => R.distAtTime(S.track.points, S.tl.t, m);
   const blocks = S.charts.map((id, ci) => {
@@ -2495,11 +2508,13 @@ function chartsHtml() {
       ${chartSvg(id, { h: CHART_H, hours: ci === 0 })}</div>`;
   }).join('');
   const left = Object.keys(CHARTS).filter((k) => !S.charts.includes(k));
+  const sky = S.charts.length ? chartSkyStrip() : { html: '', kinds: [] };
+  const skyLeg = sky.kinds.length ? `<div class="legend wleg"><span class="muted">Cielo:</span>${sky.kinds.map((k) => sw(SKY_COL[k], { sun: 'sol', cloud: 'nubes', night: 'noche' }[k])).join('')}</div>` : '';
   const windLeg = S.charts.length ? `<div class="legend wleg"><span class="muted">Fondo, viento:</span>${['cara', 'lateral', 'poco', 'favor'].map((k) => sw(windTint(k), KIND[k].toLowerCase())).join('')}</div>` : '';
   const more = ['humedad', 'uv'].some((k) => !S.charts.includes(k)) ? '<button type="button" class="btn small ghost" data-act="chart-more">Más datos (humedad, UV)</button> ' : '';
   const info = `<p class="readout num wstackinfo">${ms !== null ? `Km <b>${km(dAt(ms))}</b> · ${hm(S.start + ms)}` : 'Toca o arrastra en las gráficas: una sola línea marca el mismo punto en todas, en el mapa y en el perfil.'}</p>`;
   const cross = ms !== null ? `left:${(chartFx(ms) * 100).toFixed(2)}%` : 'display:none';
-  return `<div class="wroot">${windLeg}${info}<div class="wstack">${blocks}${S.charts.length ? chartKmAxis() : ''}<div class="wcross" style="${cross}"></div></div><div class="row" style="margin-top:.6rem">${more}${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
+  return `<div class="wroot">${windLeg}${skyLeg}${info}<div class="wstack">${sky.html}${blocks}${S.charts.length ? chartKmAxis() : ''}<div class="wcross" style="${cross}"></div></div><div class="row" style="margin-top:.6rem">${more}${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
     <button class="linkbtn" data-act="chart-all">Ver todos</button>` : ''}</div></div>`;
 }
 /** Mueve la línea única y los valores sin volver a dibujar los SVG (se llama en cada movimiento del dedo). */

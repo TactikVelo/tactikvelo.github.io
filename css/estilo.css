@@ -1023,3 +1023,7 @@ details.info > .info-body { margin: 0 0 .4rem; font-size: var(--fs-3); color: va
 .vfold[open] > summary .vmore::before { content: "Ver menos"; }
 .vfold > .vchip { margin: 0 .75rem .5rem; display: block; }
 .qv-body > .vfold { padding: 0; }
+
+/* Franja del cielo sobre las gráficas del tiempo (sol, nubes, noche) */
+.wsky { position: relative; height: 10px; margin: .6rem 0 .2rem; }
+.wsky i { position: absolute; top: 0; bottom: 0; }
