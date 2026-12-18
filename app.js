@@ -1048,37 +1048,72 @@ function skyRain() {
     skySub: sky ? `${sky.sun ? (sky.sun.whole ? 'Sol toda la salida' : `Sol ${hm(sky.sun.t0)}–${hm(sky.sun.t1)}`) : `${sky.clouds} % nubes`}${sky.uv !== null ? ` · UV ${sky.uv}` : ''}` : wait[1],
     rainMain: rainK ? rainK.main : wait[0], rainSub: rainK ? rainK.sub : wait[1] };
 }
+/** Pestaña de la cabecera del plan: «ruta» (los números de la ruta y el ritmo) o «tiempo» (cielo, viento y avisos). Se recuerda. */
+const topTab = () => (store.get('tv-toptab', 'ruta') === 'tiempo' ? 'tiempo' : 'ruta');
+/** Celda de la rejilla: etiqueta, cifra grande (con la unidad aparte y pequeña) y una nota. */
+const kcell = (label, main, unit, sub, cls = '') => `<div class="k${cls}"><span class="eyebrow">${label}</span><b class="num">${main}${unit ? `<small class="u">${unit}</small>` : ''}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
 function renderTop() {
-  const t = S.track, end = S.start + S.tl.total, moving = S.tl.moving;
-  let wind = '…', windSub = 'cargando', wcls = '';
-  if (S.wxErr) { wind = '—'; windSub = 'sin previsión'; }
+  const t = S.track, end = S.start + S.tl.total, moving = S.tl.moving, tab = topTab();
+  let wind = '…', windSub = 'cargando', wcls = '', temp = '…', tempSub = 'cargando', tcls = '';
+  if (S.wxErr) { wind = '—'; windSub = 'sin previsión'; temp = '—'; tempSub = 'sin previsión'; }
   else if (S.along) {
     const a = S.along.filter((w) => w.wind !== undefined);
-    if (a.length) { const head = headShare(); wind = `${int(Math.max(...a.map((w) => w.wind)))} km/h`; windSub = head >= 0.005 ? `de cara el ${int(head * 100)} %` : 'sin viento de cara'; wcls = ' k-meteo'; }
+    if (a.length) {
+      const head = headShare(); wind = int(Math.max(...a.map((w) => w.wind))); windSub = head >= 0.005 ? `de cara el ${int(head * 100)} %` : 'sin viento de cara'; wcls = ' k-meteo';
+      const ts = a.map((w) => w.temp).filter(Number.isFinite), fs = a.map((w) => w.feels).filter(Number.isFinite);
+      if (ts.length) { const lo = int(Math.min(...ts)), hi = int(Math.max(...ts)); temp = lo === hi ? `${lo}` : `${lo}–${hi}`; tempSub = fs.length ? `sensación mín. ${int(Math.min(...fs))} °C` : ''; tcls = ' k-meteo'; }
+    }
   }
   const { sky, skyMain, skySub, rainK, rainMain, rainSub } = skyRain();
+  const RL = riskList(), badN = RL.filter((r) => r.level === 'bad').length;
+  const v = verdictData();
+  const tm = Math.round(S.tl.total / 60000), durBig = tm >= 60 ? `${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}` : `${tm}`, durU = tm >= 60 ? 'h' : 'min';
+  const ok = paceQ().allOk, power = S.pace.mode === 'power';
+  const ritmoMain = power ? `${S.pace.pFlat}/${S.pace.pClimb}` : nf1.format(S.pace.kmh).replace(/,0$/, '');
+  const ritmoSub = `${power ? `llano / subidas · ${S.pace.rider + S.pace.bike} kg` : 'ritmo fijo'}${ok ? '' : ' · <span class="pq-tag">sin afinar</span>'}`;
+  const gridRuta = `<div class="kgrid kscan" role="group" aria-label="Números de la ruta">
+        ${kcell('Distancia', km(t.distance), 'km', S.range ? `tramo de ${km(S.full.distance)} km` : '')}
+        ${kcell('Desnivel', `+${int(t.gain)}`, 'm', t.hasEle ? `baja ${int(t.loss)} m` : 'sin altitud')}
+        <label class="k k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
+        ${kcell('Llegada', hm(end), '', '')}
+        ${kcell('Duración', durBig, durU, S.tl.total - moving >= 60000 ? `${durShort(moving)} en marcha` : '')}
+        ${kcell('Media', nf1.format(t.distance / 1000 / (moving / 3600000)), 'km/h', 'sin viento')}
+        <button type="button" class="k k-btn" data-act="ritmo-open" aria-label="Modalidad: ${esc(R.TERRAIN[S.pace.terrain].label)}. Cambiar en Ritmo"><span class="eyebrow">Modalidad</span><b class="k-txt">${esc(R.TERRAIN[S.pace.terrain].label)}</b><small>cambiar</small></button>
+        <button type="button" class="k k-btn" data-act="ritmo-open" aria-label="Ritmo: ${esc(paceText())}. Cambiar"><span class="eyebrow">Ritmo</span><b class="num">${ritmoMain}<small class="u">${power ? 'W' : 'km/h'}</small></b><small>${ritmoSub}</small></button>
+      </div>`;
+  const gridTiempo = `<div class="kgrid kscan" role="group" aria-label="El tiempo en la ruta">
+        ${kcell('Cielo', skyMain, '', skySub, `${sky ? ' k-meteo' : ''} k-word`)}
+        ${kcell('Lluvia', rainMain, '', rainSub, `${rainK ? ' k-meteo' : ''} k-word`)}
+        ${kcell('Temperatura', temp, '°C', tempSub, tcls)}
+        ${kcell('Viento máx.', wind, 'km/h', windSub, wcls)}
+      </div>`;
+  // un veredicto que no es «GO» no se esconde en la otra pestaña: una línea con su color lleva a ella
+  const vmini = tab === 'ruta' && v && v.level !== 'go' ? `<button type="button" class="vmini ${v.level}" data-toptab="tiempo" aria-label="${esc(v.label)}: ver el detalle en Tiempo y avisos"><b class="vlabel">${esc(v.label)}</b><span class="vline">${esc(v.line || '')}</span><span class="vmore" aria-hidden="true">›</span></button>` : '';
+  const g = startSuggestion();
+  const panelRuta = `
+      ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
+      ${gridRuta}
+      ${vmini}
+      <details class="ritmo" data-sec="ritmo3" ${S.open.ritmo3 === true ? 'open' : ''}><summary><span class="eyebrow">Ritmo</span><b>Cambiar ritmo</b></summary><div class="ritmo-body">${ritmoHtml()}</div></details>
+      <div class="depart" role="group" aria-label="Ajustar la salida">
+        <button type="button" class="rb" data-act="shift" data-min="-15">−15</button><button type="button" class="rb" data-act="shift" data-min="15">+15</button><button type="button" class="rb" data-act="best">Mejor hora</button><button type="button" class="rb" data-act="reverse">Invertir</button>${PACING_URL ? `<button type="button" class="rb pacing-go" data-act="to-pacing">Pacing</button>` : ''}
+      </div>`;
+  const panelTiempo = `
+      ${gridTiempo}
+      ${verdictHtml()}
+      ${riskHtml()}
+      ${g ? `<p class="sugst"><span class="sg-t"><span class="eyebrow">Sugerencia</span><b class="num">Salir a las ${hm(g.st)}</b><small>${g.save >= 5 ? `${int(g.save)} km menos de viento de cara` : 'menos viento y lluvia'}</small></span><span class="sg-b"><button type="button" class="rb" data-act="best">Ver horas</button><button type="button" class="rb ap" data-act="best-apply" data-st="${g.st}">Aplicar</button></span></p>` : ''}
+      <p class="tp-more"><button type="button" class="linkbtn" data-act="goto" data-to="sec-resumen">Hora a hora en la sección 01</button></p>`;
+  const tabBtn = (id, label, extra, aria) => `<button type="button" role="tab" id="tt-${id}" class="${tab === id ? 'on' : ''}" data-toptab="${id}" aria-selected="${tab === id}" aria-controls="tp-${id}" tabindex="${tab === id ? 0 : -1}"${aria ? ` aria-label="${aria}"` : ''}>${label}${extra}</button>`;
   document.getElementById('top').innerHTML = `
     <div class="brief">
       <p class="eyebrow">${dayShort(S.start)}</p>
-      <h2 class="bt"><span class="bt-n">${esc(S.name)}</span><span class="bt-s">// ${km(t.distance)} km</span></h2>
-      <p class="tline num">${dur(S.tl.total)} // ${km(t.distance)} km // +${int(t.gain)} m // ${esc(R.TERRAIN[S.pace.terrain].label)}${S.range ? ` // tramo de ${km(S.full.distance)} km` : ''}</p>
-      ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
-      <div class="kgrid" role="group" aria-label="Resumen de la salida">
-        <label class="k k-big k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
-        <div class="k k-big"><span class="eyebrow">Llegada</span><b class="num">${hm(end)}</b></div>
-        <div class="k${sky ? ' k-meteo' : ''}"><span class="eyebrow">Cielo</span><b class="num">${skyMain}</b><small>${skySub}</small></div>
-        <div class="k${rainK ? ' k-meteo' : ''}"><span class="eyebrow">Lluvia</span><b class="num">${rainMain}</b><small>${rainSub}</small></div>
-        <div class="k${wcls}"><span class="eyebrow">Viento máx.</span><b class="num">${wind}</b><small>${windSub}</small></div>
-        <div class="k"><span class="eyebrow">Media</span><b class="num">${nf1.format(t.distance / 1000 / (moving / 3600000))} km/h</b><small>sin viento</small></div>
+      <h2 class="bt"><span class="bt-n">${esc(S.name)}</span></h2>
+      <div class="toptabs" role="tablist" aria-label="Resumen de la salida">
+        ${tabBtn('ruta', 'Ruta', '')}
+        ${tabBtn('tiempo', 'Tiempo y avisos', RL.length ? `<b class="tt-n ${badN ? 'bad' : 'warn'}">${RL.length}</b>` : '', RL.length ? `Tiempo y avisos, ${RL.length} ${RL.length === 1 ? 'aviso' : 'avisos'}${badN ? ', con peligros' : ''}` : '')}
       </div>
-      ${verdictHtml()}
-      ${riskHtml()}
-      <details class="ritmo" data-sec="ritmo2" ${S.open.ritmo2 !== false ? 'open' : ''}><summary><span class="eyebrow">Ritmo</span><b class="num">${paceText()}</b>${paceQ().allOk ? '' : '<small class="pq-tag">sin afinar</small>'}</summary><div class="ritmo-body">${ritmoHtml()}</div></details>
-      ${(() => { const g = startSuggestion(); return `<div class="depart" role="group" aria-label="Ajustar la salida">
-        <span class="dp-t"><span class="eyebrow">Salida</span><b class="num">${hm(S.start)}</b></span>
-        <button type="button" class="rb" data-act="shift" data-min="-15">−15</button><button type="button" class="rb" data-act="shift" data-min="15">+15</button>${g ? '' : '<button type="button" class="rb" data-act="best">Mejor hora</button>'}<button type="button" class="rb" data-act="reverse">Invertir</button>${PACING_URL ? `<button type="button" class="rb pacing-go" data-act="to-pacing">Pacing</button>` : ''}
-      </div>${g ? `
-      <p class="sugst"><span class="sg-t"><span class="eyebrow">Sugerencia</span><b class="num">Salir a las ${hm(g.st)}</b><small>${g.save >= 5 ? `${int(g.save)} km menos de viento de cara` : 'menos viento y lluvia'}</small></span><span class="sg-b"><button type="button" class="rb" data-act="best">Ver horas</button><button type="button" class="rb ap" data-act="best-apply" data-st="${g.st}">Aplicar</button></span></p>` : ''}`; })()}
+      <div class="tp" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${tab === 'ruta' ? panelRuta : panelTiempo}</div>
       <div class="qvrow"><button type="button" class="btn block qv-go" data-act="qv-open">Vista rápida</button><button type="button" class="btn block qv-go" data-act="er-open">En ruta</button></div>
       <div class="bfoot"><div class="seg" id="view"><button data-view="sencilla" class="${S.view === 'sencilla' ? 'on' : ''}">Sencilla</button><button data-view="rapida" class="${S.view === 'rapida' ? 'on' : ''}">Rápida</button><button data-view="completa" class="${S.view === 'completa' ? 'on' : ''}">Completa</button></div>
         ${foldBtns('sec-all', 'todo')}</div>
@@ -3783,6 +3818,14 @@ document.addEventListener('toggle', (e) => {
   }
 }, true);
 
+document.addEventListener('keydown', (e) => {   // pestañas de la cabecera: flechas izquierda y derecha cambian de una a otra
+  const tb = e.target.closest?.('.toptabs [role=tab]');
+  if (!tb || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const to = e.key === 'ArrowLeft' || e.key === 'Home' ? 'ruta' : 'tiempo';
+  if (tb.dataset.toptab === to) return;
+  store.set('tv-toptab', to); renderTop(); document.getElementById(`tt-${to}`)?.focus();
+});
 document.addEventListener('click', async (e) => {
   { // tocar una fila de la vista rápida fija ese km también en el mapa, el perfil y las gráficas
     const row = e.target.closest('.qv-row[data-d]');
@@ -3801,6 +3844,8 @@ document.addEventListener('click', async (e) => {
   if (chip && LAYERS.some(([k]) => k === chip.dataset.chip)) { S[chip.dataset.chip] = !S[chip.dataset.chip]; layersApplied(); return; }
   const mode = e.target.closest('[data-mode]');
   if (mode) { S.mode = mode.dataset.mode; return update(); }
+  const tt = e.target.closest('[data-toptab]');
+  if (tt) { store.set('tv-toptab', tt.dataset.toptab); renderTop(); document.getElementById(`tt-${tt.dataset.toptab}`)?.focus(); return; }
   const view = e.target.closest('[data-view]');
   if (view) { S.view = view.dataset.view; return update(); }
   const pm = e.target.closest('[data-pace-mode]');
@@ -3838,6 +3883,7 @@ document.addEventListener('click', async (e) => {
   } else if (act === 'forget') { store.del(K_LAST); renderHome(); }
   else if (act === 'del-rec') { store.set(K_REC, store.get(K_REC, []).filter((x) => x.id !== b.dataset.id)); store.del(K_GEAR(b.dataset.id)); store.del(K_INV(b.dataset.id)); showRecent(); }
   else if (act === 'best') openBest();
+  else if (act === 'ritmo-open') { const d = document.querySelector('#top details[data-sec=ritmo3]'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); d.querySelector('summary')?.focus(); } }
   else if (act === 'best-close') dialog.close();
   else if (act === 'best-pick') { BEST.sel = +b.dataset.st; renderBest(); }
   else if (act === 'week-retry') { WEEK.json = null; fetchWeek(); }
