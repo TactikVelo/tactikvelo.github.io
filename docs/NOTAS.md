@@ -364,3 +364,8 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ### Virtual Partner FIT (tv-v24)
 - Referencia central por defecto; conservadora o desactivada desde Compartir y 05, con preferencia local sincronizada. El GPX conserva su propia casilla.
 - El FIT usa la línea temporal elegida, incluidos tiempos de parada. Se añaden registros de llegada/salida en la misma posición y anclajes de los avisos aunque se simplifique el track. El formato se verifica por pruebas; el comportamiento exacto del Edge 850 debe comprobarse en el equipo físico.
+
+### Race Display para Garmin Edge 850 (tv-v25, piloto)
+- Compartir conserva el FIT directo y añade Preparar Edge 850. El diálogo prepara una instantánea del plan central o conservador, con código TV1 y FIT con el mismo identificador. Se simulan posición y desfase en el navegador; se expresa el error de compresión y el código se puede copiar o descargar. El modo FIT habitual queda intacto.
+- race-plan.js simplifica el horario por error temporal (hasta 73 controles, incluidas todas las paradas) y verifica integridad, orden y límites del código. El campo Monkey C está en garmin/race-display, con guía y compilador local de un plan de prueba. No añade servidor ni cuentas, ni envía rutas desde el navegador.
+- La navegación nativa aporta distancia restante y separación del trayecto; el campo etiqueta la diferencia como estimada, comprueba el inicio y oculta la cifra al perder referencia. Sin contribución del odómetro a la comparación. Los vatios de tramo son una media del modelo. El SDK básico permite compilación genérica; falta verificar con el perfil oficial del 850, el simulador y el dispositivo físico. No se distribuye un PRG generado para un objetivo genérico.
