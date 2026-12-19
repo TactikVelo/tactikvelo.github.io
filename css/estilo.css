@@ -1459,7 +1459,7 @@ main:has(>.hub) { max-width: 1080px; }
 
 
 /* Race Display: previsualización a escala del campo Edge, sin confundirla con la actividad real. */
-.race-dlg { max-width: 430px; }
+.race-dlg { max-width: 100%; }
 .race-summary { font-size: var(--fs-2); }
 .race-display { max-width: 310px; margin: 8px auto; border: 1px solid var(--navy); background: var(--surface); color: var(--navy); }
 .race-brand { display:flex; justify-content:space-between; align-items:center; gap:4px; background:var(--navy); color:#fff; padding:9px 10px; font-size:.75rem; font-weight:700; }
@@ -1492,11 +1492,29 @@ main:has(>.hub) { max-width: 1080px; }
 .race-guide-body { padding:.75rem; border-top:1px solid var(--line); overflow-wrap:anywhere; }
 .race-guide-body p,.race-guide-body li { font-size:.82rem; line-height:1.55; }
 .race-guide-body .race-guide-state { margin:0 0 .85rem; padding:.65rem; background:var(--warn-bg); color:var(--text); border-left:3px solid var(--amber); }
-.race-guide-body h4 { margin:1rem 0 .45rem; color:var(--navy); font-size:.92rem; }
+.race-guide-body h4 { margin:0 0 .45rem; color:var(--navy); font-size:.92rem; }
 .race-guide-steps,.race-guide-checks { margin:0; padding-left:1.3rem; }
 .race-guide-steps li,.race-guide-checks li { padding-left:.15rem; margin:.45rem 0; }
 .race-guide-steps li::marker { font:700 .8rem var(--mono); color:var(--navy); }
 .race-guide-links { display:grid; gap:.35rem; margin:.6rem 0 .85rem; }
 .race-guide-body a { color:var(--navy); text-decoration:underline; text-underline-offset:2px; font-size:.8rem; font-weight:600; }
 .race-guide-code { display:block; margin-top:.85rem; font-weight:700; }
-.race-install textarea { display:block; width:100%; box-sizing:border-box; font:400 .72rem/1.5 var(--mono); overflow-wrap:anywhere; margin-top:.35rem; }
+.race-code-manual textarea { display:block; width:100%; box-sizing:border-box; font:400 .72rem/1.5 var(--mono); overflow-wrap:anywhere; margin-top:.35rem; }
+.race-guide-part { border-top:1px solid var(--line); }
+.race-guide-part summary,.race-code-manual summary { min-height:44px; padding:.75rem 0; color:var(--navy); font-size:.84rem; font-weight:700; cursor:pointer; }
+.race-guide-part[open] summary { padding-bottom:.3rem; }
+.race-guide-part .race-guide-checks { margin-bottom:.75rem; }
+.race-dlg .race-info { font-size:.8rem; line-height:1.45; margin:.4rem 0 .65rem; }
+.race-dlg .race-summary { font-size:.85rem; margin:.45rem 0; }
+.race-code-tools { margin:.9rem 0 .3rem; padding:.85rem 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); font-size:.89rem; }
+.race-code-tools .race-guide-code { margin:.35rem 0 .7rem; }
+.race-dlg .btn.block { flex-direction:row; gap:.35rem; min-height:44px; white-space:normal; }
+.race-dlg .race-range input { height:30px; margin:.2rem 0; }
+.race-dlg .race-update button { margin:.6rem 0 0; }
+.race-actions > b { overflow-wrap:anywhere; }
+.race-dlg .race-count { white-space:nowrap; }
+@media (max-width:360px) {
+  .race-dlg .race-summary { font-size:.78rem; }
+  .race-install > summary { gap:.3rem; padding:.6rem; }
+  .race-install > summary b { font-size:.82rem; }
+}
