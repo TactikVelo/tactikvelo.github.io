@@ -301,3 +301,13 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - Confianza alta/media/baja es una clasificación heurística de cobertura de firme, altitud, previsión, configuración y calibración, no una probabilidad de acierto.
 - Estado de fuente local por ID OSM: operativa (caduca a los 30 días), sin agua (hasta nueva comprobación) y sin confirmar. No acredita potabilidad; puntos secos excluidos de rellenos, incluso manuales.
 - Simulación de fallo de cada recarga con la misma línea lenta y paradas; prueba otras fuentes junto al track antes del déficit, sin garantizar desvío, acceso ni operación. Si se usa dos veces el mismo ID se simula la pérdida de ambas recargas.
+
+### Ayuda contextual compacta (tv-v12)
+- Todas las ayudas `p.info` tienen un anclaje explícito en el título, texto o control relacionado. El botón «i» ocupa la misma línea; el párrafo solo se muestra al pulsarlo, justo bajo su anclaje. Si pertenece a una sección cerrada se abre esa sección sin cerrar otras ni activar el control vecino. El estado se conserva al repintar. Los avisos y estados importantes siguen visibles.
+
+### Portada de salida (tv-v13)
+- El selector de modo aparece bajo el nombre de la ruta. Bici, zona, potencias, FTP y deriva comparten el desplegable de ritmo. Los motivos de confianza y la cobertura del firme se consultan en Detalles, también en Vista rápida. Los avisos de riesgo se muestran completos antes del ritmo. Sin cambios en los cálculos.
+
+
+### Creación de estrategia en portada (tv-v14)
+- Modo y ritmo aparecen antes del botón principal, común a las pestañas. Usa la acción de creación existente y respeta su confirmación de ajustes manuales y Deshacer. El estado se deriva del plan activo, incluidas rutas restauradas; las estimaciones automáticas se actualizan con la ruta. En Sencilla se ofrece un resumen de bidones y recargas, sin ocultar alertas ni asumir que las fuentes están verificadas.
