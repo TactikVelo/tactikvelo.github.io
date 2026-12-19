@@ -650,6 +650,23 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
   const carried = start.reduce((a, b) => a + b.ml0, 0), picked = picks.reduce((a, b) => a + b.ml0, 0);
   return { hcAt: (t) => sum('hc', t), naAt: (t) => sum('na', t), runOut, carried, picked, capacity: carried + picked, need: mlh * total / 3600000, legs, holders, over: Math.max(0, start.length - holders) };
 }
+/** Demanda y déficit previstos por intervalo entre suministros, usando el tiempo de reloj conservador.
+ * points: eventos con ms (llegada), d y nombre, incluyendo fuentes, paradas y bidones recogidos.
+ */
+export function waterLegRequirements(total, mlh, points, drink, bottleMl) {
+  const events = [...points].filter(p=>p.ms>0 && p.ms<total).sort((a,b)=>a.ms-b.ms);
+  events.push({ms:total,name:'Meta'});
+  const out=[]; let from=0;
+  for (const p of events) {
+    if (p.ms<=from) continue;
+    const needMl = (p.ms-from)*mlh/3600000;
+    const covered = (drink.legs||[]).reduce((a,l)=>a+(l.ms1>l.ms0 ? l.ml*Math.max(0,Math.min(p.ms,l.ms1)-Math.max(from,l.ms0))/(l.ms1-l.ms0):0),0);
+    out.push({...p,from,needMl,bottles:Math.ceil(needMl/Math.max(1,bottleMl)),missingMl:Math.max(0,needMl-covered)});
+    from=p.ms;
+  }
+  return out;
+}
+
 /** Bidones sueltos [{ ml, hc, na, pick? }] (hc en g y na en mg de todo el bidón) listos para drinkPlan. `msAt(d)` da la hora a la que pasas por el km d: un bidón con `pick: { d }` se coge allí en vez de salir contigo. */
 export const bottlesFrom = (list, msAt = null) => (list || []).map((b) => ({ ml: +b.ml || 0, ml0: +b.ml || 0, hc: Math.max(0, +b.hc || 0), na: Math.max(0, +b.na || 0), pickMs: msAt && b.pick && b.pick.d > 0 ? msAt(b.pick.d) : null }));
 /** Sodio automático de un bidón: unos 10 mg por gramo de hidratos (como la isotónica de fábrica); 0 si es agua. */
@@ -1472,13 +1489,38 @@ export function paceWatts(pace) {
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
 /** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
-export function paceTimeline(pace, dwells = [], { envAt } = {}) {
+export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares } = {}) {
   const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
   const d = p.drift && p.drift.on ? p.drift : null;
   return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
-    terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null,
+    terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares } } : {}),
     drift: d ? { f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
 }
+/** Horquilla: solo se escala la marcha; las paradas se suman exactamente una vez. */
+export function paceRange(tl, terrain = 'road', along = []) {
+  const fast = terrain === 'road' ? .04 : .06;
+  const weatherExtra = along.some(w => w.gust > 45 || w.rainProb > 40) ? .05 : 0;
+  const slow = (terrain === 'road' ? .06 : terrain === 'gravel' ? .12 : (tl.surface?.senderoShare ?? 0) > .15 ? .18 : .15) + weatherExtra;
+  const stops = Math.max(0, tl.total - tl.moving);
+  return { baseTimeSec: tl.moving/1000, fastTimeSec: tl.moving*(1-fast)/1000, slowTimeSec: tl.moving*(1+slow)/1000,
+    stopMinutes: stops/60000, centralTotalMs: tl.total, fastTotalMs: tl.moving*(1-fast)+stops,
+    slowTotalMs: tl.moving*(1+slow)+stops, slowFactor: 1+slow, weatherExtra };
+}
+/** Línea de tiempos conservadora para el agua y la comida. Conserva los saltos de las paradas exactamente
+ *  (también si la parada cae entre dos puntos), de modo que timeAt/distAtTime siguen siendo inversas.
+ */
+export function conservativeTimeline(tl, range) {
+  const f = range.slowFactor, dw = tl.t.dw || [], t = new Float64Array(tl.t.length);
+  const sorted = [...dw].sort((a,b)=>a.j-b.j);
+  let k=0, stopped=0;
+  for (let i=0;i<t.length;i++) {
+    while (k<sorted.length && sorted[k].j<i) stopped+=sorted[k++].ms;
+    t[i]=(tl.t[i]-stopped)*f+stopped;
+  }
+  if (dw.length) t.dw = dw.map(w=>({...w}));
+  return { ...tl, t, moving: tl.moving*f, total: range.slowTotalMs };
+}
+
 /** Densidad del aire (kg/m³) a la altitud `ele` (m) y la temperatura `tempC`; sin temperatura, la de la atmósfera estándar. */
 export function airDensity(ele, tempC) {
   const h = Number.isFinite(ele) ? Math.max(-100, Math.min(5000, ele)) : 0;
@@ -1629,8 +1671,8 @@ export function scalePace(pace, f) {
  * Ajusta el ritmo para que el tiempo en movimiento previsto entre dA y dB iguale al real, con el mismo modelo que la app
  * (perfil, deriva y bajada incluidos). Un solo factor sobre el FTP o sobre los tres vatios. Devuelve { pace, factor }.
  */
-export function fitPace(points, dA, dB, targetMs, pace) {
-  const moving = (f) => { const t = timeline(points, paceTimeline(scalePace(pace, f))).t; return timeAt(points, t, dB) - timeAt(points, t, dA); };
+export function fitPace(points, dA, dB, targetMs, pace, options = {}) {
+  const moving = (f) => { const t = timeline(points, paceTimeline(scalePace(pace, f), [], options)).t; return timeAt(points, t, dB) - timeAt(points, t, dA); };
   let lo = 0.4, hi = 2.5;
   for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (moving(mid) > targetMs) lo = mid; else hi = mid; }
   const f = (lo + hi) / 2;
@@ -2089,15 +2131,17 @@ export function routePos(points, lat, lon, { prevD = null, dtMs = 0, expectD = n
  * Si no hay ningún punto de agua, propone un kilómetro «en un pueblo o bar» y lo avisa.
  * Devuelve { refills: [{ ms, d?, name, kind: 'fuente' | 'km', unsure }], warnings: [{ kind: 'sin-fuente' | 'no-llega', ms }], plan }.
  */
-export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25 } = {}) {
+export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25, allowVirtual = true, refillDelayMs = 0 } = {}) {
   const out = [], warnings = [];
-  const run = () => drinkPlan(total, { mlh, bottles, holders, refills: [...fixed, ...out.map((r) => r.ms)], refill });
+  const shifted = ms => ms + out.reduce((n,r)=>n+(r.ms<ms ? refillDelayMs : 0),0);
+  const run = () => drinkPlan(total + out.length*refillDelayMs, { mlh, bottles: bottles.map(b=>({...b,pickMs:b.pickMs>0?shifted(b.pickMs):b.pickMs})), holders,
+    refills: [...fixed, ...out.map(r=>r.ms)].map(shifted), refill });
   const cap = Math.ceil(total / (minGapMin * 60000)) + 2;
   for (let it = 0; it < cap; it++) {
     const plan = run();
     if (plan.runOut === null) return { refills: out, warnings, plan };
-    const lastMs = Math.max(0, ...fixed.filter((m) => m < plan.runOut), ...out.map((r) => r.ms));
-    const limit = plan.runOut - reserveMin * 60000, from = Math.max(10 * 60000, lastMs + minGapMin * 60000);
+    const lastMs = Math.max(0, ...fixed.filter(m=>shifted(m)<plan.runOut), ...out.map(r=>r.ms));
+    const limit = plan.runOut - reserveMin * 60000 - out.length*refillDelayMs, from = Math.max(10 * 60000, lastMs + minGapMin * 60000);
     if (limit < from) { warnings.push({ kind: 'no-llega', ms: plan.runOut }); break; }
     const cand = spots.filter((s) => s.ms >= from && s.ms <= limit && s.ms < total - 10 * 60000);
     let pick = null;
@@ -2114,6 +2158,7 @@ export function smartRefills(total, { mlh = 500, bottles = [], holders = null, f
       pick = cand.filter((s) => latest - s.ms <= 15 * 60000).sort((a, b) => score(a) - score(b) || b.ms - a.ms)[0];
     }
     if (!pick) {
+      if (!allowVirtual) { warnings.push({ kind: 'sin-fuente', ms: plan.runOut }); break; }
       const ms = Math.round(limit / 60000) * 60000;
       if (ms >= total - 10 * 60000) { warnings.push({ kind: 'no-llega', ms: plan.runOut }); break; }
       pick = { ms, kind: 'km', name: '' };
