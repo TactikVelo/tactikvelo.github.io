@@ -992,6 +992,7 @@ function hubChoose(module) {
   const title = module === 'race' ? 'Race Display' : 'Analytics';
   dialog.innerHTML = `<div class="dlg"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     <p class="muted">${module === 'race' ? 'Elige una estrategia para llevarla al Garmin o abrir En ruta.' : 'Elige la ruta que quieres comparar con una actividad grabada.'}</p>
+    ${module === 'race' ? raceInstallGuide() : ''}
     ${list.length ? `<ul class="mini-list">${list.map(r => `<li><div><b>${esc(r.name)}</b><small class="muted">${recentPlan(r.id)?.stage === 'plan' ? 'Plan guardado' : 'En preparación'}${last?.id === r.id ? ' · Última ruta' : ''}</small></div><button class="btn small" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}">Abrir</button></li>`).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}</div>`;
   if (!dialog.open) dialog.showModal();
 }
@@ -1006,7 +1007,7 @@ function hubOpen(id, module) {
   dialog.innerHTML = `<div class="dlg sheet"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><b>${esc(S.name)}</b>
     ${fitVpHtml()}<div class="sheetgrid share-list"><button class="sheetbtn go" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Edge 850</b><small>Race Display · piloto Connect IQ</small></span>${ic('chevronright')}</button><button class="sheetbtn" data-act="fit">${ic('downloadmenu')}<span class="share-text"><b>Descargar FIT</b><small>Virtual Partner y avisos</small></span>${ic('downloadmenu')}</button>
       <button class="sheetbtn" data-act="hub-enruta">${ic('navmenu')}<span class="share-text"><b>En ruta</b><small>Mapa y seguimiento en el móvil</small></span>${ic('chevronright')}</button></div>
-    <p class="hint">El campo Connect IQ se encuentra en fase piloto; requiere instalación y validación en el Edge 850.</p></div>`;
+    ${raceInstallGuide()}</div>`;
   dialog.showModal();
 }
 // ---------- Instalar como app propia ----------
@@ -3618,6 +3619,34 @@ function racePreviewHtml(plan, d, delta) {
 function raceClock(seconds) {
   const n=Math.max(0,Math.round(seconds)); return `${Math.floor(n/3600)}:${String(Math.floor(n/60)%60).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
 }
+// Guía única: consultable desde Inicio incluso sin ruta y desde el plan preparado.
+function raceInstallGuide(plan = null) {
+  const id = plan ? `TV${esc(plan.id)}` : 'TVxxx';
+  const link = (url, label) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  return `<details class="race-install">
+    <summary><span><b>Cómo ponerlo en tu Garmin</b><small>FIT disponible · pantalla en piloto</small></span>${ic('chevronright')}</summary>
+    <div class="race-guide-body">
+      <p class="race-guide-state"><b>Disponible: exportar el trayecto FIT.</b> La pantalla personalizada sigue en fase piloto: aún no hay instalador validado ni descarga en Connect IQ Store.</p>
+      <h4>1. Llevar tu estrategia al Edge</h4>
+      <ol class="race-guide-steps">
+        <li>En <b>Race Display → Preparar Edge 850</b>, elige la referencia central o conservadora y descarga el <b>FIT</b>. Si vas a probar el campo personalizado, guarda también el código del mismo plan.</li>
+        <li>Abre el FIT con <b>Garmin Connect</b> en el móvil, guarda el trayecto, elige Enviar al dispositivo y sincroniza el Edge 850. También puedes importar el archivo desde Trayectos en Garmin Connect web.</li>
+        <li>En el Edge entra en <b>Navegación → Trayectos</b>, selecciona el recorrido y toca Ir. Conserva el prefijo <b>${id}</b> en el nombre si vas a utilizar el piloto. Comprueba el tiempo objetivo, porque la importación puede modificar la referencia.</li>
+      </ol>
+      <div class="race-guide-links">${link('https://support.garmin.com/en-US/?faq=wKuZXCaZRP4mWPX5aRz5h5','Importar FIT (ayuda Garmin)')} ${link('https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/GUID-3E9F932E-22BF-4454-8520-1EFCA047EF87.html','Enviar trayecto al Edge')}</div>
+      <h4>2. Pantalla personalizada · piloto técnico</h4>
+      <ol class="race-guide-steps">
+        <li>Para probarla, necesitas un ordenador y un <b>.PRG compilado específicamente para Edge 850</b>. ${link('https://github.com/jordixaviermp-commits/TactikVelo/tree/main/garmin/race-display','Guía técnica de compilación')}. No se puede instalar el FIT ni el código de texto como si fueran una aplicación.</li>
+        <li>Con el Edge conectado por USB, copia el PRG compatible a <code>GARMIN/APPS</code>. Para conservar el FIT original, el procedimiento piloto usa <code>GARMIN/NewFiles</code> si está accesible. Desconecta el equipo de forma segura.</li>
+        <li>En el menú del Edge, abre <b>Perfiles de actividad → tu perfil → Pantallas de datos</b>. Añade una pantalla con un único campo y selecciona <b>TactikVelo Race Display</b> entre los campos Connect IQ, si aparece. Guarda los cambios.</li>
+        <li>Si la instalación permite editar ajustes, pega el código completo en <b>Codigo del plan TV1</b>. Si no aparece ese ajuste, el piloto debe compilarse con el código del plan incluido. Si cambias la estrategia, prepara de nuevo los dos archivos.</li>
+      </ol>
+      <div class="race-guide-links">${link('https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/GUID-58CCEE56-34BF-44F4-ACCF-B81F6D716CA9.html','Añadir pantalla de datos (manual Edge 850)')}</div>
+      <h4>3. Antes de salir</h4>
+      <ul class="race-guide-checks"><li>Verifica que el trayecto y la cabecera del campo muestran el mismo <b>${id}</b>.</li><li>Con GPS y navegación activa, inicia el cronómetro en el punto de salida del plan. Configura y comprueba la pantalla en parado.</li><li><b>−</b> indica adelanto y <b>+</b> retraso. Si aparece SIN REFERENCIA, no uses el desfase como guía: comprueba el trayecto y el GPS.</li></ul>
+      ${plan ? `<label class="race-guide-code">Código del plan · ${id}<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label><p class="hint">Contiene la posición aproximada de salida. Compártelo solo si quieres dar a conocer ese dato.</p>` : ''}
+    </div></details>`;
+}
 function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
   raceSnapshot=null;
   try {
@@ -3629,6 +3658,7 @@ function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
     dialog.innerHTML=`<div class="dlg race-dlg"><h3>TACTIKVELO · Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
       <label class="fit-vp"><span>Referencia</span><select data-race-mode aria-label="Plan Race Display"><option value="central" ${mode==='central'?'selected':''}>Plan central</option><option value="slow" ${mode==='slow'?'selected':''} ${!S.tlSlow?'disabled':''}>Plan conservador</option></select></label>
       <p class="race-summary"><b>${esc('TV'+plan.id)} · ${raceClock(plan.total)}</b> · ${km(plan.distance)} km · ${plan.rows.length} controles</p>
+      ${raceInstallGuide(plan)}
       <div id="race-preview">${racePreviewHtml(plan,mid,-42)}</div>
       <label class="race-range">Simular posición <input id="race-pos" type="range" min="0" max="${plan.distance}" value="${mid}"></label>
       <label class="race-range">Simular desfase <output id="race-delta-value">−00:42</output><input id="race-delay" type="range" min="-300" max="300" value="-42"></label>
@@ -3637,7 +3667,6 @@ function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
       <button class="btn primary block" data-act="race-fit">${ic('downloadmenu')} Descargar FIT · TV${plan.id}</button>
       <button class="btn block" data-act="race-copy">${ic('clip')} Copiar código del plan</button><p id="race-copy-status" role="status" class="hint" hidden></p>
       <button class="btn block" data-act="race-code">${ic('downloadmenu')} Guardar código del plan (.txt)</button>
-      <details class="race-install"><summary>Instalación y uso (piloto)</summary><p>Requiere instalar y configurar el campo Connect IQ TactikVelo Race Display para Edge 850. Pega el código en sus ajustes o úsalo para compilar el campo de prueba. En el Edge selecciona el trayecto TV${plan.id}, revisa el identificador y pulsa START en la salida. El campo compara el horario con la distancia que informa Garmin; si pierde la referencia no muestra diferencia. No requiere conexión en marcha. La carga por ajustes y el progreso de navegación todavía requieren validación física.</p><label>Código del plan<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label></details>
       <button class="btn block ghost" data-act="race-back">Volver a compartir</button></div>`;
   }catch(e){dialog.innerHTML=`<div class="dlg"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><p class="warn">${esc(e.message)}</p><button class="btn block" data-act="race-back">Volver a compartir</button></div>`;}
   if(!dialog.open)dialog.showModal();
