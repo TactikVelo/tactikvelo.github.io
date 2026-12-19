@@ -106,14 +106,14 @@ export function weatherAlong(samples, etas, response) {
   const list = Array.isArray(response) ? response : [response];
   return samples.map((s, i) => {
     const h = list[i]?.hourly;
-    if (!h) return { ...s, eta: etas[i] };
+    if (!h?.time?.length || !h.wind_direction_10m || !h.wind_speed_10m) return { ...s, eta: etas[i] };
     const at = (k) => (h[k] ? interpHourly(h.time, h[k], etas[i]) : null);
     const wind = at('wind_speed_10m');
     const dir = interpDirection(h.time, h.wind_direction_10m, h.wind_speed_10m, etas[i]);
     const near = h.time.reduce((b, x, j) => (Math.abs(x * 1000 - etas[i]) < Math.abs(h.time[b] * 1000 - etas[i]) ? j : b), 0);
     return {
       ...s, eta: etas[i], temp: at('temperature_2m'), feels: at('apparent_temperature'), rainProb: at('precipitation_probability'),
-      rain: at('precipitation'), code: h.weather_code[near], wind, gust: at('wind_gusts_10m'), windFrom: dir,
+      rain: at('precipitation'), code: h.weather_code?.[near], outsideForecast: etas[i] < h.time[0]*1000 || etas[i] > h.time.at(-1)*1000, wind, gust: at('wind_gusts_10m'), windFrom: dir,
       clouds: at('cloud_cover'), hum: at('relative_humidity_2m'), dew: at('dew_point_2m'), uv: at('uv_index'), isDay: h.is_day ? h.is_day[near] : null,
       rel: windRelative(s.heading, dir, wind),
     };
@@ -446,8 +446,14 @@ export function fountainsQuery(points, { chunk = 40000 } = {}) {
 }
 /** ¿Es un punto de agua potable? (la consulta también trae collados, picos y pueblos para los nombres de los puertos) */
 export function isWater(t = {}) {
-  return (t.amenity === 'drinking_water' && t.access !== 'private') || (t.amenity === 'fountain' && t.drinking_water === 'yes')
+  if (['no','private'].includes(t.access) || t.drinking_water === 'no' || t.disused === 'yes') return false;
+  return t.amenity === 'drinking_water' || (t.amenity === 'fountain' && t.drinking_water === 'yes')
     || (t.man_made === 'water_tap' && t.drinking_water !== 'no') || (t.natural === 'spring' && t.drinking_water === 'yes') || t.amenity === 'water_point';
+}
+/** Solo proponer puntos próximos, utilizables y anteriores al primer déficit. */
+export function refillCandidates(sources, avoid, before = Infinity, used = []) {
+  return sources.filter(f => f.d > 0 && f.d < before && f.off <= 150 && !f.unsure &&
+    !avoid(f.d) && !used.some(d => Math.abs(f.d-d)<300));
 }
 /** Fuentes de la respuesta de Overpass que quedan a menos de `radius` m: con su km de ruta y lo que hay que desviarse. */
 export function parseFountains(json, points, { radius = 500 } = {}) {
@@ -463,7 +469,8 @@ export function parseFountains(json, points, { radius = 500 } = {}) {
     const t = el.tags || {};
     const kind = t.natural === 'spring' ? 'Manantial' : t.man_made === 'water_tap' ? 'Grifo' : t.amenity === 'water_point' ? 'Punto de agua' : 'Fuente';
     out.push({ id: el.id, lat: el.lat, lon: el.lon, d, off, name: t.name || t['name:es'] || t['name:ca'] || '', kind,
-      unsure: t.drinking_water === 'conditional' || t.seasonal === 'yes' || t.disused === 'yes' });
+      unsure: (t.drinking_water !== 'yes' && !(t.amenity === 'drinking_water' && !t.drinking_water))
+        || (!!t.seasonal && t.seasonal !== 'no') || (!!t.access && !['yes','public','permissive'].includes(t.access)) });
   }
   return out.sort((a, b) => a.d - b.d);
 }
@@ -650,6 +657,23 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
   const carried = start.reduce((a, b) => a + b.ml0, 0), picked = picks.reduce((a, b) => a + b.ml0, 0);
   return { hcAt: (t) => sum('hc', t), naAt: (t) => sum('na', t), runOut, carried, picked, capacity: carried + picked, need: mlh * total / 3600000, legs, holders, over: Math.max(0, start.length - holders) };
 }
+/** Demanda y déficit previstos por intervalo entre suministros, usando el tiempo de reloj conservador.
+ * points: eventos con ms (llegada), d y nombre, incluyendo fuentes, paradas y bidones recogidos.
+ */
+export function waterLegRequirements(total, mlh, points, drink, bottleMl) {
+  const events = [...points].filter(p=>p.ms>0 && p.ms<total).sort((a,b)=>a.ms-b.ms);
+  events.push({ms:total,name:'Meta'});
+  const out=[]; let from=0;
+  for (const p of events) {
+    if (p.ms<=from) continue;
+    const needMl = (p.ms-from)*mlh/3600000;
+    const covered = (drink.legs||[]).reduce((a,l)=>a+(l.ms1>l.ms0 ? l.ml*Math.max(0,Math.min(p.ms,l.ms1)-Math.max(from,l.ms0))/(l.ms1-l.ms0):0),0);
+    out.push({...p,from,needMl,bottles:Math.ceil(needMl/Math.max(1,bottleMl)),missingMl:Math.max(0,needMl-covered)});
+    from=p.ms;
+  }
+  return out;
+}
+
 /** Bidones sueltos [{ ml, hc, na, pick? }] (hc en g y na en mg de todo el bidón) listos para drinkPlan. `msAt(d)` da la hora a la que pasas por el km d: un bidón con `pick: { d }` se coge allí en vez de salir contigo. */
 export const bottlesFrom = (list, msAt = null) => (list || []).map((b) => ({ ml: +b.ml || 0, ml0: +b.ml || 0, hc: Math.max(0, +b.hc || 0), na: Math.max(0, +b.na || 0), pickMs: msAt && b.pick && b.pick.d > 0 ? msAt(b.pick.d) : null }));
 /** Sodio automático de un bidón: unos 10 mg por gramo de hidratos (como la isotónica de fábrica); 0 si es agua. */
@@ -1472,13 +1496,39 @@ export function paceWatts(pace) {
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
 /** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
-export function paceTimeline(pace, dwells = [], { envAt } = {}) {
+export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeFactor = 1 } = {}) {
   const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
   const d = p.drift && p.drift.on ? p.drift : null;
   return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
-    terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null,
+    timeFactor, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares } } : {}),
     drift: d ? { f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
 }
+/** Horquilla: solo se escala la marcha; las paradas se suman exactamente una vez. */
+export function paceRange(tl, terrain = 'road', along = []) {
+  const fast = terrain === 'road' ? .04 : .06;
+  const weatherExtra = along.some(w => w.gust > 45 || w.rainProb > 40) ? .05 : 0;
+  const slow = (terrain === 'road' ? .06 : terrain === 'gravel' ? .12 : (tl.surface?.senderoShare ?? 0) > .15 ? .18 : .15) + weatherExtra;
+  const stops = Math.max(0, tl.total - tl.moving);
+  return { baseTimeSec: tl.moving/1000, fastTimeSec: tl.moving*(1-fast)/1000, slowTimeSec: tl.moving*(1+slow)/1000,
+    stopMinutes: stops/60000, centralTotalMs: tl.total, fastTotalMs: tl.moving*(1-fast)+stops,
+    slowTotalMs: tl.moving*(1+slow)+stops, slowFactor: 1+slow, weatherExtra };
+}
+/** Línea de tiempos conservadora para el agua y la comida. Conserva los saltos de las paradas exactamente
+ *  (también si la parada cae entre dos puntos), de modo que timeAt/distAtTime siguen siendo inversas.
+ */
+export function conservativeTimeline(tl, range) {
+  const f = range.slowFactor, dw = tl.t.dw || [], t = new Float64Array(tl.t.length);
+  const sorted = [...dw].sort((a,b)=>a.j-b.j);
+  // Paradas repartidas por distancia o por hora: conservar también su posición.
+  let k=0, stopped=0;
+  for (let i=0;i<t.length;i++) {
+    while (k<sorted.length && sorted[k].j<i) stopped+=sorted[k++].ms;
+    t[i]=tl.t[i]+(f-1)*(tl.movingAt?.[i] ?? (tl.t[i]-stopped));
+  }
+  if (dw.length) t.dw = dw.map(w=>({...w}));
+  return { ...tl, t, moving: tl.moving*f, total: range.slowTotalMs, ...(tl.movingAt ? { movingAt: tl.movingAt.map(ms => ms*f) } : {}) };
+}
+
 /** Densidad del aire (kg/m³) a la altitud `ele` (m) y la temperatura `tempC`; sin temperatura, la de la atmósfera estándar. */
 export function airDensity(ele, tempC) {
   const h = Number.isFinite(ele) ? Math.max(-100, Math.min(5000, ele)) : 0;
@@ -1629,8 +1679,8 @@ export function scalePace(pace, f) {
  * Ajusta el ritmo para que el tiempo en movimiento previsto entre dA y dB iguale al real, con el mismo modelo que la app
  * (perfil, deriva y bajada incluidos). Un solo factor sobre el FTP o sobre los tres vatios. Devuelve { pace, factor }.
  */
-export function fitPace(points, dA, dB, targetMs, pace) {
-  const moving = (f) => { const t = timeline(points, paceTimeline(scalePace(pace, f))).t; return timeAt(points, t, dB) - timeAt(points, t, dA); };
+export function fitPace(points, dA, dB, targetMs, pace, options = {}) {
+  const moving = (f) => { const t = timeline(points, paceTimeline(scalePace(pace, f), [], options)).t; return timeAt(points, t, dB) - timeAt(points, t, dA); };
   let lo = 0.4, hi = 2.5;
   for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (moving(mid) > targetMs) lo = mid; else hi = mid; }
   const f = (lo + hi) / 2;
@@ -1752,18 +1802,31 @@ export function profileByTime(points, t, total, n = 160) {
 
 // ---------- Salida y puesta de sol sin previsión ----------
 /**
- * Orto y ocaso del día que contiene `ms` (ecuación del orto de la NOAA, error de pocos minutos).
+ * Orto y ocaso del día solar local que contiene `ms` (ecuación del orto de la NOAA, error de pocos minutos).
  * Devuelve { rise, set } en ms (UTC) o null si ese día no sale o no se pone el sol (latitudes polares).
  */
 export function solarTimes(lat, lon, ms) {
   const rad = Math.PI / 180, J = ms / 86400000 + 2440587.5;
-  const n = Math.ceil(J - 2451545.0 + 0.0008), js = n - lon / 360;
+  const n = Math.floor(J - 2451545.0 + 0.5 + lon / 360), js = n - lon / 360;
   const M = (357.5291 + 0.98560028 * js) % 360, C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
   const lam = (M + C + 180 + 102.9372) % 360, tr = 2451545.0 + js + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lam * rad);
   const dec = Math.asin(Math.sin(lam * rad) * Math.sin(23.4397 * rad)), c = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
   if (!(c >= -1 && c <= 1)) return null;
   const w = Math.acos(c) / rad / 360, toMs = (j) => (j - 2440587.5) * 86400000;
   return { rise: toMs(tr - w), set: toMs(tr + w) };
+}
+
+export function routeSun(points, wx, start) {
+  if (!points?.length) return null;
+  const list = Array.isArray(wx) ? wx : [wx];
+  function event(p, daily, key, fallback) {
+    const day = ms => Math.floor(ms/86400000 + p.lon/360);
+    const value = daily?.[key]?.find(t => Number.isFinite(t) && day(t*1000) === day(start));
+    return value != null ? value*1000 : solarTimes(p.lat,p.lon,start)?.[fallback];
+  }
+  const rise = event(points[0],list[0]?.daily,'sunrise','rise');
+  const set = event(points.at(-1),list.length > 1 ? list.at(-1)?.daily : null,'sunset','set');
+  return Number.isFinite(rise) && Number.isFinite(set) ? {rise,set} : null;
 }
 
 // ---------- Hoja de ruta vertical ----------
@@ -2089,15 +2152,17 @@ export function routePos(points, lat, lon, { prevD = null, dtMs = 0, expectD = n
  * Si no hay ningún punto de agua, propone un kilómetro «en un pueblo o bar» y lo avisa.
  * Devuelve { refills: [{ ms, d?, name, kind: 'fuente' | 'km', unsure }], warnings: [{ kind: 'sin-fuente' | 'no-llega', ms }], plan }.
  */
-export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25 } = {}) {
+export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25, allowVirtual = true, refillDelayMs = 0 } = {}) {
   const out = [], warnings = [];
-  const run = () => drinkPlan(total, { mlh, bottles, holders, refills: [...fixed, ...out.map((r) => r.ms)], refill });
+  const shifted = ms => ms + out.reduce((n,r)=>n+(r.ms<ms ? refillDelayMs : 0),0);
+  const run = () => drinkPlan(total + out.length*refillDelayMs, { mlh, bottles: bottles.map(b=>({...b,pickMs:b.pickMs>0?shifted(b.pickMs):b.pickMs})), holders,
+    refills: [...fixed, ...out.map(r=>r.ms)].map(shifted), refill });
   const cap = Math.ceil(total / (minGapMin * 60000)) + 2;
   for (let it = 0; it < cap; it++) {
     const plan = run();
     if (plan.runOut === null) return { refills: out, warnings, plan };
-    const lastMs = Math.max(0, ...fixed.filter((m) => m < plan.runOut), ...out.map((r) => r.ms));
-    const limit = plan.runOut - reserveMin * 60000, from = Math.max(10 * 60000, lastMs + minGapMin * 60000);
+    const lastMs = Math.max(0, ...fixed.filter(m=>shifted(m)<plan.runOut), ...out.map(r=>r.ms));
+    const limit = plan.runOut - reserveMin * 60000 - out.length*refillDelayMs, from = Math.max(10 * 60000, lastMs + minGapMin * 60000);
     if (limit < from) { warnings.push({ kind: 'no-llega', ms: plan.runOut }); break; }
     const cand = spots.filter((s) => s.ms >= from && s.ms <= limit && s.ms < total - 10 * 60000);
     let pick = null;
@@ -2114,6 +2179,7 @@ export function smartRefills(total, { mlh = 500, bottles = [], holders = null, f
       pick = cand.filter((s) => latest - s.ms <= 15 * 60000).sort((a, b) => score(a) - score(b) || b.ms - a.ms)[0];
     }
     if (!pick) {
+      if (!allowVirtual) { warnings.push({ kind: 'sin-fuente', ms: plan.runOut }); break; }
       const ms = Math.round(limit / 60000) * 60000;
       if (ms >= total - 10 * 60000) { warnings.push({ kind: 'no-llega', ms: plan.runOut }); break; }
       pick = { ms, kind: 'km', name: '' };
@@ -2462,6 +2528,37 @@ export function rideVerdict({ start = 0, end = 0, sun = null, along = [], climbs
   return { level, label: VERDICT_LABEL[level], reasons, line: parts.join(' · ') };
 }
 
+/** Mantiene avisos de ambos horarios sin contar la misma tormenta dos veces.
+ * Una previsión ausente o parcial nunca anula los riesgos de luz o de agua. */
+export function planVerdict({ central = [], slow = [], dry = false, ...opts }) {
+  const valid = w => Number.isFinite(w.wind) && Number.isFinite(w.d) && !w.outsideForecast;
+  const scenarios = [central || [], slow || []];
+  const reports = scenarios.map(rows => rideVerdict({ ...opts, along: rows.filter(valid) })).filter(Boolean);
+  const reasons = [];
+  if (dry) reasons.push({ level:'bad', text:'Falta agua en el escenario conservador' });
+  if (!reports.length) {
+    const { sun, start, end } = opts;
+    if (Number.isFinite(sun?.set)) {
+      const margin = (sun.set-end)/60000;
+      if (margin < 0) reasons.push({ level:'bad', text:'Llegada conservadora de noche' });
+      else if (margin < VERDICT_LIMITS.sunMarginMin) reasons.push({ level:'warn', text:'Margen de ocaso: '+Math.floor(margin)+' min' });
+    }
+    if (Number.isFinite(sun?.rise) && start < sun.rise) reasons.push({level:'warn',text:'Sales antes del amanecer'});
+    if (!reasons.length && Number.isFinite(sun?.set)) return null;
+  }
+  for (const report of reports) for (const reason of report.reasons) {
+    if (!reasons.some(r => r.text === reason.text)) reasons.push(reason);
+  }
+  if (!Number.isFinite(opts.sun?.set)) reasons.push({level:'warn',text:'Ocaso sin confirmar'});
+  const incomplete = scenarios.some(rows => !rows.length || rows.some(w => !valid(w) ||
+    ![w.rainProb,w.gust,w.code].every(Number.isFinite)));
+  if (incomplete) reasons.push({level:'warn',text:reports.length ? 'Previsión incompleta' : 'Sin previsión'});
+  if (!reasons.length) return reports.at(-1);
+  reasons.sort((a,b) => Number(b.level==='bad') - Number(a.level==='bad'));
+  const level = reasons[0].level;
+  return {level, label:VERDICT_LABEL[level], reasons, line:reasons.map(r=>r.text).join(' · ')};
+}
+
 /**
  * Petición a Open-Meteo de la lluvia en un punto: 3 días pasados y `days` de previsión (hasta 7), aparte de la previsión del tiempo
  * para no mover sus índices horarios. `days` = días hasta la salida + 1.
@@ -2699,4 +2796,69 @@ export function startReasons(a, b) {
   if (a.rain - b.rain >= 10) out.push(`lluvia del ${Math.round(a.rain)} al ${Math.round(b.rain)} %`);
   if (a.dark - b.dark >= 15) out.push(`${Math.round(a.dark - b.dark)} min menos de noche`);
   return out.length ? out.slice(0, 2) : ['condiciones algo mejores'];
+}
+
+// Calibración del tiempo, independiente de la estimación de FTP.
+export function timeCalibrationKey(pace) {
+  const w = paceWatts(pace);
+  return JSON.stringify([pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null]);
+}
+export function timeCalibrationSample(c, pace, { group=false, comparable=false } = {}) {
+  if (group || !comparable || c.warn?.length || c.coverage < .9 || c.offFrac > .1 ||
+      !(c.planMoving > 0) || !(c.realMoving > 0) || !Number.isFinite(c.t0)) return null;
+  const ratio = c.realMoving/c.planMoving;
+  if (ratio < .6 || ratio > 1.8) return null;
+  return { key:timeCalibrationKey(pace), id:String(c.t0), ratio, at:Date.now() };
+}
+export function timeCalibration(rows, pace) {
+  const key=timeCalibrationKey(pace), unique=new Map();
+  for(const r of rows || []) if(r?.key===key && typeof r.id==='string' && Number.isFinite(r.ratio) && r.ratio>=.6 && r.ratio<=1.8) unique.set(r.id,r);
+  const recent=[...unique.values()].slice(-5), n=recent.length;
+  return { n, factor:n<3 ? 1 : Math.max(.85,Math.min(1.25,medianOf(recent.map(r=>r.ratio)))) };
+}
+export function estimationConfidence({ coverage=0, hasEle=false, noise=0, meteo=[], stale=false, calibrated=0, confirmed=false }={}) {
+  const weatherCoverage = meteo.length ? meteo.filter(w=>!w.outsideForecast && [w.wind,w.gust,w.rainProb,w.code].every(Number.isFinite)).length/meteo.length : 0;
+  const reasons=[];
+  if(coverage<.9) reasons.push('firme parcialmente desconocido');
+  if(!hasEle) reasons.push('sin altitud'); else if(noise>=4) reasons.push('altitud con ruido');
+  if(weatherCoverage<1 || stale) reasons.push(stale?'previsión guardada':'previsión incompleta');
+  if(!confirmed) reasons.push('ritmo sin confirmar');
+  if(calibrated<3) reasons.push('sin tres actividades comparables');
+  const level = !hasEle || coverage<.5 || weatherCoverage<.5 || stale ? 'baja' :
+    coverage>=.9 && noise<4 && weatherCoverage===1 && confirmed && calibrated>=3 ? 'alta' : 'media';
+  return {level,reasons,weatherCoverage};
+}
+export function waterVerification(record, now=Date.now()) {
+  if(!record || !Number.isFinite(record.at) || record.at>now) return {status:'unknown',at:null};
+  if(record.status==='dry') return {status:'dry',at:record.at};
+  if(record.status==='working') return {status:now-record.at<=30*86400000?'working':'expired',at:record.at};
+  return {status:'unknown',at:null};
+}
+/** Sensibilidad a perder cada recarga. Mantiene el reloj lento y las paradas,
+ * y prueba únicamente alternativas en el recorrido, sin inventar desvíos. */
+export function sourceFailureScenarios(total, opts, planned, candidates=[]) {
+  const refills=[...new Set(planned.map(p=>p.ms).filter(ms=>ms>0 && ms<total))];
+  const base=drinkPlan(total,{...opts,refills});
+  const rows=[];
+  for(const p of planned) {
+    const same = q=>q.ms===p.ms || (p.sourceId!=null && p.sourceId===q.sourceId);
+    if(!refills.includes(p.ms) || rows.some(r=>same(r.failed))) continue;
+    const lost=new Set(planned.filter(same).map(q=>q.ms));
+    const remaining=refills.filter(ms=>!lost.has(ms));
+    const failed=drinkPlan(total,{...opts,refills:remaining});
+    let alternative=null;
+    if(failed.runOut!==null) {
+      const first=failed.runOut;
+      for(const q of candidates.filter(q=>q.ms>0 && q.ms<first && (p.sourceId==null || q.id!==p.sourceId) && Math.abs(q.d-p.d)>300 && !remaining.some(ms=>Math.abs(ms-q.ms)<60000)).sort((a,b)=>b.ms-a.ms)) {
+        const trial=drinkPlan(total,{...opts,refills:[...remaining,q.ms]});
+        if(trial.runOut===null || trial.runOut>first+60000) {
+          const item={...q,runOut:trial.runOut};
+          if(!alternative || trial.runOut===null || (alternative.runOut!==null && trial.runOut>alternative.runOut)) alternative=item;
+          if(trial.runOut===null) break;
+        }
+      }
+    }
+    rows.push({failed:p,runOut:failed.runOut,alternative});
+  }
+  return {baseRunOut:base.runOut,rows};
 }
