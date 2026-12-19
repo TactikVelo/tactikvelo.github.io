@@ -1354,7 +1354,8 @@ export function parseRideFIT(buf) {
   if (u8.length < 14) throw new Error('Archivo FIT demasiado corto');
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   if (String.fromCharCode(u8[8], u8[9], u8[10], u8[11]) !== '.FIT') throw new Error('No es un archivo FIT');
-  const end = Math.min(u8.length, u8[0] + dv.getUint32(4, true)), defs = {}, out = [], SEMI = 180 / 2 ** 31, EPOCH = 631065600;
+  const end = u8[0] + dv.getUint32(4, true), defs = {}, out = [], SEMI = 180 / 2 ** 31, EPOCH = 631065600;
+  if (u8[0] < 12 || end > u8.length) throw new Error('Archivo FIT incompleto');
   let p = u8[0], ref = 0;
   while (p < end) {
     const h = u8[p++];
@@ -1374,6 +1375,7 @@ export function parseRideFIT(buf) {
     }
     const d = defs[local];
     if (!d) throw new Error('Archivo FIT dañado');
+    if (d.global === 31) throw new Error('Es un trayecto FIT, no una actividad grabada');
     let q = p, lat = null, lon = null, w = null, ts = cts;
     for (const f of d.fields) {
       // Las rutas FIT también contienen registros con hora. Si se declara file_id.type,

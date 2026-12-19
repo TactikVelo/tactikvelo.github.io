@@ -322,8 +322,15 @@ try {
       assert.ok(await er.locator('#er-road [data-act="qv-wake"],#er-road [data-act="qv-gps"]').count()>0);
       await er.locator('[data-act="er-exit"]').click();
     }
-    await top.locator('[data-act="home"]').click();
+    assert.equal(await top.locator('.dash-home').count(),0);
+    const home=page.locator('#homebtn');
+    assert.ok(await home.isVisible());
+    assert.equal(await home.getAttribute('aria-label'),'Volver al inicio');
+    assert.deepEqual(await home.evaluate(el=>[el.offsetWidth,el.offsetHeight]),[44,44]);
+    assert.ok(await page.locator('header.top').evaluate(el=>{const brand=el.querySelector('#menubtn').getBoundingClientRect(),home=el.querySelector('#homebtn').getBoundingClientRect(),share=el.querySelector('#change').getBoundingClientRect();return brand.right<=home.left+1&&home.right<=share.left+1&&share.right<=innerWidth;}), 'Cabecera sin solapamiento a '+width+'px');
+    await home.click();
     await welcome.locator('.welcome-resume').waitFor();
+    assert.equal(await home.isVisible(),false);
     assert.match(await welcome.locator('.welcome-distance').textContent(),/km$/);
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
     if (width===390) {
@@ -338,17 +345,50 @@ try {
       assert.ok(await page.locator('#dialog [data-act="hub-enruta"]').isVisible());
       assert.equal(await page.locator('#dialog [data-fit-vp]').inputValue(),'slow');
       await page.locator('#dialog [data-act="close"]').click();
-      await top.locator('[data-act="home"]').click();
+      await page.locator('#homebtn').click();
+    }
+    {
       await welcome.locator('[data-act="hub-analytics"]').click();
+      // Las exportaciones anteriores han congelado horarios independientes.
+      const analytics=page.locator('#dialog .analytics-dlg');
+      await analytics.locator('#an-reference').waitFor();
+      assert.ok(await analytics.locator('#an-reference option').count()>=2);
+      const reference=await analytics.locator('#an-reference').inputValue();
+      await analytics.locator('#an-file').setInputFiles({name:'actividad-prueba-analytics.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(ride)});
+      await analytics.locator('.an-results').waitFor();
+      assert.ok(await analytics.locator('.an-confidence').isVisible());
+      assert.ok(await analytics.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Analytics sin scroll horizontal');
+      const original=await analytics.locator('.an-results').textContent();
+      await analytics.locator('#an-sim').check();
+      assert.match(await analytics.locator('.an-results').textContent(),/Simulación/);
+      await analytics.locator('[data-an="tab"][data-i="1"]').click();
+      await analytics.locator('#an-profile').waitFor();
+      await analytics.locator('[data-an="tab"][data-i="2"]').click();
+      await analytics.getByText('Previstas',{exact:true}).waitFor();
+      await analytics.locator('[data-an="tab"][data-i="3"]').click();
+      await analytics.getByText('Muestra válida',{exact:true}).waitFor();
+      await analytics.locator('[data-act="close"]').click();
+      await page.reload();
+      await welcome.locator('[data-act="analytics-report"]').first().click();
+      await analytics.locator('.an-results').waitFor();
+      assert.equal(await analytics.locator('.an-results').textContent(),original,'El informe conserva el plan exacto tras recargar');
+      await analytics.locator('[data-an="back"]').click();
+      await analytics.locator('#an-reference').selectOption(reference);
+      await analytics.locator('#an-file').setInputFiles({name:'renombrada.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(ride)});
+      await analytics.locator('.an-results').waitFor();
+      await analytics.locator('[data-an="back"]').click();
+      await analytics.locator('[data-an="report"]').first().waitFor();
+      assert.equal(await analytics.locator('[data-an="report"]').count(),1,'Sin duplicar la actividad');
+      await analytics.locator('.an-legacy summary').click();
       await page.locator('#dialog [data-act="hub-open"]').first().click();
       await page.locator('#sec-compare[open]').waitFor();
       assert.ok(await page.locator('#sec-compare [data-act="ride-pick"]').isVisible());
-      await top.locator('[data-act="home"]').click();
+      await page.locator('#homebtn').click();
     }
     await welcome.locator('[data-act="resume"]').click();
     await top.locator('.dash-tac-btn').waitFor();
     if (width===320) {
-      await top.locator('[data-act="home"]').click();
+      await page.locator('#homebtn').click();
       await welcome.locator('[data-act="forget"]').click();
       assert.equal(await welcome.locator('.welcome-resume').count(),0);
       await welcome.locator('[data-act="recent"]').click();
@@ -410,7 +450,7 @@ try {
   assert.equal(firstOptions.tomas,true);
   const sections=await page.locator('#sec-avit').evaluate(el=>['f-bidones','f-agua','f-serv'].map(k=>el.querySelector('[data-sec="'+k+'"]')?.parentElement===el));
   assert.deepEqual(sections,[true,true,true]);
-  await top.locator('[data-act="home"]').click();
+  await page.locator('#homebtn').click();
   await page.locator('[data-act="example"]').click();
   await page.locator('[data-act="go"]').click();
   const newOptions=(await readPlan()).exp;
@@ -419,7 +459,7 @@ try {
   assert.equal(newOptions.climbs,false);
   assert.equal(newOptions.wps,true);
   assert.equal(newOptions.tomas,false);
-  await top.locator('[data-act="home"]').click();
+  await page.locator('#homebtn').click();
   await page.reload();
   await page.locator('[data-act="recent"]').click();
   await page.locator('[data-act="open-rec"][data-id="'+first.id+'"]').click();
@@ -459,7 +499,7 @@ try {
   await bike.locator('#file').setInputFiles({name:'llano.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(plain)});
   await bike.locator('[data-act="go"]').click();
   await bike.waitForFunction(()=>window.pending.length>=2);
-  await bike.locator('#top [data-act="home"]').click();
+  await bike.locator('#homebtn').click();
   assert.ok(await bike.evaluate(()=>window.pending.every(item=>item.signal?.aborted)));
   await bike.evaluate(()=>window.pending.splice(0).forEach(item=>item.reject(Error('Petición anterior'))));
   await bike.locator('[data-act="example"]').click();
@@ -481,7 +521,7 @@ try {
   assert.notEqual(await code.inputValue(),before);
   assert.equal(await bike.locator('.race-update').isVisible(),false);
   await bike.locator('#dialog [data-act="close"]').click();
-  await bike.locator('#top [data-act="home"]').click();
+  await bike.locator('#homebtn').click();
   await bike.locator('[data-act="recent"]').click();
   await bike.locator('#dialog [data-act="del-rec"]').first().click();
   await bike.locator('#dialog [data-act="close"]').click();
