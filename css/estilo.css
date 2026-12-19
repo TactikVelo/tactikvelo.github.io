@@ -1107,3 +1107,8 @@ label.pf.pf-wide select { width: 100%; min-height: 44px; font-weight: 600; }
 .qv-time-grid { margin:.4rem 0; }
 .water-legs li { padding:.3rem 0; border-top:1px solid var(--line); }
 .conservative-note { margin:.5rem 0; }
+
+.source-check { flex-basis:100%; min-width:0; border-top:1px solid var(--line); padding-top:.35rem; }
+.source-check .row { flex-wrap:wrap; gap:.3rem; }
+.mini-list.fuentes > li .source-check .btn.small { margin-left:0; }
+.confidence b { font-family:var(--font-display); text-transform:uppercase; }

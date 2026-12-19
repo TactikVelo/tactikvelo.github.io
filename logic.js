@@ -1496,11 +1496,11 @@ export function paceWatts(pace) {
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
 /** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
-export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares } = {}) {
+export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeFactor = 1 } = {}) {
   const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
   const d = p.drift && p.drift.on ? p.drift : null;
   return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
-    terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares } } : {}),
+    timeFactor, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares } } : {}),
     drift: d ? { f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
 }
 /** Horquilla: solo se escala la marcha; las paradas se suman exactamente una vez. */
@@ -2796,4 +2796,69 @@ export function startReasons(a, b) {
   if (a.rain - b.rain >= 10) out.push(`lluvia del ${Math.round(a.rain)} al ${Math.round(b.rain)} %`);
   if (a.dark - b.dark >= 15) out.push(`${Math.round(a.dark - b.dark)} min menos de noche`);
   return out.length ? out.slice(0, 2) : ['condiciones algo mejores'];
+}
+
+// Calibración del tiempo, independiente de la estimación de FTP.
+export function timeCalibrationKey(pace) {
+  const w = paceWatts(pace);
+  return JSON.stringify([pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null]);
+}
+export function timeCalibrationSample(c, pace, { group=false, comparable=false } = {}) {
+  if (group || !comparable || c.warn?.length || c.coverage < .9 || c.offFrac > .1 ||
+      !(c.planMoving > 0) || !(c.realMoving > 0) || !Number.isFinite(c.t0)) return null;
+  const ratio = c.realMoving/c.planMoving;
+  if (ratio < .6 || ratio > 1.8) return null;
+  return { key:timeCalibrationKey(pace), id:String(c.t0), ratio, at:Date.now() };
+}
+export function timeCalibration(rows, pace) {
+  const key=timeCalibrationKey(pace), unique=new Map();
+  for(const r of rows || []) if(r?.key===key && typeof r.id==='string' && Number.isFinite(r.ratio) && r.ratio>=.6 && r.ratio<=1.8) unique.set(r.id,r);
+  const recent=[...unique.values()].slice(-5), n=recent.length;
+  return { n, factor:n<3 ? 1 : Math.max(.85,Math.min(1.25,medianOf(recent.map(r=>r.ratio)))) };
+}
+export function estimationConfidence({ coverage=0, hasEle=false, noise=0, meteo=[], stale=false, calibrated=0, confirmed=false }={}) {
+  const weatherCoverage = meteo.length ? meteo.filter(w=>!w.outsideForecast && [w.wind,w.gust,w.rainProb,w.code].every(Number.isFinite)).length/meteo.length : 0;
+  const reasons=[];
+  if(coverage<.9) reasons.push('firme parcialmente desconocido');
+  if(!hasEle) reasons.push('sin altitud'); else if(noise>=4) reasons.push('altitud con ruido');
+  if(weatherCoverage<1 || stale) reasons.push(stale?'previsión guardada':'previsión incompleta');
+  if(!confirmed) reasons.push('ritmo sin confirmar');
+  if(calibrated<3) reasons.push('sin tres actividades comparables');
+  const level = !hasEle || coverage<.5 || weatherCoverage<.5 || stale ? 'baja' :
+    coverage>=.9 && noise<4 && weatherCoverage===1 && confirmed && calibrated>=3 ? 'alta' : 'media';
+  return {level,reasons,weatherCoverage};
+}
+export function waterVerification(record, now=Date.now()) {
+  if(!record || !Number.isFinite(record.at) || record.at>now) return {status:'unknown',at:null};
+  if(record.status==='dry') return {status:'dry',at:record.at};
+  if(record.status==='working') return {status:now-record.at<=30*86400000?'working':'expired',at:record.at};
+  return {status:'unknown',at:null};
+}
+/** Sensibilidad a perder cada recarga. Mantiene el reloj lento y las paradas,
+ * y prueba únicamente alternativas en el recorrido, sin inventar desvíos. */
+export function sourceFailureScenarios(total, opts, planned, candidates=[]) {
+  const refills=[...new Set(planned.map(p=>p.ms).filter(ms=>ms>0 && ms<total))];
+  const base=drinkPlan(total,{...opts,refills});
+  const rows=[];
+  for(const p of planned) {
+    const same = q=>q.ms===p.ms || (p.sourceId!=null && p.sourceId===q.sourceId);
+    if(!refills.includes(p.ms) || rows.some(r=>same(r.failed))) continue;
+    const lost=new Set(planned.filter(same).map(q=>q.ms));
+    const remaining=refills.filter(ms=>!lost.has(ms));
+    const failed=drinkPlan(total,{...opts,refills:remaining});
+    let alternative=null;
+    if(failed.runOut!==null) {
+      const first=failed.runOut;
+      for(const q of candidates.filter(q=>q.ms>0 && q.ms<first && (p.sourceId==null || q.id!==p.sourceId) && Math.abs(q.d-p.d)>300 && !remaining.some(ms=>Math.abs(ms-q.ms)<60000)).sort((a,b)=>b.ms-a.ms)) {
+        const trial=drinkPlan(total,{...opts,refills:[...remaining,q.ms]});
+        if(trial.runOut===null || trial.runOut>first+60000) {
+          const item={...q,runOut:trial.runOut};
+          if(!alternative || trial.runOut===null || (alternative.runOut!==null && trial.runOut>alternative.runOut)) alternative=item;
+          if(trial.runOut===null) break;
+        }
+      }
+    }
+    rows.push({failed:p,runOut:failed.runOut,alternative});
+  }
+  return {baseRunOut:base.runOut,rows};
 }

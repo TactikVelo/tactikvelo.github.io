@@ -133,3 +133,52 @@ test('no recomendar puntos privados, dudosos, descartados o posteriores al défi
   assert.deepEqual(sources.map(f=>f.id),[1,4,5,6,7,8]);
   assert.deepEqual(R.refillCandidates(sources,d=>Math.abs(d-6000)<100,7500,[5000]).map(f=>f.id),[7]);
 });
+
+test('calibración del tiempo: mínimo tres actividades, deduplicación, perfil y vatios separados',()=>{
+  const p={...pace,intent:'z2'}, c={coverage:1,offFrac:.02,planMoving:3600000,realMoving:3960000,warn:[],t0:1};
+  assert.equal(R.timeCalibrationSample(c,p),null);
+  assert.equal(R.timeCalibrationSample({...c,coverage:.85},p,{comparable:true}),null);
+  const rows=[1,2,3].map(t0=>R.timeCalibrationSample({...c,t0},p,{comparable:true}));
+  near(R.timeCalibration(rows.slice(0,2),p).factor,1);
+  near(R.timeCalibration([...rows,rows[0]],p).factor,1.1);
+  assert.equal(R.timeCalibration([...rows,rows[0]],p).n,3);
+  near(R.timeCalibration(rows,{...p,ftp:p.ftp+20}).factor,1);
+});
+test('factor de calibración modifica marcha, conserva parada y limita velocidades',()=>{
+  const tr=track(5); const a=R.timeline(tr.points,R.paceTimeline(pace,[{d:1000,min:5}],{surfaces:all(tr,'pista')}));
+  const b=R.timeline(tr.points,R.paceTimeline(pace,[{d:1000,min:5}],{surfaces:all(tr,'pista'),timeFactor:1.15}));
+  near(b.moving,a.moving*1.15);near(b.total-b.moving,300000);
+  const down=track(2,k=>1000-k*200);
+  const t=R.timeline(down.points,R.paceTimeline(pace,[],{surfaces:all(down,'sendero'),timeFactor:.85}));
+  for(let i=1;i<down.points.length;i++) assert.ok((down.points[i].d-down.points[i-1].d)*3600/t.seg.dt[i-1]<=22+1e-6);
+});
+test('confianza depende de cobertura, altitud, previsión y calibración',()=>{
+  const good={coverage:1,hasEle:true,noise:1,meteo:[{wind:5,gust:10,rainProb:0,code:0}],confirmed:true,calibrated:3};
+  assert.equal(R.estimationConfidence(good).level,'alta');
+  assert.equal(R.estimationConfidence({...good,coverage:.8}).level,'media');
+  assert.equal(R.estimationConfidence({...good,meteo:[]}).level,'baja');
+  assert.equal(R.estimationConfidence({...good,stale:true}).level,'baja');
+  assert.equal(R.estimationConfidence({...good,calibrated:2}).level,'media');
+});
+test('registro de fuente vence a los 30 días; estado seco persiste hasta nueva comprobación',()=>{
+  const d=86400000,now=40*d;
+  assert.equal(R.waterVerification(null,now).status,'unknown');
+  assert.equal(R.waterVerification({status:'working',at:39*d},now).status,'working');
+  assert.equal(R.waterVerification({status:'working',at:1*d},now).status,'expired');
+  assert.equal(R.waterVerification({status:'dry',at:1*d},now).status,'dry');
+  assert.equal(R.waterVerification({status:'working',at:41*d},now).status,'unknown');
+});
+test('simulación de pérdida de recarga evalúa alternativas antes del déficit y no modifica plan',()=>{
+  const h=3600000,opts={mlh:400,bottles:[{ml0:800,ml:800,hc:0,na:0}]};
+  const planned=[{ms:1.5*h,d:15000,name:'A'}], candidates=[{ms:1.9*h,d:19000,name:'B'},{ms:2.1*h,d:21000,name:'C'}];
+  const r=R.sourceFailureScenarios(3.5*h,opts,planned,candidates);
+  assert.equal(r.baseRunOut,null);near(r.rows[0].runOut,2*h);
+  assert.equal(r.rows[0].alternative.name,'B');assert.equal(r.rows[0].alternative.runOut,null);
+  assert.equal(planned.length,1);assert.equal(R.sourceFailureScenarios(3.5*h,opts,planned,[candidates[1]]).rows[0].alternative,null);
+});
+test('fallo de una fuente visitada dos veces elimina ambas recargas',()=>{
+  const h=3600000,opts={mlh:400,bottles:[{ml0:800,ml:800,hc:0,na:0}]};
+  const planned=[{ms:h,d:10000,sourceId:7},{ms:2*h,d:20000,sourceId:7}];
+  const r=R.sourceFailureScenarios(3.5*h,opts,planned);
+  assert.equal(r.rows.length,1);near(r.rows[0].runOut,2*h);
+});

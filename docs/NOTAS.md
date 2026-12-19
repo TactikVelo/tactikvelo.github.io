@@ -295,3 +295,9 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - Amanecer en origen y ocaso en destino. En ausencia de datos diarios, el cálculo usa el día solar local, también por la tarde. El veredicto compara por separado la meteorología central y lenta con el mismo fin conservador, conserva los avisos de agua y luz y evita GO con previsión incompleta.
 - El reparto de firme descuenta los tramos conocidos cuando se aportan porcentajes globales. La línea lenta no amplifica las paradas distribuidas ni las puntuales. La previsión semanal se invalida cuando cambia la línea de tiempos.
 - Se descartan puntos privados o no potables. Las sugerencias excluyen grifos sin potabilidad indicada, accesos restringidos, fuentes estacionales, descartadas o posteriores al primer déficit. Los datos del mapa no confirman disponibilidad real.
+
+### Calibración y fiabilidad (tv-v11)
+- Se registra explícitamente una actividad FIT/GPX comparable con el cálculo sin calibrar. Se deduplica por inicio y configuración; mediana de hasta cinco registros, mínimo tres, factor acotado 0,85–1,25, independiente del FTP. El motor lo aplica al movimiento conservando topes y paradas.
+- Confianza alta/media/baja es una clasificación heurística de cobertura de firme, altitud, previsión, configuración y calibración, no una probabilidad de acierto.
+- Estado de fuente local por ID OSM: operativa (caduca a los 30 días), sin agua (hasta nueva comprobación) y sin confirmar. No acredita potabilidad; puntos secos excluidos de rellenos, incluso manuales.
+- Simulación de fallo de cada recarga con la misma línea lenta y paradas; prueba otras fuentes junto al track antes del déficit, sin garantizar desvío, acceso ni operación. Si se usa dos veces el mismo ID se simula la pérdida de ambas recargas.
