@@ -25,6 +25,18 @@ try {
     const page=await context.newPage();
     await page.route('**/*',route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
     await page.goto(origin);
+    const welcome=page.locator('.welcome');
+    await welcome.locator('#welcome-title').waitFor();
+    assert.equal(await welcome.locator('.welcome-resume').count(),0);
+    assert.ok(await welcome.locator('[data-act="file"]').isVisible());
+    assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('h2').scrollWidth<=el.querySelector('h2').clientWidth+1));
+    const uploadChooser=page.waitForEvent('filechooser');
+    await welcome.locator('[data-act="file"]').click();
+    await (await uploadChooser).setFiles([]);
+    await welcome.locator('[data-act="recent"]').click();
+    await page.locator('#dialog').getByText('Aún no has planificado ninguna ruta en este dispositivo.').waitFor();
+    await page.locator('#dialog [data-act="close"]').click();
+
     await page.locator('[data-act="example"]').click();
     await page.locator('[data-act="go"]').click();
     const top=page.locator('#top'), create=top.locator('.dash-tac-btn');
@@ -35,6 +47,8 @@ try {
     assert.equal(await menu.getByText('Ir a',{exact:true}).count(),0);
     assert.equal(await menu.locator('.menu-actions .mi').count(),7);
     assert.ok(await menu.locator('[data-act="fit"]').isVisible());
+    assert.ok(await menu.locator('[data-act="reverse"]').isVisible());
+    assert.equal(await page.locator('#sec-mapa [data-act="reverse"]').count(),0);
     assert.equal(await menu.locator('.menu-cal-status').textContent(),'PENDIENTE');
     assert.ok(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await menu.locator('[data-act="menu-close"]').click();
@@ -202,8 +216,21 @@ try {
     await top.locator('[data-act="smart-undo"]').click();
     await top.getByText('Crear tu TactikVelo',{exact:true}).waitFor();
     if(width===390) {
-      await top.locator('[data-act="er-open"]').click();
+      const mapEntry=page.locator('.ertoolbar [data-act="er-open"]');
+      assert.equal((await mapEntry.textContent()).trim(),'');
+      assert.equal(await mapEntry.getAttribute('aria-label'),'Abrir el modo En ruta');
+      assert.deepEqual(await mapEntry.evaluate(el=>[getComputedStyle(el).width,getComputedStyle(el).height]),['44px','44px']);
+      await top.locator('[data-act="qv-open"]').click();
+      const quick=page.locator('#qv[open]');
+      await quick.locator('[data-act="er-open"]').waitFor();
+      assert.equal(await quick.locator('[data-act="qv-gps"],[data-act="qv-wake"]').count(),0);
+      assert.equal(await quick.locator('.qv-mapbar button').count(),1);
+      await quick.locator('[data-act="er-open"]').click();
       const er=page.locator('#enruta'), firm=er.locator('[data-chip="surface"]');
+      await er.waitFor();
+      assert.equal(await mapEntry.isVisible(),false);
+      assert.equal(await quick.count(),0);
+      await page.waitForFunction(()=>document.body.classList.contains('noscroll')&&document.activeElement?.matches('#enruta .erexit'));
       await firm.waitFor();
       assert.equal(await er.locator('[data-chip="mapArrows"]').count(),0);
       if(await firm.getAttribute('aria-pressed')==='true') await firm.click();
@@ -213,7 +240,26 @@ try {
       await firm.click();
       assert.equal(await firm.getAttribute('aria-pressed'),'false');
       assert.equal(await er.locator('#er-surface-legend').isVisible(),false);
+      await er.locator('.er-handle').press('Enter');
+      await er.locator('.er-handle').press('Enter');
+      await er.locator('#er-road .qv-body').waitFor();
+      assert.equal(await er.locator('#er-road [data-act="er-open"]').count(),0);
+      assert.ok(await er.locator('#er-road [data-act="qv-wake"],#er-road [data-act="qv-gps"]').count()>0);
       await er.locator('[data-act="er-exit"]').click();
+    }
+    await top.locator('[data-act="home"]').click();
+    await welcome.locator('.welcome-resume').waitFor();
+    assert.match(await welcome.locator('.welcome-distance').textContent(),/km$/);
+    assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
+    await welcome.locator('[data-act="resume"]').click();
+    await top.locator('.dash-tac-btn').waitFor();
+    if (width===320) {
+      await top.locator('[data-act="home"]').click();
+      await welcome.locator('[data-act="forget"]').click();
+      assert.equal(await welcome.locator('.welcome-resume').count(),0);
+      await welcome.locator('[data-act="recent"]').click();
+      assert.ok(await page.locator('#dialog [data-act="open-rec"]').count()>0);
+      await page.locator('#dialog [data-act="close"]').click();
     }
     await context.close();
   }
