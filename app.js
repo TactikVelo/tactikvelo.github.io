@@ -249,7 +249,7 @@ function retime() {
     tl:b.tl,etas:b.e,along:b.a,tlSlow:b.slow,etasSlow:b.se,alongSlow:b.sa,timeRange:b.range});
   // En el escenario lento, cada nuevo relleno también añade su parada a la simulación.
   const stops = refillStopList(), f = stops.length ? calculate([...base,...stops]) : b;
-  Object.assign(S,{tl:f.tl,etas:f.e,along:f.a,tlSlow:f.slow,etasSlow:f.se,alongSlow:f.sa,timeRange:f.range});
+  Object.assign(S,{tl:f.tl,etas:f.e,along:f.a,alongCentral:f.a,tlSlow:f.slow,etasSlow:f.se,alongSlow:f.sa,timeRange:f.range});
   S.stopsKey = JSON.stringify(stops);
   S.load = R.rideLoad(S.tl.seg,S.pace.ftp);
   if (S.cursorD != null) S.tCursor = R.timeAt(P,S.tl.t,S.cursorD);
@@ -272,7 +272,7 @@ async function fetchWeather() {
   const key = wxKeyNow();
   if (key === S.wxKey && S.wx && !S.wxStale) return;
   if (from - Date.now() > 15 * 86400000) {
-    S.wx = null; S.wxKey = ''; S.wxStale = null; S.wxErr = 'La previsión llega hasta 16 días: vuelve a mirarlo más cerca de la fecha.'; S.along = null;
+    S.wx = null; S.wxKey = ''; S.wxStale = null; S.wxErr = 'La previsión llega hasta 16 días: vuelve a mirarlo más cerca de la fecha.'; retime();
     return update();
   }
   // con red lenta o sin ella se enseña ya la guardada, y se cambia por la nueva cuando llegue
@@ -620,14 +620,10 @@ function towns() {
   return TOWNS.list;
 }
 
-/** Salida y puesta del sol del día de salida (en el primer punto), si la previsión las trae. */
+/** Amanecer en origen y ocaso en destino, incluso sin red. */
 function sunTimes(startMs = S.start) {
-  const first = Array.isArray(S.wx) ? S.wx[0] : S.wx;
-  const d = first?.daily, p0 = S.track?.points?.[0];
-  const i = d ? d.time.findIndex((t) => t * 1000 <= startMs && startMs < t * 1000 + 86400000) : -1;
-  if (i >= 0) return { rise: d.sunrise[i] * 1000, set: d.sunset[i] * 1000 };
-  // sin previsión (o fuera de su alcance): se calcula con la posición y la fecha
-  return p0 ? R.solarTimes(p0.lat, p0.lon, startMs) : null;
+  const wx = S.wx && S.wxKey === wxKeyNow() ? S.wx : null;
+  return R.routeSun(S.track?.points, wx, startMs);
 }
 const darkMinutes = (start, end) => { const s = sunTimes(start); return s ? Math.max(0, s.rise - start) / 60000 + Math.max(0, end - s.set) / 60000 : 0; };
 
@@ -683,12 +679,12 @@ async function fetchWeek() {
 }
 function weekDays() {
   if (!WEEK.json) return null;
-  const k = `${Math.round(S.tl.total / 60000)}|${WEEK.at}`;
-  if (WEEK.memo?.k !== k) {
+  const k = WEEK.at;
+  if (WEEK.memo?.k !== k || WEEK.memo?.timeline !== planTime()) {
     const P = S.track.points, offsets = WEEK.samples.map((q) => R.timeAt(P, planTime(), q.d));
     const base = new Date(); base.setHours(0, 0, 0, 0);
     const days = [...Array(8)].map((_, i) => { const d = new Date(base); d.setDate(d.getDate() + i); return d.getTime(); });
-    WEEK.memo = { k, days: R.bestDays(WEEK.json, WEEK.samples, offsets, planTotal(), days, { step: 3600000 }) };
+    WEEK.memo = { k, timeline: planTime(), days: R.bestDays(WEEK.json, WEEK.samples, offsets, planTotal(), days, { step: 3600000 }) };
   }
   return WEEK.memo.days;
 }
@@ -1093,7 +1089,7 @@ function update() {
 function secSums(end, total) {
   const e1 = document.getElementById('s1sum'), e2 = document.getElementById('s2sum');
   if (e1) {
-    const rk = riskList()[0], alert = rk ? rk.text : R.rideAlerts({ start: S.start, end, sun: sunTimes(), along: S.along || [] }).find((a) => !/^(frío|calor)/i.test(a.text || a)) || R.difficulty(S.track).label.toLowerCase();
+    const v = verdictData(), rk = v?.level === 'bad' ? { level:'bad', text:v.line } : riskList()[0], alert = rk ? rk.text : R.rideAlerts({ start: S.start, end: S.start + planTotal(), sun: sunTimes(), along: S.along || [] }).find((a) => !/^(frío|calor)/i.test(a.text || a)) || R.difficulty(S.track).label.toLowerCase();
     e1.textContent = `${hm(S.start)} → ${hm(end)} · ${dur(total)} · ${alert}`; e1.dataset.lvl = rk ? rk.level : '';
   }
   if (e2) e2.textContent = `Mapa, perfil y ${shown().length} subida${shown().length === 1 ? '' : 's'}${S.range ? ` · tramo km ${km(S.range[0])}–${km(S.range[1])}` : ''}`;
@@ -1116,17 +1112,11 @@ function riskListPlan() {
 // ---------- Veredicto de la salida y riesgo de barro ----------
 function verdictData() {
   if (!S.track || !S.tl) return null;
-  if (!S.along) {
-    const sun = sunTimes(), margin = sun ? (sun.set-S.start-planTotal())/60000 : Infinity;
-    if (S.feeding && drinkObj().runOut !== null) return {level:'bad',label:'NO-GO // RIESGO',line:'Falta agua en el escenario conservador · sin previsión'};
-    if (margin < 0) return {level:'bad',label:'NO-GO // RIESGO',line:'Llegada conservadora de noche · sin previsión'};
-    if (margin < 45) return {level:'warn',label:'PRECAUCIÓN',line:'Margen de ocaso: '+Math.floor(margin)+' min · sin previsión'};
-    return null;
-  }
-  const v = R.rideVerdict({ start: S.start, end: S.start + planTotal(), sun: sunTimes(), along: S.alongSlow || S.along, climbs: S.climbs || [], off: S.range ? S.range[0] : 0, fmt: (ms) => hm(ms) });
-  if (v && S.feeding && drinkObj().runOut !== null) {
-    v.level = 'bad'; v.label = 'NO-GO // RIESGO'; v.line = ['Falta agua en el escenario conservador',v.line].filter(Boolean).join(' · ');
-  }
+  const v = R.planVerdict({
+    start: S.start, end: S.start + planTotal(), sun: sunTimes(),
+    central: S.alongCentral, slow: S.alongSlow, dry: S.feeding && drinkObj().runOut !== null,
+    climbs: S.climbs || [], off: S.range ? S.range[0] : 0, fmt: hm
+  });
   if (v && S.wxStale) v.line = `${v.line ? `${v.line} · ` : ''}previsión guardada del ${new Date(S.wxStale).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
   return v;
 }
@@ -2396,7 +2386,7 @@ function smartWaterNow() { return withBase(smartWaterRaw); }
 function smartWaterRaw() {
   const F = fuel(), P = S.track.points, tl = S.tl.t, T = S.tl.total;
   const fx = stationRefills().map((x) => x.ms);
-  const spots = fountains().filter((f) => f.off <= 150 && !f.unsure && !avoided(f.d)).map((f) => ({ ms: R.timeAt(P, tl, f.d), d: f.d, name: f.name || 'Fuente', kind: 'fuente', unsure: !!f.unsure }));
+  const spots = R.refillCandidates(fountains(), avoided).map((f) => ({ ms: R.timeAt(P, tl, f.d), d: f.d, name: f.name || 'Fuente', kind: 'fuente', unsure: !!f.unsure }));
   const bottles = R.bottlesFrom(F.bottles, (d) => R.timeAt(P, tl, d));
   const key = JSON.stringify([S.id, T, mlPerHour(), bottles, F.holders, fx, spots.map((x) => [x.d,x.ms,x.unsure]), F.refillWith, S.pace.terrain, S.pace.refillMin]);
   if (WMEMO && WMEMO.key === key) return WMEMO.val;
@@ -2440,7 +2430,7 @@ function suggestWaterKmPlan() {
   const endMs = plan.runOut !== null ? plan.runOut : ((Math.max(1, F.holders || 2) * ml) / mlh) * 3600000;
   const dEnd = R.distAtTime(S.track.points, S.tl.t, Math.min(endMs * 0.85, T * 0.9));
   const taken = [...refillsNow(), ...stationRefills(), ...picksNow()].map((x) => x.d);
-  const cands = [...stations(), ...fountains()].filter((x) => x.d >= dEnd * 0.4 && x.d <= dEnd + 300 && !taken.some((t) => Math.abs(t - x.d) < 300)).sort((a, b) => b.d - a.d);
+  const cands = [...stations(), ...R.refillCandidates(fountains(), avoided)].filter((x) => x.d >= dEnd * 0.4 && x.d <= dEnd + 300 && !taken.some((t) => Math.abs(t - x.d) < 300)).sort((a, b) => b.d - a.d);
   let d = Math.max(500, Math.round(cands.length ? cands[0].d : dEnd));
   while (taken.some((t) => Math.abs(t - d) < 300) && d < S.track.distance - 500) d += 400;   // si ya hay algo ahí, un poco más allá
   return Math.min(d, Math.round(S.track.distance - 300));
@@ -2860,9 +2850,9 @@ function fuelHtmlPlan(tomas) {
   const runKm = drink.runOut !== null ? R.distAtTime(S.track.points, S.tl.t, drink.runOut) : null;
   const sts = stations(), stRef = stationRefills(), nRef = refillsNow().length + stRef.length;
   // el próximo avituallamiento antes de quedarte sin agua en el que no rellenas: se propone marcarlo
-  const stNext = runKm !== null ? sts.filter((x) => !x.water && x.d <= runKm + 300).pop() : null;
-  // fuente más cercana después de quedarte sin agua (si las hay)
-  const fNext = runKm !== null ? fountains().filter((f) => f.d <= runKm + 300).sort((a, b) => b.d - a.d)[0] || fountains().find((f) => f.d > runKm) : null;
+  const stNext = runKm !== null ? sts.filter((x) => !x.water && x.d < runKm).pop() : null;
+  const used = [...refillsNow(), ...stRef, ...picksNow()].map(r=>r.d);
+  const fNext = runKm !== null ? R.refillCandidates(fountains(), avoided, runKm, used).sort((a,b)=>b.d-a.d)[0] : null;
   const opts = [[40, 'Rodaje suave', '40 g/h'], [80, 'Ritmo de marcha', '80 g/h'], [100, 'Competición / Ultra', '100 g/h o más']];
   const drinks = P.filter((f) => f.kind === 'bebida'), eatable = P.filter((f) => f.kind !== 'bebida');
   const onFoods = eatable.filter((f) => f.on);
@@ -2964,7 +2954,7 @@ function fuelHtmlPlan(tomas) {
     ${drink.runOut !== null && !F.bottles.length ? '<p class="hint">Sin bidones: añade al menos uno arriba.</p>' : ''}
     ${stNext ? `<button class="btn small" data-act="st-water" data-i="${stNext.i}">${ic('flag')} Rellenar en el avituallamiento del km ${km(stNext.d)}</button>` : ''}
     ${drink.runOut !== null && F.bottles.length && runKm > 500 ? `<div class="row">${fNext && fNext.d > 300 ? `<button class="btn small" data-act="refill-add" data-d="${fNext.d}">${ic('drop')} Rellenar en la fuente del km ${km(fNext.d)}</button>` : ''}
-      <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Rellenar en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}${fNext ? '' : ' (en un pueblo o bar)'}</button></div>` : ''}
+      <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Confirmar agua disponible en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}</button></div>` : ''}
     </div>
     ${F.bottles.length && mlh > 0 ? `<p class="hint">A ${int(mlh)} ml/h, un bidón de ${b0.ml} ml te dura ${durShort(b0.ml / mlh * 3600000)}${F.bottles.some((b) => b.ml !== b0.ml) ? ' (los demás varían con su tamaño)' : ''}.</p>` : ''}
     <p class="hint info" data-info="bidon-campos">Pon en cada bidón sus hidratos y su sodio (0 g si es agua). Se vacían por orden. Si no sale contigo, elige dónde lo coges en «Lo llevo».</p>
@@ -3381,7 +3371,7 @@ function chuletaData() {
   for (const x of picksNow()) items.push({ km: x.d, ms: S.start + x.ms, title: `Coger bidón de ${x.ml} ml`, sub: x.name || 'por el camino' });
   if (S.feeding) {
     const dr = drinkObj();
-    if (dr.runOut !== null) { const d = R.distAtTime(P, planTime(), dr.runOut), nx = fountains().find((f) => f.d > d); items.push({ km: d, ms: at(d), title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : 'busca dónde rellenar' }); }
+    if (dr.runOut !== null) { const d = R.distAtTime(P, planTime(), dr.runOut), nx = R.refillCandidates(fountains(), avoided).find((f) => f.d > d); items.push({ km: d, ms: at(d), title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : 'busca dónde rellenar' }); }
   }
   items.sort((a, b) => a.km - b.km);
   return { name: S.name, start: S.start, total: S.tl.total, track: S.track, tl: S.tl, puertos, items,

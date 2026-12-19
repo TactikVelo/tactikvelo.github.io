@@ -106,14 +106,14 @@ export function weatherAlong(samples, etas, response) {
   const list = Array.isArray(response) ? response : [response];
   return samples.map((s, i) => {
     const h = list[i]?.hourly;
-    if (!h) return { ...s, eta: etas[i] };
+    if (!h?.time?.length || !h.wind_direction_10m || !h.wind_speed_10m) return { ...s, eta: etas[i] };
     const at = (k) => (h[k] ? interpHourly(h.time, h[k], etas[i]) : null);
     const wind = at('wind_speed_10m');
     const dir = interpDirection(h.time, h.wind_direction_10m, h.wind_speed_10m, etas[i]);
     const near = h.time.reduce((b, x, j) => (Math.abs(x * 1000 - etas[i]) < Math.abs(h.time[b] * 1000 - etas[i]) ? j : b), 0);
     return {
       ...s, eta: etas[i], temp: at('temperature_2m'), feels: at('apparent_temperature'), rainProb: at('precipitation_probability'),
-      rain: at('precipitation'), code: h.weather_code[near], wind, gust: at('wind_gusts_10m'), windFrom: dir,
+      rain: at('precipitation'), code: h.weather_code?.[near], outsideForecast: etas[i] < h.time[0]*1000 || etas[i] > h.time.at(-1)*1000, wind, gust: at('wind_gusts_10m'), windFrom: dir,
       clouds: at('cloud_cover'), hum: at('relative_humidity_2m'), dew: at('dew_point_2m'), uv: at('uv_index'), isDay: h.is_day ? h.is_day[near] : null,
       rel: windRelative(s.heading, dir, wind),
     };
@@ -446,8 +446,14 @@ export function fountainsQuery(points, { chunk = 40000 } = {}) {
 }
 /** ¿Es un punto de agua potable? (la consulta también trae collados, picos y pueblos para los nombres de los puertos) */
 export function isWater(t = {}) {
-  return (t.amenity === 'drinking_water' && t.access !== 'private') || (t.amenity === 'fountain' && t.drinking_water === 'yes')
+  if (['no','private'].includes(t.access) || t.drinking_water === 'no' || t.disused === 'yes') return false;
+  return t.amenity === 'drinking_water' || (t.amenity === 'fountain' && t.drinking_water === 'yes')
     || (t.man_made === 'water_tap' && t.drinking_water !== 'no') || (t.natural === 'spring' && t.drinking_water === 'yes') || t.amenity === 'water_point';
+}
+/** Solo proponer puntos próximos, utilizables y anteriores al primer déficit. */
+export function refillCandidates(sources, avoid, before = Infinity, used = []) {
+  return sources.filter(f => f.d > 0 && f.d < before && f.off <= 150 && !f.unsure &&
+    !avoid(f.d) && !used.some(d => Math.abs(f.d-d)<300));
 }
 /** Fuentes de la respuesta de Overpass que quedan a menos de `radius` m: con su km de ruta y lo que hay que desviarse. */
 export function parseFountains(json, points, { radius = 500 } = {}) {
@@ -463,7 +469,8 @@ export function parseFountains(json, points, { radius = 500 } = {}) {
     const t = el.tags || {};
     const kind = t.natural === 'spring' ? 'Manantial' : t.man_made === 'water_tap' ? 'Grifo' : t.amenity === 'water_point' ? 'Punto de agua' : 'Fuente';
     out.push({ id: el.id, lat: el.lat, lon: el.lon, d, off, name: t.name || t['name:es'] || t['name:ca'] || '', kind,
-      unsure: t.drinking_water === 'conditional' || t.seasonal === 'yes' || t.disused === 'yes' });
+      unsure: (t.drinking_water !== 'yes' && !(t.amenity === 'drinking_water' && !t.drinking_water))
+        || (!!t.seasonal && t.seasonal !== 'no') || (!!t.access && !['yes','public','permissive'].includes(t.access)) });
   }
   return out.sort((a, b) => a.d - b.d);
 }
@@ -1512,13 +1519,14 @@ export function paceRange(tl, terrain = 'road', along = []) {
 export function conservativeTimeline(tl, range) {
   const f = range.slowFactor, dw = tl.t.dw || [], t = new Float64Array(tl.t.length);
   const sorted = [...dw].sort((a,b)=>a.j-b.j);
+  // Paradas repartidas por distancia o por hora: conservar también su posición.
   let k=0, stopped=0;
   for (let i=0;i<t.length;i++) {
     while (k<sorted.length && sorted[k].j<i) stopped+=sorted[k++].ms;
-    t[i]=(tl.t[i]-stopped)*f+stopped;
+    t[i]=tl.t[i]+(f-1)*(tl.movingAt?.[i] ?? (tl.t[i]-stopped));
   }
   if (dw.length) t.dw = dw.map(w=>({...w}));
-  return { ...tl, t, moving: tl.moving*f, total: range.slowTotalMs };
+  return { ...tl, t, moving: tl.moving*f, total: range.slowTotalMs, ...(tl.movingAt ? { movingAt: tl.movingAt.map(ms => ms*f) } : {}) };
 }
 
 /** Densidad del aire (kg/m³) a la altitud `ele` (m) y la temperatura `tempC`; sin temperatura, la de la atmósfera estándar. */
@@ -1794,18 +1802,31 @@ export function profileByTime(points, t, total, n = 160) {
 
 // ---------- Salida y puesta de sol sin previsión ----------
 /**
- * Orto y ocaso del día que contiene `ms` (ecuación del orto de la NOAA, error de pocos minutos).
+ * Orto y ocaso del día solar local que contiene `ms` (ecuación del orto de la NOAA, error de pocos minutos).
  * Devuelve { rise, set } en ms (UTC) o null si ese día no sale o no se pone el sol (latitudes polares).
  */
 export function solarTimes(lat, lon, ms) {
   const rad = Math.PI / 180, J = ms / 86400000 + 2440587.5;
-  const n = Math.ceil(J - 2451545.0 + 0.0008), js = n - lon / 360;
+  const n = Math.floor(J - 2451545.0 + 0.5 + lon / 360), js = n - lon / 360;
   const M = (357.5291 + 0.98560028 * js) % 360, C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
   const lam = (M + C + 180 + 102.9372) % 360, tr = 2451545.0 + js + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lam * rad);
   const dec = Math.asin(Math.sin(lam * rad) * Math.sin(23.4397 * rad)), c = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
   if (!(c >= -1 && c <= 1)) return null;
   const w = Math.acos(c) / rad / 360, toMs = (j) => (j - 2440587.5) * 86400000;
   return { rise: toMs(tr - w), set: toMs(tr + w) };
+}
+
+export function routeSun(points, wx, start) {
+  if (!points?.length) return null;
+  const list = Array.isArray(wx) ? wx : [wx];
+  function event(p, daily, key, fallback) {
+    const day = ms => Math.floor(ms/86400000 + p.lon/360);
+    const value = daily?.[key]?.find(t => Number.isFinite(t) && day(t*1000) === day(start));
+    return value != null ? value*1000 : solarTimes(p.lat,p.lon,start)?.[fallback];
+  }
+  const rise = event(points[0],list[0]?.daily,'sunrise','rise');
+  const set = event(points.at(-1),list.length > 1 ? list.at(-1)?.daily : null,'sunset','set');
+  return Number.isFinite(rise) && Number.isFinite(set) ? {rise,set} : null;
 }
 
 // ---------- Hoja de ruta vertical ----------
@@ -2505,6 +2526,37 @@ export function rideVerdict({ start = 0, end = 0, sun = null, along = [], climbs
   }
   if (margin !== null && margin >= 0 && !reasons.some((x) => /^Ocaso/.test(x.text)) && margin < 180) parts.push(`Ocaso con ${hmMargin(margin)} de margen`);
   return { level, label: VERDICT_LABEL[level], reasons, line: parts.join(' · ') };
+}
+
+/** Mantiene avisos de ambos horarios sin contar la misma tormenta dos veces.
+ * Una previsión ausente o parcial nunca anula los riesgos de luz o de agua. */
+export function planVerdict({ central = [], slow = [], dry = false, ...opts }) {
+  const valid = w => Number.isFinite(w.wind) && Number.isFinite(w.d) && !w.outsideForecast;
+  const scenarios = [central || [], slow || []];
+  const reports = scenarios.map(rows => rideVerdict({ ...opts, along: rows.filter(valid) })).filter(Boolean);
+  const reasons = [];
+  if (dry) reasons.push({ level:'bad', text:'Falta agua en el escenario conservador' });
+  if (!reports.length) {
+    const { sun, start, end } = opts;
+    if (Number.isFinite(sun?.set)) {
+      const margin = (sun.set-end)/60000;
+      if (margin < 0) reasons.push({ level:'bad', text:'Llegada conservadora de noche' });
+      else if (margin < VERDICT_LIMITS.sunMarginMin) reasons.push({ level:'warn', text:'Margen de ocaso: '+Math.floor(margin)+' min' });
+    }
+    if (Number.isFinite(sun?.rise) && start < sun.rise) reasons.push({level:'warn',text:'Sales antes del amanecer'});
+    if (!reasons.length && Number.isFinite(sun?.set)) return null;
+  }
+  for (const report of reports) for (const reason of report.reasons) {
+    if (!reasons.some(r => r.text === reason.text)) reasons.push(reason);
+  }
+  if (!Number.isFinite(opts.sun?.set)) reasons.push({level:'warn',text:'Ocaso sin confirmar'});
+  const incomplete = scenarios.some(rows => !rows.length || rows.some(w => !valid(w) ||
+    ![w.rainProb,w.gust,w.code].every(Number.isFinite)));
+  if (incomplete) reasons.push({level:'warn',text:reports.length ? 'Previsión incompleta' : 'Sin previsión'});
+  if (!reasons.length) return reports.at(-1);
+  reasons.sort((a,b) => Number(b.level==='bad') - Number(a.level==='bad'));
+  const level = reasons[0].level;
+  return {level, label:VERDICT_LABEL[level], reasons, line:reasons.map(r=>r.text).join(' · ')};
 }
 
 /**

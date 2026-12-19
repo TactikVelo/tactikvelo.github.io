@@ -86,3 +86,50 @@ test('caso sintético MTB con 20 % sendero y +1010 m: menor media y horquilla de
   near(R.paceRange(nu,'mtb').slowFactor,1.18);
   console.log('MTB sintético: media anterior '+(tr.distance/old.moving*3600).toFixed(1)+' km/h; nueva '+(tr.distance/nu.moving*3600).toFixed(1)+' km/h');
 });
+
+test('sin red: el ocaso de la salida de tarde sigue siendo el de hoy',()=>{
+  const p={lat:41.6,lon:.6}, day=Date.UTC(2026,11,19), h=3600000;
+  const sun=R.routeSun([p,p],null,day+15*h);
+  near(sun.set,R.solarTimes(p.lat,p.lon,day+9*h).set);
+  assert.ok(sun.set>day+16*h && sun.set<day+17*h);
+  assert.equal(R.planVerdict({start:day+15*h,end:day+18*h,sun}).level,'bad');
+});
+test('el amanecer corresponde al origen y el ocaso al destino, con respaldo local',()=>{
+  const a={lat:41,lon:-4}, b={lat:41,lon:2}, h=3600000;
+  const wx=[{daily:{sunrise:[7*3600],sunset:[18*3600]}},{daily:{sunset:[17*3600]}}];
+  assert.deepEqual(R.routeSun([a,b],wx,14*h),{rise:7*h,set:17*h});
+  wx[1].daily.sunset=[null];
+  near(R.routeSun([a,b],wx,14*h).set,R.solarTimes(41,2,14*h).set);
+});
+test('el veredicto no oculta agua ni ocaso con muestras vacías o parciales',()=>{
+  const opts={start:1e6,end:5e6,sun:{rise:0,set:4e6},central:[{d:0}],slow:[{d:0}],dry:true};
+  const v=R.planVerdict(opts);
+  assert.equal(v.level,'bad');assert.match(v.line,/agua/);assert.match(v.line,/noche/);
+  const calm={wind:5,d:0,rainProb:0,code:0,gust:10};
+  const ok={...opts,end:2e6,sun:{rise:0,set:8e6},dry:false,central:[calm],slow:[calm]};
+  assert.equal(R.planVerdict(ok).level,'go');
+  assert.equal(R.planVerdict({...ok,slow:[{...calm,outsideForecast:true}]}).level,'warn');
+  assert.equal(R.planVerdict({...ok,central:[{...calm,code:96}]}).level,'bad');
+  const storm={...calm,code:95};
+  assert.equal(R.planVerdict({...ok,central:[storm],slow:[storm]}).level,'warn');
+});
+test('porcentajes globales y etiquetas parciales no duplican el asfalto conocido',()=>{
+  const m=surfaceModel(100,[{d0:0,d1:40,cls:'carretera'}],'mtb',{carretera:40,pista:40,sendero:20});
+  near(m.senderoShare,.2); near(m.at(40,100).crr,.012);near(m.at(0,40).crr,.0045);
+});
+test('el reloj conservador respeta paradas repartidas, por hora y puntuales combinadas',()=>{
+  const tr=track(10), opts={...R.paceTimeline(pace,[{d:3400,min:4}],{surfaces:[]}),stopsMin:8,stopsPerHour:3};
+  const t=R.timeline(tr.points,opts),r=R.paceRange(t,'mtb'),slow=R.conservativeTimeline(t,r);
+  near(slow.t.at(-1),slow.total);
+  const moving=R.timeline(tr.points,{...opts,dwells:[],stopsMin:0,stopsPerHour:0});
+  for(let i=0;i<t.t.length;i++) near(slow.t[i]-t.t[i],moving.t[i]*(r.slowFactor-1));
+});
+test('no recomendar puntos privados, dudosos, descartados o posteriores al déficit',()=>{
+  const tr=track(10), tags=[{man_made:'water_tap'},{amenity:'water_point',access:'private'},
+    {amenity:'drinking_water',drinking_water:'no'},{amenity:'drinking_water',seasonal:'summer'},
+    {amenity:'drinking_water'},{amenity:'drinking_water'},{amenity:'drinking_water'},{amenity:'drinking_water'}];
+  const elements=tags.map((t,i)=>({type:'node',id:i+1,tags:t,...R.pointAt(tr.points,(i+1)*1000)}));
+  const sources=R.parseFountains({elements},tr.points);
+  assert.deepEqual(sources.map(f=>f.id),[1,4,5,6,7,8]);
+  assert.deepEqual(R.refillCandidates(sources,d=>Math.abs(d-6000)<100,7500,[5000]).map(f=>f.id),[7]);
+});
