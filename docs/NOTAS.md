@@ -307,3 +307,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ### Portada de salida (tv-v13)
 - El selector de modo aparece bajo el nombre de la ruta. Bici, zona, potencias, FTP y deriva comparten el desplegable de ritmo. Los motivos de confianza y la cobertura del firme se consultan en Detalles, también en Vista rápida. Los avisos de riesgo se muestran completos antes del ritmo. Sin cambios en los cálculos.
+
+
+### Creación de estrategia en portada (tv-v14)
+- Modo y ritmo aparecen antes del botón principal, común a las pestañas. Usa la acción de creación existente y respeta su confirmación de ajustes manuales y Deshacer. El estado se deriva del plan activo, incluidas rutas restauradas; las estimaciones automáticas se actualizan con la ruta. En Sencilla se ofrece un resumen de bidones y recargas, sin ocultar alertas ni asumir que las fuentes están verificadas.

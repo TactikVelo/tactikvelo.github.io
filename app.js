@@ -78,6 +78,7 @@ const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   chevdn: 'M6 9l6 6 6-6',
   hist: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  check: 'M5 12l4 4L19 6',
   pill: 'M10.5 20.5a5 5 0 0 1-7-7l9-9a5 5 0 0 1 7 7zM8.5 8.5l7 7',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   partly: 'M12 2v2M4.9 4.9l1.4 1.4M2 12h2M19.1 4.9l-1.4 1.4M16 12a4 4 0 0 0-7.5-1.9M7 20a4 4 0 0 1 0-8 5 5 0 0 1 9.7 1A3.5 3.5 0 0 1 16.5 20z',
@@ -507,7 +508,7 @@ async function fetchFountains(force = false, sig = ROUTE_CTL.signal) {
   const { json, error, aborted } = await overpass(R.fountainsQuery(S.full.points), 75000, sig);
   if (aborted || sig.aborted || id !== S.id) return; // otra ruta: el resultado no es de esta (y no se guarda con su id)
   S.fLoading = false;
-  if (!json) { S.fErr = `No se han podido buscar las fuentes en OpenStreetMap. ${error}.`; if (S.stage === 'plan') renderRest(); return; }
+  if (!json) { S.fErr = `No se han podido buscar las fuentes en OpenStreetMap. ${error}.`; if (S.stage === 'plan') { renderTop(); renderRest(); } return; }
   // solo se guarda lo que sirve (agua a ≤ 600 m y nombres a ≤ 1,2 km del track, con las etiquetas justas): así no se llena el móvil
   const elements = R.trimOsm(json.elements || [], S.full.points);
   S.fountains = { at: Date.now(), elements };
@@ -1263,6 +1264,30 @@ function confidenceHtml() {
       ${S.tl.surface?.coverage < .999 ? '<p class="hint">Firme sin confirmar en <span class="num">'+int((1-S.tl.surface.coverage)*100)+' %</span>: estimación '+(S.tl.surface.coverage ? 'ponderada según el firme conocido' : S.pace.terrain === 'mtb' ? '80 % pista / 20 % sendero' : S.pace.terrain === 'gravel' ? 'como pista' : 'como asfalto')+'.</p>' : ''}
   </details>`;
 }
+/** La portada usa el mismo plan de avituallamiento que el resto de la app. */
+function dashboardTacticHtml() {
+  const active = S.feeding, manual = active && tacticaOwn().length > 0;
+  const label = !active ? 'Crear tu TactikVelo' : manual ? 'Actualizar estrategia' : 'Estrategia creada';
+  const hints = [];
+  if (active) {
+    if (!pantry().some(f => f.on && f.kind !== 'bebida')) hints.push('Revisa tu despensa');
+    if (!S.along?.length || S.wxErr || S.wxStale) hints.push('Previsión pendiente de confirmar');
+    if (!S.fountains) hints.push(S.fErr ? 'Fuentes sin consultar' : 'Fuentes pendientes');
+  }
+  const status = !active ? 'Estrategia pendiente de crear' : manual ? 'Ajustes manuales activos' : 'Se actualiza con tu ruta';
+  const summary = active && S.view === 'sencilla' ? withPlan(() => {
+    const n = fuel().bottles.filter(b => !b.pick).length, refills = refillsNow().length + stationRefills().length;
+    return `<p class="dash-tac-summary"><b>Avituallamiento</b> · <span class="num">${n}</span> bidones de salida · <span class="num">${refills}</span> recargas previstas</p>`;
+  }) : '';
+  return `<div class="dash-tactic">
+    <button type="button" class="btn go block dash-tac-btn" data-act="tactica" aria-label="${active ? 'Actualizar estrategia TactikVelo' : label}">
+      ${active && !manual ? svg('check') : svg('bolt')}<span>${label}</span>${active && !manual ? '<small>Actualizar</small>' : ''}
+    </button>
+    <div class="dash-tac-status"><span role="status">${status}${hints.length ? ' · ' + hints.join(' · ') : ''}</span>${undoOk() ? '<button type="button" class="linkbtn" data-act="smart-undo">Deshacer</button>' : ''}</div>
+    ${summary}
+  </div>`;
+}
+
 function renderTop() {
   const t = S.track, end = S.start + S.tl.total, moving = S.tl.moving, tab = topTab();
   let wind = '…', windSub = 'cargando', wcls = '', temp = '…', tempSub = 'cargando', tcls = '';
@@ -1296,9 +1321,7 @@ function renderTop() {
       </div>`;
   // un veredicto que no es «GO» no se esconde en la otra pestaña: un aviso con su color lleva a ella
   const vmini = tab === 'ruta' && v && v.level !== 'go' ? `<button type="button" class="vmini ${v.level}" data-toptab="tiempo" aria-label="${esc(v.label)}: ${esc(v.line || '')}. Ver el detalle en Tiempo y avisos"><b class="vlabel">${esc(v.label)}</b><span class="vline">${esc(v.line || '')}</span><span class="vmore" aria-hidden="true">›</span></button>` : '';
-  const panelRuta = `
-      ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
-      ${vmini}
+  const pacePanel = `
       <details class="ritmo dash-pace" data-sec="ritmo3" ${S.open.ritmo3 === true ? 'open' : ''}>
         <summary>
           <span class="pace-label">Ritmo · ${esc(bpl)} <strong class="num">${esc(I.short)}</strong>${ok ? '' : ' <span class="pq-tag">sin afinar</span>'}</span>
@@ -1310,6 +1333,10 @@ function renderTop() {
         </summary>
         <div class="ritmo-body">${ritmoHtml()}</div>
       </details>
+`;
+  const panelRuta = `
+      ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
+      ${vmini}
       ${gridRuta}
       ${confidenceHtml()}
 `;
@@ -1331,6 +1358,8 @@ function renderTop() {
       <p class="eyebrow">${dayShort(S.start)}</p>
       <h2 class="bt"><span class="bt-n">${esc(S.name)}</span></h2>
       <div class="vsel" role="group" aria-labelledby="vsel-t" aria-describedby="vsel-d"><p class="eyebrow" id="vsel-t">¿Qué <strong>Tactik<b>Velo</b></strong> quieres?</p><div class="seg" id="view">${vbtn('sencilla', 'Sencilla')}${vbtn('rapida', 'Rápida')}${vbtn('completa', 'Completa')}</div><p class="vsel-d" id="vsel-d">${VIEW_D[S.view] || VIEW_D.completa}</p></div>
+      ${pacePanel}
+      ${dashboardTacticHtml()}
       <div class="toptabs" role="tablist" aria-label="Resumen de la salida">
         ${tabBtn('ruta', 'Ruta', '')}
         ${tabBtn('tiempo', 'Tiempo y avisos', RL.length ? `<b class="tt-n ${badN ? 'bad' : 'warn'}">${RL.length}</b>` : '', RL.length ? `Tiempo y avisos, ${RL.length} ${RL.length === 1 ? 'aviso' : 'avisos'}${badN ? ', con peligros' : ''}` : '')}
@@ -2440,7 +2469,7 @@ function tacticaRun(mode, fromHeader = false) {
   update();
   const tk = feeding(), mv = tk.filter((x) => x.moved).length, w = refillsNow().length, na = naTargetNow(), nb = R.bottleSpans(drinkObj(), planTotal()).filter((x) => !x.dry).length;
   toast(`TactikVelo creado: ${tk.length} tomas${mv ? ` (${mv} movida${mv > 1 ? 's' : ''} para esquivar rampas y bajadas)` : ''}, ${nb ? `${nb > 1 ? `${nb} bidones` : '1 bidón'} (${F.bottles.length} al salir)` : 'sin bidones'}${w ? `, ${w} relleno${w > 1 ? 's' : ''} de agua` : ''}${na ? `, sodio hacia ${na} mg/h` : ''}.`);
-  if (!tk.length) { toast('TactikVelo creado sin tomas: no hay nada marcado en tu despensa. Marca lo que llevas.', true); goTo('f-despensa'); return; }
+  if (!tk.length && !pantry().some(f => f.on && f.kind !== 'bebida')) { toast('TactikVelo creado sin tomas: revisa lo que llevas en tu despensa.', true); goTo('f-despensa'); return; }
   if (fromHeader) goTo('f-plan');   // desde la cabecera no se ve la sección 4: se enseña qué ha decidido
 }
 /** Rellenos propuestos por la app (memorizados): no pueden llamar a refillsNow, que los usa. */
