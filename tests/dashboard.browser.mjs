@@ -28,14 +28,53 @@ try {
     await page.locator('[data-act="go"]').click();
     const top=page.locator('#top'), create=top.locator('.dash-tac-btn');
     await create.waitFor();
+    assert.equal(await top.locator('#vsel-d').count(),0);
+    await top.locator('[data-act="view-info"]').click();
+    await page.locator('#dialog').getByText('Completa',{exact:true}).waitFor();
+    await page.locator('#dialog [data-act="close"]').click();
+    await top.locator('[data-act="tactica-info"]').click();
+    await page.locator('#dialog').getByText('Totales e inventario de salida',{exact:true}).waitFor();
+    await page.locator('#dialog [data-act="close"]').click();
+    // Una salida de noche debe anunciar NO-GO sin dedicar espacio a sus motivos.
+    const start=top.locator('[data-act="start-calendar"]'), prior=(await start.locator('b').textContent()).split(':');
+    const changeTime=async(h,m)=>{
+      await start.click();
+      const dlg=page.locator('#dialog');
+      await dlg.locator('[data-act="start-month"][data-delta="1"]').click();
+      await dlg.locator('[data-act="start-month"][data-delta="-1"]').click();
+      await dlg.locator('[data-act="start-day"][aria-pressed="true"]').click();
+      await dlg.locator('#start-hour').fill(h);
+      await dlg.locator('#start-minute').fill(m);
+      await dlg.locator('[data-act="start-apply"]').click();
+    };
+    await changeTime('23','30');
+    const risk=top.locator('.verdict-compact');
+    await risk.getByText('NO-GO // RIESGO',{exact:true}).waitFor();
+    assert.equal(await risk.locator('.verdict-detail').isVisible(),false);
+    assert.ok((await risk.boundingBox()).height<=44);
+    await risk.locator('summary').click();
+    assert.ok(await risk.locator('.verdict-detail').isVisible());
+    await risk.locator('summary').click();
+    await changeTime(prior[0],prior[1]);
     await top.locator('[data-view="sencilla"]').click();
     await create.click();
     await top.getByText('Estrategia creada',{exact:true}).waitFor();
     assert.equal(await top.locator('[data-view="sencilla"]').getAttribute('aria-pressed'),'true');
     await top.locator('[role="tab"][data-toptab="tiempo"]').click();
     assert.ok(await create.isVisible());
+    await top.locator('[role="tab"][data-toptab="briefing"]').click();
+    const briefing=top.locator('#tp-briefing');
+    await briefing.getByText('Inventario de salida',{exact:true}).waitFor();
+    const item=briefing.locator('input[data-inv]').first();
+    await item.check();
+    const id=await item.getAttribute('data-inv');
+    await top.locator('[data-toptab="briefing"]').press('ArrowRight');
+    assert.equal(await top.locator('[data-toptab="ruta"]').getAttribute('aria-selected'),'true');
+    await top.locator('[data-toptab="briefing"]').click();
+    assert.equal(await briefing.locator('input[data-inv="'+id+'"]').isChecked(),true);
     await top.locator('[role="tab"][data-toptab="ruta"]').click();
     assert.ok(await top.locator('.dash-tac-summary').isVisible());
+    assert.equal(await page.locator('#rest [data-act="tactica"]').count(),0);
     const sizes=await top.evaluate(el=>{
       const bounding = selector=>el.querySelector(selector).getBoundingClientRect();
       return { overflow:el.scrollWidth-el.clientWidth, mode:bounding('#view').bottom,
@@ -47,6 +86,20 @@ try {
     assert.ok(sizes.mode<=sizes.pace && sizes.paceEnd<=sizes.create && sizes.createEnd<=sizes.tabs,`orden/solapamiento a ${width}px`);
     await top.locator('[data-act="smart-undo"]').click();
     await top.getByText('Crear tu TactikVelo',{exact:true}).waitFor();
+    if(width===390) {
+      await top.locator('[data-act="er-open"]').click();
+      const er=page.locator('#enruta'), firm=er.locator('[data-chip="surface"]');
+      await firm.waitFor();
+      assert.equal(await er.locator('[data-chip="mapArrows"]').count(),0);
+      if(await firm.getAttribute('aria-pressed')==='true') await firm.click();
+      await firm.click();
+      assert.equal(await firm.getAttribute('aria-pressed'),'true');
+      assert.ok(await er.locator('#er-surface-legend').isVisible());
+      await firm.click();
+      assert.equal(await firm.getAttribute('aria-pressed'),'false');
+      assert.equal(await er.locator('#er-surface-legend').isVisible(),false);
+      await er.locator('[data-act="er-exit"]').click();
+    }
     await context.close();
   }
   console.log('Portada comprobada en Chrome a 320, 390 y 768 px.');
