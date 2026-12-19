@@ -957,18 +957,22 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 }
 
 .pq-tips { margin: .5rem 0 0; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-.pq-tip { display: flex; align-items: center; gap: .4rem; }
-.pq-tip details.info { margin: 0; }
-.pq-tip details.info[open] { flex-basis: 100%; }
+.pq-tip { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; }
 
-/* Explicaciones tras una «i» */
-details.info { margin: .25rem 0; }
-details.info > summary { list-style: none; position: relative; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: 8px 0; border: 1px solid var(--line-strong); border-radius: var(--r-xs); background: var(--surface); color: var(--muted); font: italic 700 .8rem var(--mono); cursor: pointer; }
-details.info > summary::-webkit-details-marker { display: none; }
-details.info > summary::after { content: ""; position: absolute; inset: -8px; }
-details.info[open] > summary { background: var(--navy); border-color: var(--navy); color: #fff; }
-details.info > .info-body { margin: 0 0 .4rem; font-size: var(--fs-3); color: var(--muted); }
-
+/* Ayuda en línea: el icono no crea una fila ni márgenes verticales propios. */
+[data-info-anchor]:empty { display: none; }
+[data-info-anchor] { display: inline-flex; vertical-align: middle; align-items: center; gap: .3rem; margin-inline-start: .4rem; }
+.info-trigger { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 24px; width: 24px; height: 24px; padding: 0; margin: 0; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--surface); color: var(--muted); font: italic 700 .8rem/1 var(--mono); cursor: pointer; }
+.info-trigger::after { content: ""; position: absolute; inset: -5px; }
+.info-trigger[aria-expanded="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.info-trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.info-body { margin: .25rem 0 .4rem; font-size: var(--fs-3); color: var(--muted); }
+.info-body[hidden] { display: none !important; }
+.info-line { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.info-line > [data-info-anchor] { flex: 0 0 auto; margin: 0; }
+.info-line > .seg.narrow { min-width: 0; flex: 1 1 auto; }
+.info-line > input { min-width: 0; flex: 1 1 0; }
+.export .info-line > .btn { flex: 1 1 auto; width: auto; margin-bottom: 0; }
 /* Vista rápida: briefing de qué ponerse, a la vista (como en «Tiempo en la ruta») */
 .qv-brief { margin: .8rem 0 .4rem; }
 .qv-brief .cloth { margin: 0; }
@@ -1112,3 +1116,6 @@ label.pf.pf-wide select { width: 100%; min-height: 44px; font-weight: 600; }
 .source-check .row { flex-wrap:wrap; gap:.3rem; }
 .mini-list.fuentes > li .source-check .btn.small { margin-left:0; }
 .confidence b { font-family:var(--font-display); text-transform:uppercase; }
+/* El título puede partirse, pero su icono permanece en el lateral. */
+.subhead h3:has(> [data-info-anchor]:not(:empty)) { position: relative; padding-inline-end: 30px; min-width: 0; }
+.subhead h3 > [data-info-anchor]:not(:empty) { position: absolute; inset-inline-end: 0; top: 0; margin: 0; }

@@ -301,3 +301,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - Confianza alta/media/baja es una clasificación heurística de cobertura de firme, altitud, previsión, configuración y calibración, no una probabilidad de acierto.
 - Estado de fuente local por ID OSM: operativa (caduca a los 30 días), sin agua (hasta nueva comprobación) y sin confirmar. No acredita potabilidad; puntos secos excluidos de rellenos, incluso manuales.
 - Simulación de fallo de cada recarga con la misma línea lenta y paradas; prueba otras fuentes junto al track antes del déficit, sin garantizar desvío, acceso ni operación. Si se usa dos veces el mismo ID se simula la pérdida de ambas recargas.
+
+### Ayuda contextual compacta (tv-v12)
+- Todas las ayudas `p.info` tienen un anclaje explícito en el título, texto o control relacionado. El botón «i» ocupa la misma línea; el párrafo solo se muestra al pulsarlo, justo bajo su anclaje. Si pertenece a una sección cerrada se abre esa sección sin cerrar otras ni activar el control vecino. El estado se conserva al repintar. Los avisos y estados importantes siguen visibles.
