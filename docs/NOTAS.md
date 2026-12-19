@@ -304,3 +304,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ### Ayuda contextual compacta (tv-v12)
 - Todas las ayudas `p.info` tienen un anclaje explícito en el título, texto o control relacionado. El botón «i» ocupa la misma línea; el párrafo solo se muestra al pulsarlo, justo bajo su anclaje. Si pertenece a una sección cerrada se abre esa sección sin cerrar otras ni activar el control vecino. El estado se conserva al repintar. Los avisos y estados importantes siguen visibles.
+
+### Portada de salida (tv-v13)
+- El selector de modo aparece bajo el nombre de la ruta. Bici, zona, potencias, FTP y deriva comparten el desplegable de ritmo. Los motivos de confianza y la cobertura del firme se consultan en Detalles, también en Vista rápida. Los avisos de riesgo se muestran completos antes del ritmo. Sin cambios en los cálculos.

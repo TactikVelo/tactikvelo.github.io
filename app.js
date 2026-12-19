@@ -175,8 +175,6 @@ const paceText = () => { const w = watts(); return `${w.flat} W en llano, ${w.cl
 /** Línea técnica bajo el título: intención, vatios y FTP. */
 /** Selector del control de Ritmo que tiene el foco, para devolvérselo al repintar (cabecera y pantalla previa). */
 const paceFocusKey = (ae) => (!ae ? null : ae.dataset.profile ? `[data-profile="${ae.dataset.profile}"]` : ae.dataset.intent !== undefined ? '[data-intent]' : ae.dataset.driftOn !== undefined ? '[data-drift-on]' : ae.dataset.pace ? `[data-pace="${ae.dataset.pace}"]` : ae.dataset.drift ? `[data-drift="${ae.dataset.drift}"]` : ae.dataset.stopsel ? `[data-stopsel="${ae.dataset.stopsel}"]` : null);
-const pacLine = () => { const w = watts(), I = R.INTENTS[S.pace.intent] || R.INTENTS.custom, custom = S.pace.intent === 'custom';
-  return `${I.short} // ${w.flat} W llano · ${w.climb} W subida${custom ? '' : ` · FTP ${S.pace.ftp}`}${S.pace.drift.on ? ` · deriva −${S.pace.drift.pct} %` : ''}`; };
 function etasFor(start) { return S.samples.map((s) => start + R.timeAt(S.track.points, S.tl.t, s.d)); }
 /**
  * Contexto «sin paradas de relleno»: las decisiones de agua (dónde se rellena) se toman SIEMPRE con él. Si se tomaran con el tiempo
@@ -1259,7 +1257,11 @@ const kcell = (label, main, unit, sub, cls = '') => `<div class="k${cls}"><span 
 function confidenceHtml() {
   const c=R.estimationConfidence({coverage:S.tl.surface?.coverage||0,hasEle:S.track.hasEle,
     noise:S.track.quality?.noise||0,meteo:S.alongSlow||[],stale:!!S.wxStale,calibrated:timeCal().n,confirmed:paceQ().allOk});
-  return '<p class="hint confidence"><b>Confianza '+c.level.toUpperCase()+'</b> · '+esc(c.reasons.join(' · ') || 'datos completos y calibración local')+'. Calidad de datos, no garantía de llegada.</p>';
+  return `<details class="confidence">
+    <summary><b>Confianza ${c.level.toUpperCase()}</b><span>Detalles</span></summary>
+    <p class="hint">${esc(c.reasons.join(' · ') || 'Datos completos y calibración local')}. La confianza mide la calidad de los datos, no garantiza la hora de llegada.</p>
+      ${S.tl.surface?.coverage < .999 ? '<p class="hint">Firme sin confirmar en <span class="num">'+int((1-S.tl.surface.coverage)*100)+' %</span>: estimación '+(S.tl.surface.coverage ? 'ponderada según el firme conocido' : S.pace.terrain === 'mtb' ? '80 % pista / 20 % sendero' : S.pace.terrain === 'gravel' ? 'como pista' : 'como asfalto')+'.</p>' : ''}
+  </details>`;
 }
 function renderTop() {
   const t = S.track, end = S.start + S.tl.total, moving = S.tl.moving, tab = topTab();
@@ -1278,17 +1280,13 @@ function renderTop() {
   const v = verdictData();
   const durBig = clockDuration(S.tl.total), durU = 'h';
   const ok = paceQ().allOk, wt = watts(), I = R.INTENTS[S.pace.intent] || R.INTENTS.custom, bpl = (R.BIKE_PROFILES[S.pace.profile] || R.BIKE_PROFILES.road_endurance).label;
-  const ritmoMain = `${wt.flat}/${wt.climb}`;
-  const ritmoSub = `${esc(I.short)}${S.pace.intent === 'custom' ? '' : ` · FTP ${S.pace.ftp}`}${ok ? '' : ' · <span class="pq-tag">sin afinar</span>'}`;
   const gridRuta = `<div class="kgrid kscan" role="group" aria-label="Números de la ruta">
         ${kcell('Distancia', km(t.distance), 'km', S.range ? `tramo de ${km(S.full.distance)} km` : '')}
         ${kcell('Desnivel', `+${int(t.gain)}`, 'm', t.hasEle ? `baja ${int(t.loss)} m` : 'sin altitud')}
         <label class="k k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
-        ${kcell('Llegada', hm(end), '', '<span class="num time-range">Máx. est.: '+arrivalMax()+'</span>')}
-        ${kcell('Duración', durBig, durU, durationSub())}
+        ${kcell('Llegada', hm(end), '', '<span class="num time-range">Máx. est.: '+arrivalMax()+'</span>', ' k-time')}
+        ${kcell('Duración', durBig, durU, durationSub(), ' k-time')}
         ${kcell('Media', nf1.format(t.distance / 1000 / (moving / 3600000)), 'km/h', S.tl.wind ? 'con viento previsto' : 'sin previsión de viento')}
-        <button type="button" class="k k-btn" data-act="ritmo-open" aria-label="Bici: ${esc(bpl)}. Cambiar en Ritmo"><span class="eyebrow">Bici</span><b class="k-txt">${esc(bpl)}</b><small>cambiar</small></button>
-        <button type="button" class="k k-btn" data-act="ritmo-open" aria-label="Ritmo: ${esc(paceText())}. Cambiar"><span class="eyebrow">Ritmo</span><b class="num">${ritmoMain}<small class="u">W</small></b><small>${ritmoSub}</small></button>
       </div>`;
   const gridTiempo = `<div class="kgrid kscan" role="group" aria-label="El tiempo en la ruta">
         ${kcell('Cielo', skyMain, '', skySub, `${sky ? ' k-meteo' : ''} k-word`)}
@@ -1296,16 +1294,24 @@ function renderTop() {
         ${kcell('Temperatura', temp, '°C', tempSub, tcls)}
         ${kcell('Viento máx.', wind, 'km/h', windSub, wcls)}
       </div>`;
-  // un veredicto que no es «GO» no se esconde en la otra pestaña: una línea con su color lleva a ella
-  const vmini = tab === 'ruta' && v && v.level !== 'go' ? `<button type="button" class="vmini ${v.level}" data-toptab="tiempo" aria-label="${esc(v.label)}: ver el detalle en Tiempo y avisos"><b class="vlabel">${esc(v.label)}</b><span class="vline">${esc(v.line || '')}</span><span class="vmore" aria-hidden="true">›</span></button>` : '';
+  // un veredicto que no es «GO» no se esconde en la otra pestaña: un aviso con su color lleva a ella
+  const vmini = tab === 'ruta' && v && v.level !== 'go' ? `<button type="button" class="vmini ${v.level}" data-toptab="tiempo" aria-label="${esc(v.label)}: ${esc(v.line || '')}. Ver el detalle en Tiempo y avisos"><b class="vlabel">${esc(v.label)}</b><span class="vline">${esc(v.line || '')}</span><span class="vmore" aria-hidden="true">›</span></button>` : '';
   const panelRuta = `
       ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
+      ${vmini}
+      <details class="ritmo dash-pace" data-sec="ritmo3" ${S.open.ritmo3 === true ? 'open' : ''}>
+        <summary>
+          <span class="pace-label">Ritmo · ${esc(bpl)} <strong class="num">${esc(I.short)}</strong>${ok ? '' : ' <span class="pq-tag">sin afinar</span>'}</span>
+          <span class="pace-edit">Ajustar</span>
+          <span class="pace-power"><span><strong class="num">${wt.flat} W</strong> llano</span><span><strong class="num">${wt.climb} W</strong> subida</span>
+            ${S.pace.intent === 'custom' ? '' : `<span>FTP <strong class="num">${S.pace.ftp}</strong></span>`}
+            ${S.pace.drift.on ? `<span>Deriva <strong class="num">−${S.pace.drift.pct} %</strong></span>` : ''}
+          </span>
+        </summary>
+        <div class="ritmo-body">${ritmoHtml()}</div>
+      </details>
       ${gridRuta}
       ${confidenceHtml()}
-      ${S.tl.surface?.coverage < .999 ? '<p class="hint">Firme sin confirmar en <span class="num">'+int((1-S.tl.surface.coverage)*100)+' %</span>: estimación '+(S.tl.surface.coverage ? 'ponderada según el firme conocido' : S.pace.terrain === 'mtb' ? '80 % pista / 20 % sendero' : S.pace.terrain === 'gravel' ? 'como pista' : 'como asfalto')+'.</p>' : ''}
-
-      ${vmini}
-      <details class="ritmo" data-sec="ritmo3" ${S.open.ritmo3 === true ? 'open' : ''}><summary><span class="eyebrow">Ritmo</span><b>Cambiar ritmo</b></summary><div class="ritmo-body">${ritmoHtml()}</div></details>
 `;
   const panelTiempo = `
       ${gridTiempo}
@@ -1316,7 +1322,7 @@ function renderTop() {
   const BH_TXT = { loading: ['…', 'calculando con la previsión'], best: [hm(S.start), 'Ya sales a la mejor hora'], out: ['—', 'La previsión aún no llega a ese día'], late: ['—', 'Ese día ya no da tiempo a hacerla con la previsión'], error: ['—', 'Sin previsión'] };
   const [bhMain, bhSub] = bh.s === 'better' ? [hm(bh.st), bh.why.join(' · ')] : BH_TXT[bh.s];
   const besth = `<div class="besth" role="group" aria-label="Mejor hora de salida"><span class="bh-t"><span class="eyebrow">Mejor hora</span><b class="num">${bhMain}</b><small>${esc(bhSub)}</small></span><span class="bh-b"><button type="button" class="rb" data-act="best">Ver horas</button>${bh.s === 'better' ? `<button type="button" class="rb ap" data-act="best-apply" data-st="${bh.st}">Aplicar</button>` : ''}</span></div>`;
-  const VIEW_D = { sencilla: 'Resumen, mapa y perfil. Sin gráficas del tiempo, avituallamiento ni exportar.', rapida: 'Con avituallamiento resumido: sin gráficas del tiempo ni ajustes finos de comida.', completa: 'Todo: gráficas del tiempo, avituallamiento al detalle, exportar y comparar.' };
+  const VIEW_D = { sencilla: 'Resumen, mapa y perfil.', rapida: 'Lo esencial y avituallamiento resumido.', completa: 'Meteo, nutrición detallada, exportar y comparar.' };
   const vbtn = (k, l) => `<button type="button" data-view="${k}" class="${S.view === k ? 'on' : ''}" aria-pressed="${S.view === k}">${l}</button>`;
   const topEl = document.getElementById('top'), ae = document.activeElement;
   const keep = ae && topEl.contains(ae) ? (ae.dataset.view ? `[data-view="${ae.dataset.view}"]` : ae.dataset.toptab ? `[data-toptab="${ae.dataset.toptab}"]` : ae.dataset.act ? `[data-act="${ae.dataset.act}"]` : paceFocusKey(ae)) : null;
@@ -1324,15 +1330,14 @@ function renderTop() {
     <div class="brief">
       <p class="eyebrow">${dayShort(S.start)}</p>
       <h2 class="bt"><span class="bt-n">${esc(S.name)}</span></h2>
-      <p class="pacline num">${esc(pacLine())}</p>
-      ${besth}
+      <div class="vsel" role="group" aria-labelledby="vsel-t" aria-describedby="vsel-d"><p class="eyebrow" id="vsel-t">¿Qué <strong>Tactik<b>Velo</b></strong> quieres?</p><div class="seg" id="view">${vbtn('sencilla', 'Sencilla')}${vbtn('rapida', 'Rápida')}${vbtn('completa', 'Completa')}</div><p class="vsel-d" id="vsel-d">${VIEW_D[S.view] || VIEW_D.completa}</p></div>
       <div class="toptabs" role="tablist" aria-label="Resumen de la salida">
         ${tabBtn('ruta', 'Ruta', '')}
         ${tabBtn('tiempo', 'Tiempo y avisos', RL.length ? `<b class="tt-n ${badN ? 'bad' : 'warn'}">${RL.length}</b>` : '', RL.length ? `Tiempo y avisos, ${RL.length} ${RL.length === 1 ? 'aviso' : 'avisos'}${badN ? ', con peligros' : ''}` : '')}
       </div>
       <div class="tp" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${tab === 'ruta' ? panelRuta : panelTiempo}</div>
+      ${besth}
       <div class="qvrow"><button type="button" class="btn block qv-go" data-act="qv-open">Vista rápida</button><button type="button" class="btn block qv-go" data-act="er-open">En ruta</button></div>
-      <div class="vsel" role="group" aria-labelledby="vsel-t" aria-describedby="vsel-d"><p class="eyebrow" id="vsel-t">¿Qué TactikVelo quieres?</p><div class="seg" id="view">${vbtn('sencilla', 'Sencilla')}${vbtn('rapida', 'Rápida')}${vbtn('completa', 'Completa')}</div><p class="vsel-d" id="vsel-d">${VIEW_D[S.view] || VIEW_D.completa}</p></div>
     </div>`;
   if (keep) (topEl.querySelector(keep) || (keep.includes('best-apply') ? topEl.querySelector('[data-act="best"]') : null))?.focus();
 }
@@ -4130,7 +4135,6 @@ document.addEventListener('click', async (e) => {
   } else if (act === 'forget') { store.del(K_LAST); renderHome(); }
   else if (act === 'del-rec') { store.set(K_REC, store.get(K_REC, []).filter((x) => x.id !== b.dataset.id)); store.del(K_GEAR(b.dataset.id)); store.del(K_INV(b.dataset.id)); showRecent(); }
   else if (act === 'best') openBest();
-  else if (act === 'ritmo-open') { const d = document.querySelector('#top details[data-sec=ritmo3]'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); d.querySelector('summary')?.focus(); } }
   else if (act === 'best-close') dialog.close();
   else if (act === 'best-pick') { BEST.sel = +b.dataset.st; renderBest(); }
   else if (act === 'week-retry') { WEEK.json = null; fetchWeek(); }
