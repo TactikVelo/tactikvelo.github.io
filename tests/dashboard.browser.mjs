@@ -124,16 +124,15 @@ try {
     const compare=page.locator('#sec-compare');
     await compare.locator('#cmpcomparable').waitFor();
     assert.equal(await top.locator('[data-view="completa"]').getAttribute('aria-pressed'),'true');
-    assert.match(await compare.locator('.time-registration-state').textContent(),/Confirma/);
-    await compare.locator('[data-act="time-cal-save"]').click();
-    assert.match(await page.locator('#toast').textContent(),/Confirma/);
+    // El archivo histórico se puede consultar, pero sin previsión congelada
+    // de su salida no puede modificar la calibración del modelo v38.
+    assert.match(await compare.locator('.time-registration-state').textContent(),/previsión completa/);
     await compare.locator('#cmpcomparable').check();
     await compare.locator('[data-act="time-cal-save"]').click();
-    await compare.getByRole('button',{name:'Registrada',exact:true}).waitFor();
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-tiempo-cal-v1')).length),1);
-    assert.equal(await compare.getByRole('button',{name:'Registrada',exact:true}).isDisabled(),true);
+    assert.match(await page.locator('#toast').textContent(),/previsión completa/);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-tiempo-cal-v1')||'[]').length),0);
     await page.locator('#menubtn').click();
-    assert.equal(await menu.locator('.menu-cal-status').textContent(),'EN CURSO');
+    assert.equal(await menu.locator('.menu-cal-status').textContent(),'PENDIENTE');
     await menu.locator('[data-act="menu-close"]').click();
 
     await page.locator('#menubtn').click();
