@@ -272,7 +272,7 @@ try {
     assert.equal(await race.locator('#race-code-text').inputValue(),baseCode);
     await studio.locator('#studio-slot').selectOption('personal1');
     await studio.locator('[data-studio-field="0"]').selectOption('3');
-    assert.ok(await studio.locator('[data-studio-field="1"] option[value="5"]').isDisabled());
+    assert.equal(await studio.locator('[data-studio-field="1"] option[value="5"]').evaluate(el=>el.disabled),true);
     await studio.locator('[data-studio-field="1"]').selectOption('7');
     await studio.locator('#studio-theme').selectOption('light');
     await studio.locator('#studio-profile').uncheck();
