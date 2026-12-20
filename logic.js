@@ -1571,12 +1571,12 @@ export function paceWatts(pace) {
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
 /** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
-export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeFactor = 1 } = {}) {
+export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeFactor = 1, terrainFactors } = {}) {
   const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
   const d = p.drift && p.drift.on ? p.drift : null;
   return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
-    timeFactor, smoothPower: true, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares } } : {}),
-    drift: d ? { f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
+    timeFactor, smoothPower: true, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares, factors:terrainFactors } } : {}),
+    drift: d ? { progressive:true, f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
 }
 /** Horquilla: solo se escala la marcha; las paradas se suman exactamente una vez. */
 export function paceRange(tl, terrain = 'road', along = []) {
@@ -1610,13 +1610,13 @@ export function conservativeTimeline(tl, range) {
  * Calcula cada escenario con su propio reloj meteorológico. El conservador
  * mantiene como mínimo el margen de cada tramo central y conserva las paradas.
  */
-export function predictScenarios(points, pace, { dwells = [], surfaces, timeFactor = 1, samples = [], response = null, start = 0 } = {}) {
+export function predictScenarios(points, pace, { dwells = [], surfaces, timeFactor = 1, terrainFactors, samples = [], response = null, start = 0 } = {}) {
   const etas = tl => samples.map(q => start + timeAt(points, tl.t, q.d));
   const along = e => response ? weatherAlong(samples, e, response) : null;
-  const opts = () => paceTimeline(pace, dwells, { surfaces, timeFactor, envAt: response ? airEnv(samples, response, start) : null });
+  const opts = () => paceTimeline(pace, dwells, { surfaces, timeFactor, terrainFactors, envAt: response ? airEnv(samples, response, start) : null });
   const tl = timeline(points, opts()), e = etas(tl), a = along(e);
   let range = paceRange(tl, pace.terrain, a || []), factor = range.slowFactor;
-  const calc = () => response ? timeline(points, { ...opts(), scenarioFactor: factor, minimumSegmentMs: tl.seg.dt.map(ms => ms * factor) }) : conservativeTimeline(tl, range);
+  const calc = () => response || pace.drift?.on ? timeline(points, { ...opts(), scenarioFactor: factor, minimumSegmentMs: tl.seg.dt.map(ms => ms * factor) }) : conservativeTimeline(tl, range);
   let slow = calc(), se = etas(slow), sa = along(se);
   const extra = paceRange(tl, pace.terrain, [...(a || []), ...(sa || [])]);
   if (extra.weatherExtra > range.weatherExtra) {
@@ -2886,7 +2886,7 @@ export function startReasons(a, b) {
 // Calibración del tiempo, independiente de la estimación de FTP.
 export function timeCalibrationKey(pace) {
   const w = paceWatts(pace);
-  return JSON.stringify([3,pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null]);
+  return JSON.stringify([4,pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null]);
 }
 export function timeCalibrationSample(c, pace, { group=false, comparable=false } = {}) {
   if (group || !comparable || c.warn?.length || c.coverage < .9 || c.offFrac > .1 ||
@@ -2899,7 +2899,13 @@ export function timeCalibration(rows, pace) {
   const key=timeCalibrationKey(pace), unique=new Map();
   for(const r of rows || []) if(r?.key===key && typeof r.id==='string' && Number.isFinite(r.ratio) && r.ratio>=.6 && r.ratio<=1.8) unique.set(r.id,r);
   const recent=[...unique.values()].slice(-5), n=recent.length;
-  return { n, factor:n<3 ? 1 : Math.max(.85,Math.min(1.25,medianOf(recent.map(r=>r.ratio)))) };
+  const terrain={};
+  for(const k of ['carretera','pista','sendero']){
+    const ratios=recent.map(r=>r.terrain?.[k]).filter(x=>Number.isFinite(x)&&x>=.6&&x<=1.8);
+    if(ratios.length>=3)terrain[k]=Math.max(.9,Math.min(1.1,1+(medianOf(ratios)-1)/2));
+  }
+  const accuracy=n>=3?{medianAbs:medianOf(recent.map(r=>Math.abs(r.ratio-1))),bias:medianOf(recent.map(r=>r.ratio-1))}:null;
+  return { n, factor:n<3 ? 1 : Math.max(.85,Math.min(1.25,medianOf(recent.map(r=>r.ratio)))),terrain,accuracy };
 }
 export function estimationConfidence({ coverage=0, hasEle=false, noise=0, meteo=[], stale=false, calibrated=0, confirmed=false }={}) {
   const weatherCoverage = meteo.length ? meteo.filter(w=>!w.outsideForecast && w.windFrom !== null && [w.wind,w.gust,w.rainProb,w.code].every(Number.isFinite)).length/meteo.length : 0;
@@ -3012,4 +3018,88 @@ export function officialLegs(points,t,total,stations,mlh,gph) {
     return {fromD:a.d,toD:b.d,fromName:a.name,toName:b.name,waterUntilD:wet.d,ms:b.ms-a.ms,
       waterMs:wet.ms-a.ms,water:b.water!==false,ml:Math.ceil(Math.max(0,wet.ms-a.ms)*mlh/3600000),hc:Math.ceil(Math.max(0,b.ms-a.ms)*gph/3600000)};
   });
+}
+
+// ---------- Plan de horarios: meta, cortes y proyección en ruta ----------
+export function cutoffRows(points,t,start,controls=[]){
+  if(!points?.length||!t?.length||!Number.isFinite(start))return [];
+  const total=points.at(-1).d;
+  return controls.filter(c=>Number.isFinite(c.d)&&c.d>=0&&c.d<=total&&Number.isFinite(c.at))
+    .sort((a,b)=>a.d-b.d).map(c=>{
+      const eta=start+timeAt(points,t,c.d);
+      return {...c,eta,margin:c.at-eta};
+    });
+}
+// Prueba las salidas de más tarde a más temprano, nunca modifica el plan.
+// evaluate devuelve el reloj conservador para esa salida, no un tiempo fijo.
+export function latestDeparture({points,earliest,latest,controls,evaluate,step=900000}){
+  if(!Array.isArray(controls)||!controls.length||![earliest,latest,step].every(Number.isFinite)||step<60000||latest<earliest)return null;
+  const first=Math.ceil(earliest/step)*step,last=Math.floor(latest/step)*step;
+  for(let st=last,n=0;st>=first&&n<192;st-=step,n++){
+    const c=evaluate(st);
+    if(!c?.valid||c.verdict?.level!=='go'||!c.schedule?.t)continue;
+    const rows=cutoffRows(points,c.schedule.t,st,controls);
+    if(rows.length===controls.length&&rows.every(r=>r.margin>=0))return {st,rows,total:c.schedule.total};
+  }
+  return null;
+}
+// Estimación de llegada desplazando el horario restante por el desfase observado.
+// No adivina una velocidad futura ni propone recuperar retrasos.
+export function progressForecast(points,t,start,d,now,{controls=[],maxAge=45000,fixAt=now}={}){
+  if(!points?.length||!t?.length||![start,d,now,fixAt].every(Number.isFinite)||now<start||fixAt>now||now-fixAt>maxAge||d<0||d>points.at(-1).d)return null;
+  const elapsed=timeAt(points,t,d),remaining=Math.max(0,t.at(-1)-elapsed),offset=now-(start+elapsed);
+  const ahead=controls.filter(c=>c.d>d);
+  return {delta:offset,remaining,eta:now+remaining,next:cutoffRows(points,t,start+offset,ahead)[0]||null};
+}
+
+// Resumen de geometría, sin afirmar que se conoce la dificultad real del camino.
+export function technicalGeometry(points,hasEle=true){
+  if(points.length<2)return {turns:0,turnShare:0,steepShare:0};
+  const total=points.at(-1).d,step=20;let turn=0,steep=0,count=0,previous=null;
+  for(let a=0;a<total;a+=step){
+    const b=Math.min(total,a+step),p=pointAt(points,a),q=pointAt(points,b),h=bearing(p.lat,p.lon,q.lat,q.lon);
+    if(previous!==null&&b-a>8){
+      const angle=Math.abs(((h-previous+540)%360)-180);
+      if(angle>=45){turn+=b-a;count++;}
+    }
+    if(hasEle&&Math.abs(gradeAt(points,(a+b)/2,100))>=.12)steep+=b-a;
+    previous=h;
+  }
+  return {turns:count,turnShare:turn/(total||1),steepShare:hasEle?steep/(total||1):null};
+}
+
+// Copia portable: formatos cerrados, sin ejecutar contenido ni restaurar claves arbitrarias.
+export function readProjectBackup(text){
+  if(typeof text!=='string'||text.length>64*1024*1024)throw Error('La copia supera el límite de 64 MB.');
+  let x;
+  try{x=JSON.parse(text,(key,value)=>{if(['__proto__','constructor','prototype'].includes(key))throw Error('Clave no admitida');return value;});}catch{throw Error('Archivo JSON de copia inválido.');}
+  const id=v=>typeof v==='string'&&/^[a-zA-Z0-9._-]{1,120}$/.test(v);
+  const finite=Number.isFinite,object=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  const array=(v,max)=>Array.isArray(v)&&v.length<=max;
+  if(!object(x)||x.format!=='tactikvelo-backup'||x.version!==1||!array(x.routes,500)||!array(x.strategies,500)||!array(x.plans,1000)||!array(x.reports,5000)||!array(x.calibration,1000))throw Error('No es una copia compatible de TactikVelo.');
+  const ids=new Set();
+  for(const r of x.routes){
+    if(!object(r)||!id(r.id)||ids.has(r.id)||typeof r.name!=='string'||r.name.length>200||!finite(r.at)||!array(r.pts,60000)||r.pts.length<2||
+      !r.pts.every(p=>Array.isArray(p)&&p.length>=2&&p.length<=3&&finite(p[0])&&Math.abs(p[0])<=90&&finite(p[1])&&Math.abs(p[1])<=180&&(p[2]==null||finite(p[2])&&Math.abs(p[2])<12000))||
+      (r.dem!=null&&(!Array.isArray(r.dem)||r.dem.length!==r.pts.length||!r.dem.every(v=>v==null||finite(v)))))throw Error('La copia contiene una ruta no válida.');
+    ids.add(r.id);
+  }
+  for(const p of x.strategies){
+    if(!object(p)||!ids.has(p.id)||!finite(p.start)||!object(p.pace)||!array(p.wps,1500)||!p.wps.every(w=>object(w)&&finite(w.d)&&w.d>=0&&typeof w.name==='string')||
+      !['setup','plan'].includes(p.stage)||(p.range!=null&&(!Array.isArray(p.range)||p.range.length!==2||!p.range.every(finite)||p.range[0]>=p.range[1]))||
+      (p.fuel!=null&&(!object(p.fuel)||!array(p.fuel.bottles,50)||!array(p.fuel.refills,1500)||!array(p.fuel.avoid,1500)))||
+      (p.cutoffs!=null&&(!array(p.cutoffs,100)||!p.cutoffs.every(c=>object(c)&&finite(c.d)&&finite(c.at)&&typeof c.name==='string'))))throw Error('La copia contiene una estrategia no válida.');
+  }
+  const planIds=new Set();
+  for(const p of x.plans){
+    if(!object(p)||!id(p.id)||!array(p.points,60000)||p.points.length<2||!p.points.every((q,i)=>object(q)&&finite(q.lat)&&Math.abs(q.lat)<=90&&finite(q.lon)&&Math.abs(q.lon)<=180&&finite(q.d)&&q.d>=0&&(!i||q.d>=p.points[i-1].d))||
+      !Array.isArray(p.moving)||p.moving.length!==p.points.length||!p.moving.every((m,i)=>finite(m)&&m>=0&&(!i||m>=p.moving[i-1]))||
+      !Array.isArray(p.base)||p.base.length!==p.points.length||!p.base.every(finite)||!finite(p.total)||!object(p.pace)||!array(p.stops,2000)||!array(p.surfaces,60000)||!array(p.climbs,1000)||!array(p.watts,60000))throw Error('Referencia de Analytics no válida.');
+    planIds.add(p.id);
+  }
+  for(const r of x.reports){
+    if(!object(r)||!id(r.id)||!planIds.has(r.planId)||!finite(r.at)||!finite(r.moving)||!finite(r.reference)||!object(r.c)||!array(r.graph,10000)||!array(r.ranges,300000)||!array(r.stopRows,300000)||!array(r.surfaceRows,10)||!array(r.sections,1000)||!array(r.warn,100))throw Error('Informe de Analytics no válido.');
+  }
+  if(!x.calibration.every(r=>object(r)&&typeof r.key==='string'&&typeof r.id==='string'&&finite(r.ratio)&&r.ratio>=.6&&r.ratio<=1.8))throw Error('Calibración no válida.');
+  return x;
 }

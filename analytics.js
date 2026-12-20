@@ -81,7 +81,8 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
     const pause=!!flags[k]&&dd<=30, realMove=pause?0:dt, realStop=pause?dt:0;
     knownMs+=dt;moving+=realMove;stopped+=realStop;
     const plannedMove=movingDistance(plan,a.d,b.d);
-    reference+=plannedMove;base+=Math.max(0,at(p,plan.base,b.d)-at(p,plan.base,a.d));
+    const baseMove=Math.max(0,at(p,plan.base,b.d)-at(p,plan.base,a.d));
+    reference+=plannedMove;base+=baseMove;
     distance+=dd;
     if(dd>0){
       const last=ranges.at(-1);
@@ -90,7 +91,7 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
     let ps=0;
     plan.stops.forEach((s,j)=>{if(!plannedStops.has(j)&&a.d<=s.d&&b.d>s.d){plannedStops.add(j);ps+=s.ms;}});
     if(realMove&&finite(b.w)){wSum+=b.w*dt;wTime+=dt;}
-    intervals.push({a:a.d,b:b.d,ms:realMove,plan:plannedMove,w:b.w,stop:realStop});
+    intervals.push({a:a.d,b:b.d,ms:realMove,plan:plannedMove,base:baseMove,w:b.w,stop:realStop});
     if(pause){
       const last=pauses.at(-1);
       if(last&&last.end===a.t){last.end=b.t;last.ms+=dt;}
@@ -109,13 +110,13 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
     if(best>=0)stopRows[best].actual+=q.ms;else pauseRows.push({d:q.d,ms:0,actual:q.ms,covered:true,name:'Parada adicional estimada'});
   }
   const plannedStop=stopRows.filter(s=>s.covered).reduce((a,s)=>a+s.ms,0);
-  const surfaceRows=Object.entries(labels).map(([cls,label])=>({cls,label,distance:0,plan:0,real:0,wSum:0,wTime:0,firstD:null}));
+  const surfaceRows=Object.entries(labels).map(([cls,label])=>({cls,label,distance:0,plan:0,base:0,real:0,wSum:0,wTime:0,firstD:null}));
   // Solo firme confirmado; lo desconocido se contabiliza aparte.
   const surf=plan.surfaces.filter(s=>s.cls&&labels[s.cls]).sort((a,b)=>a.d0-b.d0);
   for(const it of intervals){
     const len=it.b-it.a;if(!len)continue;
     let left=len,end=it.a;
-    const add=(row,dd)=>{if(row.firstD===null)row.firstD=it.a;const f=dd/len;row.distance+=dd;row.plan+=it.plan*f;row.real+=it.ms*f;if(finite(it.w)){row.wSum+=it.w*it.ms*f;row.wTime+=it.ms*f;}};
+    const add=(row,dd)=>{if(row.firstD===null)row.firstD=it.a;const f=dd/len;row.distance+=dd;row.plan+=it.plan*f;row.base+=it.base*f;row.real+=it.ms*f;if(finite(it.w)){row.wSum+=it.w*it.ms*f;row.wTime+=it.ms*f;}};
     for(const s of surf){
       if(s.d1<=end)continue;if(s.d0>=it.b)break;
       const a=Math.max(end,s.d0),b=Math.min(it.b,s.d1);
@@ -154,10 +155,18 @@ export function stopScenario(report){
   return {recorded,simulated,difference:simulated-(report.reference+report.plannedStop)};
 }
 export function calibrationCandidate(report,plan,{comparable=false,group=false}={}){
-  if(plan.calibrationModel!==3||plan.source==='reconstruido'||report.unknown>0||plan.head>15)return null;
+  if(plan.calibrationModel!==4||plan.source==='reconstruido'||report.unknown>0||plan.head>15)return null;
   // La previsión congelada corresponde a un horario concreto.
   if(!Number.isFinite(plan.start)||!Number.isFinite(report.c?.t0)||Math.abs(report.c.t0-plan.start)>30*60000)return null;
-  return timeCalibrationSample(report.c,plan.pace,{comparable,group});
+  const sample=timeCalibrationSample(report.c,plan.pace,{comparable,group});
+  if(!sample)return null;
+  const terrain={};
+  for(const row of report.surfaceRows||[]){
+    if(!['carretera','pista','sendero'].includes(row.cls)||row.distance<2000||row.base<600000)continue;
+    const relative=row.real/row.base/sample.ratio;
+    if(relative>=.6&&relative<=1.8)terrain[row.cls]=relative;
+  }
+  return {...sample,terrain};
 }
 export function planPower(plan,a,b){
   let sum=0,ms=0;

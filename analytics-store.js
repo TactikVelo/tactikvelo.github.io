@@ -4,8 +4,8 @@ const DB='tv-analytics-v2';
 let opening;
 function db(){
   if(!opening)opening=new Promise((resolve,reject)=>{
-    const req=indexedDB.open(DB,1);
-    req.onupgradeneeded=()=>{for(const n of ['plans','reports'])if(!req.result.objectStoreNames.contains(n))req.result.createObjectStore(n,{keyPath:'id'});};
+    const req=indexedDB.open(DB,2);
+    req.onupgradeneeded=()=>{for(const n of ['plans','reports','routes','strategies'])if(!req.result.objectStoreNames.contains(n))req.result.createObjectStore(n,{keyPath:'id'});};
     req.onsuccess=()=>{req.result.onversionchange=()=>{req.result.close();opening=null;};resolve(req.result);};
     req.onerror=()=>{opening=null;reject(req.error);};
     req.onblocked=()=>{opening=null;reject(Error('Cierra otras ventanas de TactikVelo y vuelve a intentar.'));};
@@ -26,3 +26,13 @@ export const all=name=>run(name,'readonly',s=>s.getAll());
 export const get=(name,id)=>run(name,'readonly',s=>s.get(id));
 export const put=(name,data)=>run(name,'readwrite',s=>s.put(data));
 export const remove=(name,id)=>run(name,'readwrite',s=>s.delete(id));
+// Recuperación atómica: las cuatro tablas se confirman juntas o ninguna.
+export async function restore(rows){
+  const d=await db(),names=['routes','strategies','plans','reports'];
+  return new Promise((resolve,reject)=>{
+    const tx=d.transaction(names,'readwrite');
+    tx.oncomplete=()=>resolve(true);tx.onerror=tx.onabort=()=>reject(tx.error||Error('No se ha completado la recuperación.'));
+    try{for(const n of names)for(const row of rows[n]||[])tx.objectStore(n).add(row);}
+    catch(e){tx.abort();reject(e);}
+  });
+}

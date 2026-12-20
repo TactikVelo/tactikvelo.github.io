@@ -19,7 +19,7 @@ class DisplaySettings {
             else{return false;}
             if(i<n-3){sum=(sum*31+c)%46656;}
         }
-        if(value(chars,n-3,3)!=sum || chars[6]>6 || chars[7]>6 ||
+        if(value(chars,n-3,3)!=sum || chars[6]>7 || chars[7]>7 ||
             (chars[6]!=0 && chars[6]==chars[7]) || (chars[8]!=13 && chars[8]!=21) || chars[9]>1){return false;}
         var start=chars[9]==1?34:10;
         if(n-3<start || (n-3-start)%5!=0 || (n-3-start)/5>160){return false;}

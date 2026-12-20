@@ -215,7 +215,7 @@ class RaceView extends WatchUi.DataField {
         return 2;
     }
     function fieldLabel(id as Number) as String {
-        var labels=["","PULSO · ppm","CADENCIA · rpm","VELOCIDAD · km/h","ALTITUD · m","RESTANTE · km","TRANSCURRIDO"];
+        var labels=["","PULSO · ppm","CADENCIA · rpm","VELOCIDAD · km/h","ALTITUD · m","RESTANTE · km","TRANSCURRIDO","T. EST. REST."];
         return labels[id];
     }
     function fieldValue(id as Number) as String {
@@ -225,6 +225,7 @@ class RaceView extends WatchUi.DataField {
         if(id==4){return altitudeNow==null?"--":altitudeNow.format("%.0f");}
         if(id==5){return plan==null||reference==null?"--":(Math.max(0,plan.distance-progress)/1000.0).format("%.1f");}
         if(id==6){return started?clock(elapsed.toNumber()):"--";}
+        if(id==7){return !verified||!started||plan==null||reference==null?"--":clock(Math.max(0,plan.total-reference[0]).toNumber());}
         return "";
     }
     function pair(dc as Graphics.Dc, x as Numeric, y as Numeric, width as Numeric, height as Numeric, label as String, value as String, color as Number) as Void {

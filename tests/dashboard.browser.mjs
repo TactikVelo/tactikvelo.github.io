@@ -98,7 +98,7 @@ try {
     assert.ok(await menu.locator('.app-version').isVisible());
     assert.equal(await menu.locator('.app-version').textContent(),appVersion);
     assert.equal(await menu.getByText('Ir a',{exact:true}).count(),0);
-    assert.equal(await menu.locator('.menu-actions .mi').count(),7);
+    assert.equal(await menu.locator('.menu-actions .mi').count(),8);
     assert.ok(await menu.locator('[data-act="fit"]').isVisible());
     assert.ok(await menu.locator('[data-act="reverse"]').isVisible());
     assert.equal(await page.locator('#sec-mapa [data-act="reverse"]').count(),0);
