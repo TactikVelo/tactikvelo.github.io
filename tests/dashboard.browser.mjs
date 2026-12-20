@@ -303,8 +303,8 @@ try {
     const last=raceSlow.rows.at(-1), nearFinish=race.locator('#race-pos');
     await nearFinish.evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));},last.d-1);
     const clock=new Date(last.t*1000).toISOString().slice(11,19).replace(/^0/,'');
-    assert.ok((await race.locator('.race-next small').textContent()).includes(clock));
-    assert.equal(await race.locator('.race-next b').textContent(),'1 m');
+    assert.ok((await race.locator('.race-next b').textContent()).includes(clock));
+    assert.match(await race.locator('.race-next small').textContent(),/1 m$/);
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new Error('denegado');}},configurable:true}));
     await race.locator('[data-act="race-copy"]').click();
     await race.locator('#race-copy-status').waitFor();
