@@ -136,7 +136,7 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
       await request('/auth/v1/otp',{method:'POST',body:{email,create_user:true}});
     },
     async verifyCode(email,code){
-      code=String(code).trim();if(!/^\d{6}$/.test(code))throw Error('Introduce los seis dígitos del código.');
+      code=String(code).trim();if(!/^\d{6,10}$/.test(code))throw Error('Introduce el código numérico completo recibido por correo.');
       const {data}=await request('/auth/v1/verify',{method:'POST',body:{email:String(email).trim(),token:code,type:'email'}});
       return setSession(data);
     },

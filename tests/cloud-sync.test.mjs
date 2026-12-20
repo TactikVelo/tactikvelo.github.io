@@ -67,6 +67,12 @@ test('Auth por OTP, sesión, revisión optimista, revocación y separación de c
  assert.equal(client.who(),null);
  await client.sendCode('a@example.test');assert.equal(requests[0][2].Authorization,undefined);
  await client.verifyCode('a@example.test','123456');
+ assert.equal(requests.at(-1)[3].token,'123456');
+ await client.verifyCode('a@example.test','01234567');
+ assert.equal(requests.at(-1)[3].token,'01234567','El código de ocho cifras conserva el cero inicial');
+ const n=requests.length;
+ for(const invalid of ['12345','01234567890','1234abcd'])await assert.rejects(client.verifyCode('a@example.test',invalid),/código numérico completo/);
+ assert.equal(requests.length,n,'Los formatos inválidos se rechazan localmente');
  assert.equal(client.who().id,id);assert.equal(await client.peek(),null);
  const data=snap([route('a')]), first=await client.write(null,data);assert.equal(first.revision,1);
  assert.equal((await client.read()).snapshot.routes.length,1);

@@ -21,7 +21,7 @@ está desactivado (`SUPABASE_SYNC.enabled=false`) hasta verificar el acceso por 
    anónimo denegado y borrado de la copia propia. No usar usuarios reales
    como datos de prueba. La tabla almacena una copia por cuenta.
 3. [Pendiente] En Authentication, configurar las plantillas de correo de confirmación de
-   registro y acceso por código para incluir `{{ .Token }}` (seis dígitos).
+   registro y acceso por código para incluir `{{ .Token }}`. El piloto ha recibido ocho cifras; el cliente conserva el código como texto y acepta de 6 a 10 dígitos sin truncarlo.
    Verificar entrega y renovación de sesión; revisar límites de envío. El SMTP de Supabase por defecto tiene destinatarios y volumen restringidos: antes de servir al público configurar SMTP de producción y comprobar ambos tipos de correo.
 4. [Hecho] En `config.js`, configurar únicamente la URL HTTPS del proyecto y la
    clave pública `sb_publishable_...`. Nunca utilizar claves secretas ni
