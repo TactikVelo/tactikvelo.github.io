@@ -461,9 +461,22 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Exportación/importación privada de rutas, estrategias, referencias, informes y calibración en JSON. La restauración de las cuatro tablas IndexedDB es transaccional y no sobrescribe registros existentes; la calibración se guarda aparte. Es una copia portable manual, no sincronización automática ni cuenta en la nube. El archivo incluye posiciones y datos privados, por lo que conviene guardarlo con cuidado.
 
 
+## v48 · Calidad de importación FIT en Analytics
+- El lector comprueba los límites de las definiciones, los campos de desarrollador y los mensajes frente al tamaño de datos declarado; no puede usar el CRC o bytes posteriores como datos de una actividad.
+- Rechaza arquitecturas inválidas y marcas de tiempo comprimidas que carezcan de referencia previa. Conserva los valores válidos, incluidos 0 W y la distinción de sensor ausente.
+- Seis casos de regresión sintéticos nuevos, además de las pruebas existentes de Analytics y exportación. No se ha contrastado aún con FIT reales de diferentes fabricantes ni se ha añadido verificación CRC.
+- Race Display: cambio limitado a la importación posterior de actividades en Analytics; no cambia el protocolo TV1/TD1, la vista previa ni el firmware. La validación física de la beta Garmin sigue pendiente.
+- Sincronización privada: sin cambios, permanece desactivada. No modifica datos guardados ni publica en las tiendas.
+
+## v49 · Recuperación de nube
+- La recuperación requiere una confirmación vinculada a la revisión y generación remota; no pierde metadatos por cerrar el diálogo ni antes de completar la escritura. El resto de registros se combina; los conflictos se muestran.
+- Race Display no cambia. Sincronización pública pendiente de validar SMTP de producción.
 ## v48 · Race Display de alto contraste
 - Nueva presentación: objetivo en cabecera, desfase estimado destacado, potencia 3 s frente a plan del tramo, NP acumulada estimada, velocidad media, distancia y terreno pendientes, avisos y control. Tipografía reforzada y separadores marcados en ambos temas; dos campos opcionales, perfil Race limpio por defecto. Los perfiles guardados se conservan.
 - La vista previa decodifica el mismo texto que se copia. Simula posición y tiempo, incluye las paradas en la media y deja en blanco las cifras que necesitan sensores. El control se muestra en metros por debajo de un kilómetro.
 - TD1 permanece por defecto y muestra guiones en los dos campos de terreno. TD2 experimental incorpora cimas y de 2 a 56 muestras de ascenso acumulado. Se añaden puntos donde el error de interpolación es mayor, hasta alcanzar una desviación de 2 m o agotar el espacio disponible. El desnivel es estimado. Se mantiene la lectura de TD2 con 24 muestras equidistantes. Se comprueban vínculo al plan, integridad, longitud máxima de 837 caracteres, límites y orden. La beta anterior solo admite TD1.
 - La NP estimada usa ventanas válidas de 30 segundos y media de cuartas potencias. Se muestra a partir de 571 ventanas, unos 10 minutos continuos. Tras un corte de señal, al recuperar una ventana completa y alcanzar ese mínimo se indica «NP PARCIAL». Las pausas del cronómetro conservan las muestras válidas.
 - Se incluyen pruebas de transferencia, terreno, interfaz en Playwright y casos nativos en RaceTests.mc. Pendientes de validar la compilación, las pruebas nativas y la lectura física en el Edge. El cambio de código fuente no actualiza el campo instalado.
+
+## v49 · Beta privada de sincronización
+- Alta pública deshabilitada en la interfaz; lista de membresías administrada por el servidor con RLS restrictiva. Conserva la última versión de Race Display incorporada a main. SMTP de producción pendiente para ampliación.

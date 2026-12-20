@@ -870,7 +870,7 @@ try {
   // cuenta real. Comprobar consentimiento, transferencia y conflicto de edición.
   const cloudOrigin='https://tvtest.supabase.co', cloudCalls=[], cloudErrors=[];
   let cloudRow=null;
-  async function cloudPage(width){
+  async function cloudPage(width,{beta=false,allowed=true}={}){
     const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
     const p=await ctx.newPage();
     p.on('pageerror',e=>cloudErrors.push(e.message));
@@ -883,9 +883,11 @@ try {
       const reply=(status,data)=>r.fulfill({status,headers,contentType:'application/json',...(data===undefined?{}:{body:JSON.stringify(data)})});
       if(method==='OPTIONS')return reply(204);
       cloudCalls.push(method+' '+u.pathname);
-      if(u.pathname==='/auth/v1/otp')return reply(200,{});
+      if(u.pathname==='/auth/v1/otp'){assert.equal(req.postDataJSON().create_user,false);return reply(200,{});}
       if(u.pathname==='/auth/v1/verify'){const email=req.postDataJSON().email;return reply(200,{user:{id:email==='other@example.test'?'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff':'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email},access_token:'access',refresh_token:'refresh',expires_in:3600});}
+      if(u.pathname==='/auth/v1/token')return reply(200,{user:{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email:'fixture@example.test'},access_token:'access',refresh_token:'refresh2',expires_in:3600});
       if(u.pathname==='/auth/v1/logout')return reply(204);
+      if(u.pathname==='/rest/v1/tactikvelo_beta_members')return reply(200,allowed?[{owner:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'}]:[]);
       if(u.pathname!=='/rest/v1/tactikvelo_sync_v1'||req.headers().authorization!=='Bearer access')return reply(401,{});
       if(method==='GET')return reply(200,cloudRow?[u.searchParams.get('select')==='revision,generation'?{revision:cloudRow.revision,generation:cloudRow.generation}:cloudRow]:[]);
       if(method==='POST'){
@@ -894,10 +896,11 @@ try {
       }else if(method==='PATCH'){
         if(!cloudRow||(u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation))return reply(200,[]);
         cloudRow={...cloudRow,...req.postDataJSON()};
-      }else return reply(400,{});
+      }else if(method==='DELETE'){if(!cloudRow||u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation)return reply(200,[]);const removed=cloudRow;cloudRow=null;return reply(200,[{revision:removed.revision,generation:removed.generation}]);}
+      else return reply(400,{});
       return reply(200,[{revision:cloudRow.revision,generation:cloudRow.generation}]);
     });
-    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture'};"}));
+    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',"+(beta?'beta:true':'pilot:true')+"};"}));
     await p.goto(origin);
     return {ctx,p};
   }
@@ -909,7 +912,7 @@ try {
     await openCloud(p);
     await p.locator('#cloud-mail').fill('fixture@example.test');
     await p.locator('[data-act="cloud-code"]').click();
-    await p.locator('#cloud-otp').fill('123456');
+    await p.locator('#cloud-otp').fill('01234567');
     await p.locator('[data-act="cloud-verify"]').click();
     await p.getByText('Sesión iniciada.',{exact:false}).waitFor();
     assert.ok(await p.getByRole('button',{name:'Activar sincronización'}).isVisible());
@@ -924,7 +927,11 @@ try {
   await ca.p.locator('#homebtn').click();
   assert.equal(cloudCalls.length,0);
   await cloudLogin(ca.p);
-  assert.equal(cloudCalls.filter(x=>x.includes('/rest/')).length,0);
+  assert.ok(await ca.p.getByRole('button',{name:'Comprobar renovación de sesión'}).isVisible());
+  await ca.p.locator('[data-act="cloud-renew-test"]').click();
+  await ca.p.getByRole('status').filter({hasText:'Renovación de sesión validada.'}).waitFor();
+  assert.ok(cloudCalls.includes('POST /auth/v1/token'));
+  assert.equal(cloudCalls.filter(x=>/^POST \/rest\//.test(x)).length,0);
   await syncNow(ca.p);
   assert.equal(cloudRow.snapshot.routes.length,1);
   assert.equal(cloudRow.snapshot.strategies.length,1);
@@ -978,8 +985,55 @@ try {
   await cb.p.getByText('Sesión iniciada.',{exact:false}).waitFor();
   await cb.p.locator('[data-act="cloud-sync"]').click();
   await cb.p.getByRole('status').filter({hasText:'Biblioteca al día.'}).waitFor();
+  await ca.p.locator('[data-act="cloud-pause"]').click();
+  await cb.p.locator('[data-act="cloud-pause"]').click();
+  await cb.p.locator('[data-act="cloud-erase"]').click();
+  await cb.p.getByRole('status').filter({hasText:'Copia de nube eliminada.'}).waitFor();
+  assert.equal(cloudRow,null);
+  assert.equal((await stored()).length,1);
+  // El otro navegador detecta la eliminación sin perder datos, incluso al cerrar el menú.
+  await ca.p.locator('[data-act="cloud-sync"]').click();
+  await ca.p.getByRole('status').filter({hasText:'La copia de nube fue eliminada o recreada.'}).waitFor();
+  assert.equal(cloudRow,null);
+  await ca.p.locator('#dialog [data-act="recent"]').click();
+  await ca.p.locator('#dialog [data-act="cloud-open"]').click();
+  await ca.p.getByRole('button',{name:'Recuperar copia de nube'}).waitFor();
+  assert.equal(cloudRow,null);
+  await syncNow(ca.p);
+  assert.equal(cloudRow.snapshot.routes.length,1);
+  assert.equal(cloudRow.snapshot.routes[0].name,'Edición móvil');
+  await ca.p.locator('[data-act="cloud-pause"]').click();
+  await ca.p.locator('[data-act="cloud-erase"]').click();
+  await ca.p.getByRole('status').filter({hasText:'Copia de nube eliminada.'}).waitFor();
+  assert.equal(cloudRow,null);
   assert.deepEqual(cloudErrors,[]);
   await ca.ctx.close();await cb.ctx.close();
+  // La beta no limita a la ruta de ejemplo y comprueba la lista del servidor.
+  const beta=await cloudPage(390,{beta:true});
+  await beta.p.locator('[data-act="example"]').click();
+  await beta.p.locator('[data-act="go"]').click();
+  await beta.p.locator('#homebtn').click();
+  await cloudLogin(beta.p);
+  assert.ok(await beta.p.getByText('Beta privada',{exact:true}).isVisible());
+  assert.equal(await beta.p.locator('[data-act="cloud-renew-test"]').count(),0);
+  await syncNow(beta.p);
+  assert.equal(cloudRow.snapshot.routes.length,1);
+  assert.notEqual(cloudRow.snapshot.routes[0].id,'tv-pilot-v48-example');
+  await beta.p.locator('[data-act="cloud-pause"]').click();
+  await beta.p.locator('[data-act="cloud-erase"]').click();
+  await beta.p.getByRole('status').filter({hasText:'Copia de nube eliminada.'}).waitFor();
+  await beta.ctx.close();
+  const denied=await cloudPage(320,{beta:true,allowed:false});
+  await openCloud(denied.p);
+  await denied.p.locator('#cloud-mail').fill('fixture@example.test');
+  await denied.p.locator('[data-act="cloud-code"]').click();
+  await denied.p.locator('#cloud-otp').fill('01234567');
+  await denied.p.locator('[data-act="cloud-verify"]').click();
+  await denied.p.getByRole('status').filter({hasText:'no está autorizada'}).waitFor();
+  assert.equal(await denied.p.locator('[data-act="cloud-sync"]').count(),0);
+  assert.equal(cloudRow,null);
+  await denied.ctx.close();
+  assert.deepEqual(cloudErrors,[]);
   console.log('Sincronización: consentimiento, transferencia y conflicto comprobados con servidor simulado.');
 
 } finally {

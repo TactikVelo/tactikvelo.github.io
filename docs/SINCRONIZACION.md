@@ -1,15 +1,15 @@
-# Sincronización privada opcional (v47)
+# Sincronización privada opcional (v49)
 
 La biblioteca conserva su funcionamiento completamente local. El módulo de nube
-está desactivado (`SUPABASE_SYNC.enabled=false`) hasta verificar el acceso por correo. El proyecto y sus políticas ya se han comprobado.
+está habilitado en beta cerrada (`SUPABASE_SYNC.enabled=true, beta=true`). El proyecto y sus políticas ya se han comprobado.
 
 ## Estado de infraestructura
 
 - Proyecto independiente: `tmubzjoozqrkszrailbc` (TactikVelo, Irlanda), separado de cc-monzon.
-- Migración `tactikvelo_sync_v1` aplicada; cuatro políticas RLS; comprobación SQL de dos cuentas y acceso anónimo superada con rollback. Sin usuarios ni copias de prueba en la base.
+- Migración `tactikvelo_sync_v1` aplicada; cuatro políticas RLS; comprobación SQL de dos cuentas y acceso anónimo superada con rollback. El piloto real completó creación, actualización y eliminación de una copia ficticia; quedan cero copias.
 - Asesores de seguridad y rendimiento sin avisos en el momento de la comprobación.
-- La URL y la clave publicable están configuradas; no se ha verificado el correo ni la API autenticada extremo a extremo.
-- No activar hasta completar las pruebas restantes.
+- La URL y la clave publicable están configuradas; Correo, OTP de ocho cifras y transporte autenticado real verificados.
+- No activar el servicio público hasta validar el correo de producción y las pruebas restantes.
 
 ## Activación (lista de verificación)
 
@@ -20,13 +20,13 @@ está desactivado (`SUPABASE_SYNC.enabled=false`) hasta verificar el acceso por 
    entorno de prueba. Verificar acceso cruzado denegado (dos cuentas), acceso
    anónimo denegado y borrado de la copia propia. No usar usuarios reales
    como datos de prueba. La tabla almacena una copia por cuenta.
-3. [Pendiente] En Authentication, configurar las plantillas de correo de confirmación de
-   registro y acceso por código para incluir `{{ .Token }}` (seis dígitos).
+3. [Correo y OTP verificados; renovación real pendiente] En Authentication, configurar las plantillas de correo de confirmación de
+   registro y acceso por código para incluir `{{ .Token }}`. El piloto ha recibido ocho cifras; el cliente conserva el código como texto y acepta de 6 a 10 dígitos sin truncarlo.
    Verificar entrega y renovación de sesión; revisar límites de envío. El SMTP de Supabase por defecto tiene destinatarios y volumen restringidos: antes de servir al público configurar SMTP de producción y comprobar ambos tipos de correo.
 4. [Hecho] En `config.js`, configurar únicamente la URL HTTPS del proyecto y la
    clave pública `sb_publishable_...`. Nunca utilizar claves secretas ni
    service-role en el cliente.
-5. [Pendiente] Probar en dos perfiles de navegador con rutas de ejemplo: registro,
+5. [Transporte real verificado; el usuario confirma transferencia de ejemplo en piloto integrado v48] Probar en dos perfiles de navegador con rutas de ejemplo: registro,
    sincronización explícita, edición simultánea, eliminación, reimportación
    y pausa. Solo después cambiar `enabled` a `true` y publicar la configuración. No transferir datos de
    usuarios reales como parte de las pruebas.
@@ -58,3 +58,20 @@ está desactivado (`SUPABASE_SYNC.enabled=false`) hasta verificar el acceso por 
 
 El protocolo está probado con un servidor simulado en tests. La activación
 real exige validar RLS, autenticación, correo y configuración del proyecto.
+
+## Piloto integrado v48
+- El despliegue aislado con `pilot:true` solo permite cuentas existentes y la ruta de ejemplo con ID fijo; bloquea copias con otros registros, planes, informes o calibración. No se habilita el modo piloto en producción.
+- El botón de renovación solo aparece en el piloto; fuerza la renovación de sesión y prueba una lectura autenticada.
+- Race Display no cambia: misma vista previa, TV1/TD1 y firmware.
+
+## v49 · Recuperación segura
+- La recuperación de una copia remota eliminada o recreada no depende del texto de estado. Se confirma la versión remota observada; si cambia, se vuelve a pedir revisión. Los metadatos de la sincronización se mantienen hasta completar la nueva sincronización. Se prueba el cierre y reapertura del diálogo.
+- Registro público no disponible: falta SMTP propio y entrega a cuentas ajenas al equipo Supabase. La beta cerrada permite solo las cuentas autorizadas. Tras el piloto se observaron cero copias en la tabla. El usuario confirmó la transferencia de la ruta de ejemplo.
+- Race Display: sin cambios de pantalla, protocolo ni código Connect IQ.
+
+## Beta cerrada (v49)
+- Acceso sin alta de cuentas desde la app (`create_user:false`); no es un registro público. El servidor aplica una política RLS restrictiva adicional para todos los accesos a la copia, junto con las políticas de propietario. La tabla `tactikvelo_beta_members` permite leer solo la propia membresía y no permite aprobarse a sí mismo.
+- Activación inicial: un administrador ha aprobado la única cuenta confirmada ya existente. Para ampliar, crear o invitar una cuenta de forma administrativa y aprobar su UUID en esa tabla; no se debe compartir el acceso administrativo al proyecto con los probadores. El correo integrado de Supabase puede impedir la entrega a destinatarios externos; cuando haya más probadores se configura SMTP propio antes de abrir el acceso.
+- No se ha modificado la opción global de altas de Supabase Auth; aunque alguien obtenga una cuenta por su API, no podrá utilizar la sincronización sin membresía. Se recomienda deshabilitar las altas públicas en el panel de autenticación.
+- El acceso sigue siendo opcional, con consentimiento explícito y exportación local. Antes de probar con rutas personales, exportar una copia privada y pausar la antigua página piloto.
+- Se conserva íntegra la versión de Race Display incorporada en main con el PR 32; la sincronización no modifica los formatos ni el firmware.

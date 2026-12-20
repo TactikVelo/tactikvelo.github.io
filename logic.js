@@ -1420,25 +1420,41 @@ export function parseRideFIT(buf) {
   if (String.fromCharCode(u8[8], u8[9], u8[10], u8[11]) !== '.FIT') throw new Error('No es un archivo FIT');
   const end = u8[0] + dv.getUint32(4, true), defs = {}, out = [], SEMI = 180 / 2 ** 31, EPOCH = 631065600;
   if (u8[0] < 12 || end > u8.length) throw new Error('Archivo FIT incompleto');
-  let p = u8[0], ref = 0;
+  let p = u8[0], ref = null;
+  // El límite real es el bloque de datos declarado, nunca el CRC ni bytes sobrantes.
+  const requireBytes = (n) => {
+    if (p + n > end) throw new Error('Archivo FIT incompleto: mensaje truncado');
+  };
   while (p < end) {
     const h = u8[p++];
     let local, isDef = false, cts = null;
     if (h & 0x80) {
       local = (h >> 5) & 3;
+      if (ref === null) throw new Error('Archivo FIT dañado: hora comprimida sin referencia');
       const off = h & 0x1f; let ts = (ref & ~0x1f) + off; if (off < (ref & 0x1f)) ts += 32;
       cts = ts; ref = ts;
     } else { local = h & 0x0f; isDef = !!(h & 0x40); }
     if (isDef) {
+      requireBytes(5);
+      if (u8[p + 1] > 1) throw new Error('Archivo FIT dañado: arquitectura inválida');
       const little = u8[p + 1] === 0, global = dv.getUint16(p + 2, little), n = u8[p + 4];
       p += 5;
+      requireBytes(n * 3);
       const fields = []; for (let i = 0; i < n; i++, p += 3) fields.push({ num: u8[p], size: u8[p + 1] });
-      let dev = 0; if (h & 0x20) { const nd = u8[p++]; for (let i = 0; i < nd; i++, p += 3) dev += u8[p + 1]; }
+      let dev = 0;
+      if (h & 0x20) {
+        requireBytes(1);
+        const nd = u8[p++];
+        requireBytes(nd * 3);
+        for (let i = 0; i < nd; i++, p += 3) dev += u8[p + 1];
+      }
       defs[local] = { global, little, fields, dev };
       continue;
     }
     const d = defs[local];
     if (!d) throw new Error('Archivo FIT dañado');
+    const size = d.fields.reduce((a, f) => a + f.size, 0) + d.dev;
+    requireBytes(size);
     if (d.global === 31) throw new Error('Es un trayecto FIT, no una actividad grabada');
     let q = p, lat = null, lon = null, w = null, ts = cts;
     for (const f of d.fields) {
@@ -1455,7 +1471,7 @@ export function parseRideFIT(buf) {
       q += f.size;
     }
     if (d.global === 20 && lat !== null && lon !== null && ts !== null) out.push({ lat, lon, t: (ts + EPOCH) * 1000, w });
-    p += d.fields.reduce((a, f) => a + f.size, 0) + d.dev;
+    p += size;
   }
   return out;
 }
