@@ -437,7 +437,7 @@ details.fsub > .subbody { padding: .4rem 0 1rem; }
 .mdet[open] > summary::after { content: "−"; }
 body.menuopen { overflow: hidden; }
 #top, details.sec { scroll-margin-top: calc(var(--head-h, 56px) + 8px); }
-#mapcard, #profbox, #climbs, details.fsub { scroll-margin-top: calc(var(--head-h, 56px) + var(--sec-h, 52px) + 8px); }
+#mapcard, #profbox, #climbs, details.fsub { scroll-margin-top: calc(var(--head-h, 56px) + 8px); }
 
 
 /* ---------- mapa: lenguaje de la app (línea fina, color solo como dato) ---------- */
@@ -778,15 +778,15 @@ label.simp select { min-height: 44px; font-family: var(--mono); text-transform: 
 body { font-variant-numeric: tabular-nums; }
 .legend i:not(.dash) { outline: 1px solid var(--navy); outline-offset: -1px; }
 
-/* Dónde estás: la sección abierta lleva la cabecera en marino y se queda pegada arriba mientras la recorres; el bloque abierto de dentro lleva una regla marino a su izquierda. Cerrado = blanco y «+». */
+/* Cabeceras de sección en el flujo normal: solo la barra de navegación permanece fija. */
 details.sec > summary.sechead { background: var(--surface); }
-details.sec[open] > summary.sechead { position: sticky; top: var(--head-h, 56px); z-index: 6; min-height: var(--sec-h, 52px); background: var(--navy); color: #fff; padding-inline: .7rem; margin-inline: -.2rem; }
+details.sec[open] > summary.sechead { position: relative; min-height: 52px; background: var(--navy); color: #fff; padding-inline: .7rem; margin-inline: 0; }
 details.sec[open] > summary.sechead .sect b, details.sec[open] > summary.sechead .sect small, details.sec[open] > summary.sechead .ver, details.sec[open] > summary.sechead .ver::before { color: #fff; }
 details.sec[open] > summary.sechead .stepb { color: var(--volt); }
 details.sec[open] > summary.sechead svg.ic { color: #fff; }
 details.fsub[open] > summary { background: var(--card-2); box-shadow: inset 3px 0 0 var(--navy); padding-left: .7rem; }
 details.fsub[open] > :not(summary) { border-left: 3px solid var(--navy); padding-left: .7rem; }
-details.sec[open] > summary.sechead .sect small { display: none; } /* abierta, la descripción sobra: así la cabecera pegada ocupa lo justo */
+details.sec[open] > summary.sechead .sect small { display: none; } /* abierta, la descripción sobra */
 details.sec[open] > summary.sechead { min-height: 52px; padding-block: .35rem; }
 
 /* Inventario: tres cifras, barra de dónde están los gramos y leyenda; solo gris, marino y ámbar */
@@ -1734,3 +1734,16 @@ main:has(>.hub) { max-width: 1080px; }
 .studio-device .race-progress progress { height:5px; margin-top:2px; accent-color:var(--race-ink); }
 .studio-device .race-next { display:flex; align-items:center; justify-content:space-between; gap:4px; }
 .studio-device .race-next b { font-size:.94rem; font-weight:800; }
+
+/* v50: cabeceras compactas y alineadas en todas las secciones, sin solapar controles. */
+details.sec > summary.sechead { box-sizing: border-box; gap: .55rem; margin-bottom: .35rem; padding-inline: .7rem; }
+.sechead .stepb { align-self: center; padding-top: 0; }
+.sechead .sect { min-width: 0; overflow-wrap: anywhere; }
+.sechead .ver { white-space: nowrap; align-self: center; }
+#tp-ruta [data-sec="f-paradas"] { margin-top: .5rem; }
+#sec-avit > .score { margin-top: .4rem; }
+@media (max-width: 420px) {
+  .sechead .sect b { font-size: 1.05rem; letter-spacing: .02em; }
+  .sechead .ver { font-size: .68rem; letter-spacing: .03em; }
+  details.sec > summary.sechead { gap: .45rem; }
+}

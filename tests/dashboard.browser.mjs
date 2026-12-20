@@ -91,6 +91,13 @@ try {
     await page.locator('[data-act="go"]').click();
     const top=page.locator('#top'), create=top.locator('.dash-tac-btn');
     await create.waitFor();
+    // Las seis cabeceras no flotan sobre el contenido ni desbordan a ancho móvil.
+    await page.evaluate(()=>document.querySelectorAll('details.sec').forEach(d=>d.open=true));
+    assert.ok(await page.locator('details.sec > summary.sechead').evaluateAll(nodes=>nodes.every(el=>{
+      const r=el.getBoundingClientRect(), title=el.querySelector('.sect').getBoundingClientRect(), action=el.querySelector('.ver').getBoundingClientRect();
+      return getComputedStyle(el).position!=='sticky' && title.right<=action.left+1 && r.right<=innerWidth+1;
+    })));
+
     await page.locator('#menubtn').click();
     const menu=page.locator('#menu');
     assert.ok(await menu.isVisible());
@@ -666,20 +673,25 @@ try {
   const avit=page.locator('#sec-avit');
   // Se guarda el servicio, pero al activar modo oficial no se contabiliza su pausa ni su agua.
   await avit.evaluate(el=>{el.open=true;});
-  await avit.locator('[data-official-only]').check();
-  await avit.locator('#stkm').fill('1; 2.125');
-  await avit.locator('[data-act="st-add"]').click();
-  assert.equal(await avit.locator('.official-stop').count(),2);
+  await top.locator('[data-toptab="ruta"]').click();
+  const stops=top.locator('[data-sec="f-paradas"]');
+  await stops.evaluate(el=>{el.open=true;});
+  assert.equal(await avit.locator('[data-official-only], .fsub-all, #stkm').count(),0);
+  assert.equal(await avit.locator(':scope > .score').count(),1);
+  await stops.locator('[data-official-only]').check();
+  await stops.locator('#stkm').fill('1; 2.125');
+  await stops.locator('[data-act="st-add"]').click();
+  assert.equal(await stops.locator('.official-stop').count(),2);
   assert.equal(await avit.locator('.off-leg').count(),6);
-  assert.ok(await avit.locator('.official-panel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.ok(await stops.locator('.official-panel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   assert.equal((await readPlan()).fuel.officialOnly,true);
   const oldTotal=(await readPlan()).summary.total;
-  const oldStop=Number(await avit.locator('[data-ststop]').first().inputValue());
-  await avit.locator('[data-ststop]').first().fill(String(oldStop+3));
-  await avit.locator('[data-ststop]').first().press('Tab');
+  const oldStop=Number(await stops.locator('[data-ststop]').first().inputValue());
+  await stops.locator('[data-ststop]').first().fill(String(oldStop+3));
+  await stops.locator('[data-ststop]').first().press('Tab');
   assert.ok(Math.abs((await readPlan()).summary.total-oldTotal-180000)<1000);
-  while(await avit.locator('.official-stop [data-act="del-wp"]').count()) await avit.locator('.official-stop [data-act="del-wp"]').first().click();
-  await avit.locator('[data-official-only]').uncheck();
+  while(await stops.locator('.official-stop [data-act="del-wp"]').count()) await stops.locator('.official-stop [data-act="del-wp"]').first().click();
+  await stops.locator('[data-official-only]').uncheck();
   assert.equal((await readPlan()).fuel.officialOnly,false);
   await page.locator('#homebtn').click();
   await page.locator('[data-act="example"]').click();
