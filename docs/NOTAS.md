@@ -459,3 +459,11 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Deriva gradual opcional durante el tiempo previsto en marcha; la calibración v45 conserva muestras nuevas y añade ajustes limitados por firme confirmado (tres actividades distintas por clase como mínimo), además de desviación histórica descriptiva. No se reutiliza el factor de modelos físicos previos. La geometría del GPX no identifica obstáculos ni dificultad real del terreno.
 - Aviso de FIT desactualizado si cambia la configuración o el horario; predicción de llegada web desplazada por la posición GPS y margen del siguiente control; campo opcional de tiempo restante previsto en Display Studio/TD1. El código Connect IQ requiere compilación con SDK y validación en dispositivos compatibles antes de distribuirlo. El campo no predice la velocidad real futura.
 - Exportación/importación privada de rutas, estrategias, referencias, informes y calibración en JSON. La restauración de las cuatro tablas IndexedDB es transaccional y no sobrescribe registros existentes; la calibración se guarda aparte. Es una copia portable manual, no sincronización automática ni cuenta en la nube. El archivo incluye posiciones y datos privados, por lo que conviene guardarlo con cuidado.
+
+
+## v48 · Calidad de importación FIT en Analytics
+- El lector comprueba los límites de las definiciones, los campos de desarrollador y los mensajes frente al tamaño de datos declarado; no puede usar el CRC o bytes posteriores como datos de una actividad.
+- Rechaza arquitecturas inválidas y marcas de tiempo comprimidas que carezcan de referencia previa. Conserva los valores válidos, incluidos 0 W y la distinción de sensor ausente.
+- Seis casos de regresión sintéticos nuevos, además de las pruebas existentes de Analytics y exportación. No se ha contrastado aún con FIT reales de diferentes fabricantes ni se ha añadido verificación CRC.
+- Race Display: cambio limitado a la importación posterior de actividades en Analytics; no cambia el protocolo TV1/TD1, la vista previa ni el firmware. La validación física de la beta Garmin sigue pendiente.
+- Sincronización privada: sin cambios, permanece desactivada. No modifica datos guardados ni publica en las tiendas.
