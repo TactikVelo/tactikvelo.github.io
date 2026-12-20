@@ -480,3 +480,6 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 
 ## v49 · Beta privada de sincronización
 - Alta pública deshabilitada en la interfaz; lista de membresías administrada por el servidor con RLS restrictiva. Conserva la última versión de Race Display incorporada a main. SMTP de producción pendiente para ampliación.
+## v50 · Cabeceras y paradas
+- Todas las secciones del plan mantienen su cabecera dentro del flujo; solo queda fija la barra superior. Los destinos de navegación reservan su altura y las cabeceras largas pueden ocupar dos líneas sin desplazar el control.
+- Ruta → Paradas reúne el selector de modo oficial y los editores de paradas. Avituallamiento muestra primero objetivo y total, conserva los desplegables individuales y elimina los dos controles generales de plegado. El modo oficial mantiene los cálculos por tramos. Sin cambios en el código de Garmin.

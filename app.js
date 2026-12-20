@@ -17,7 +17,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v49';
+const APP_VERSION = 'v50';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1984,6 +1984,7 @@ function renderTop() {
       ${gridRuta}
       ${confidenceHtml()}
       ${deadlineCompact()}
+      ${withPlan(routeStopsHtml)}
       ${fitStatusHtml()}
 `;
   const panelTiempo = `
@@ -3675,6 +3676,26 @@ function planReportHtml(m, { drink, mlh, F, runKm, holders, nB, spans, tC, naDri
     <ul class="plan-rep">${rows.join('')}</ul>
     <p class="hint">No ha tocado lo que decides tú: ${go('f-bidones', 'bidones')} · ${go('f-despensa', 'despensa')} · ${go('f-paradas', 'paradas')} · ${go('f-hidratos', 'objetivo de hidratos')}.</p>`;
 }
+/** Ruta → Paradas: un único editor de paradas en todos los modos. */
+function routeStopsHtml() {
+  const sts = stations(), F = fuel();
+  return `${FA('paradas', 'Paradas y avituallamientos', sts.length > 0 || officialOnly(), true, sts.length ? `${sts.length} parada${sts.length === 1 ? '' : 's'}` : 'ninguna')}
+    ${officialToggleHtml()}
+    ${officialOnly() ? officialStopsHtml() : ordinaryStopsHtml(sts, F)}
+    ${FZ}`;
+}
+function ordinaryStopsHtml(sts, F) {
+  return `
+    ${sts.length ? `<ul class="mini-list stations">${sts.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">km ${km(x.d)} · ${hm(S.start + x.ms)}</small>
+        <div class="strow"><label class="check"><input type="checkbox" data-stwater="${x.i}" ${x.water ? 'checked' : ''}> ${ic('drop')} Relleno</label>
+        <label class="inline">Paro <select data-ststop="${x.i}" aria-label="Minutos que paras en ${esc(x.name)}">${[...new Set([...STOP_MIN, x.stop])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${x.stop === m ? 'selected' : ''}>${m ? `${m} min` : 'sin parar'}</option>`).join('')}</select></label>
+        <select data-stfood="${x.i}" aria-label="Comida en ${esc(x.name)}">${FOOD_AT.map(([v, l]) => `<option value="${v}" ${x.food === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        ${x.food === 'trae' ? bringEditor(x) : ''}</div>
+        <button class="btn small ghost" data-act="del-wp" data-i="${x.i}" aria-label="Quitar ${esc(x.name)}">✕</button></li>`).join('')}</ul>`
+      : '<p class="hint info" data-info="paradas-vacio">Si vas a parar (un bar, una fuente, el avituallamiento de una carrera), apúntalo: rellenas los bidones allí, comes lo que indiques y el rato que pares se suma a las horas de paso.</p>'}
+    <div class="row"><input id="stkm" type="text" inputmode="decimal" placeholder="Km: 42, 85, 131" aria-label="Kilómetros de las paradas" style="flex:1;min-width:8rem"><button class="btn small" data-act="st-add">Añadir</button></div>
+    ${sts.length ? `<p class="hint info" data-info="paradas-modo">«Como lo mío»: paras y la toma cae allí, con lo que llevas. «Como de lo que dan»: esa toma no sale de tus bolsillos (los gramos son lo que te toca hasta la siguiente toma). «Como otra cosa que indico»: lo que tomas en un bar o lo que te traen (arroz con pollo, un bocadillo…), con sus hidratos. El rato que pares se suma a las horas de paso de lo que viene después.${F.tomas ? ' Con tus propias tomas, los cambios de comida se ven al volver al plan automático.' : ''}</p>` : ''}`;
+}
 function fuelHtml(tomas) { return withPlan(() => fuelHtmlPlan(tomas)); }
 const officialCapacity = () => fuel().officialCapacity ?? fuel().bottles.filter(b=>!b.pick).reduce((a,b)=>a+(+b.ml||0),0);
 const officialGph = () => fuel().officialGph ?? S.gph;
@@ -3687,14 +3708,20 @@ function officialLegsHtmlPlan() {
     <p class="hint">Cantidades de logística según los valores configurados y el tiempo conservador, incluidas las paradas. Confirma la disponibilidad de comida y agua con la organización.</p>`;
 }
 const officialToggleHtml = () => `<label class="check official-toggle"><input type="checkbox" data-official-only ${officialOnly()?'checked':''}> <b>Fijar avituallamientos oficiales</b></label>`;
-function officialPanelHtml() {
+function officialStopsHtml() {
   const exact=d=>String(d/1000);
   return `<div class="official-panel"><p class="hint">Solo cuentan los avituallamientos oficiales sin origen OSM. Las fuentes y recogidas automáticas quedan excluidas; tus ajustes anteriores se conservan.</p>
     <div class="official-settings"><label>Líquido (ml/h)<input type="number" min="1" step="1" data-official-rate="officialMlh" value="${Math.round(mlPerHour())}"></label><label>HC (g/h)<input type="number" min="0" step="1" data-official-rate="officialGph" value="${officialGph()}"></label><label>Capacidad (ml)<input type="number" min="0" step="1" data-official-rate="officialCapacity" value="${officialCapacity()}"></label></div>
     <div class="row"><input id="stkm" type="text" inputmode="decimal" placeholder="42, 85, 120" aria-label="Kilómetros de avituallamientos oficiales"><button class="btn small" data-act="st-add">Añadir</button></div>
     <p class="hint">Separa los km con punto y coma o coma y espacio. Puedes introducir decimales.</p>
     ${stations().map(x=>`<div class="official-stop"><div class="official-stop-title"><b>${esc(x.name)}</b><button type="button" class="linkbtn" data-act="del-wp" data-i="${x.i}" aria-label="Quitar ${esc(x.name)}">×</button></div><div class="official-settings"><label>Km<input type="number" min="0.001" step="0.001" data-official-km="${x.i}" value="${exact(x.d)}"></label><label>Parada (min)<input type="number" min="0" max="180" step="1" data-ststop="${x.i}" value="${x.stop}"></label><label class="check"><input type="checkbox" data-stwater="${x.i}" ${x.water?'checked':''}> Agua</label></div></div>`).join('')}
-    <h4>AVITUALLAMIENTO POR TRAMOS</h4>${officialLegsHtml()}
+    </div>`;
+}
+function officialPanelHtml() {
+  const hrs = planTotal() / 3600000;
+  return `<div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${officialGph()} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(officialGph()*hrs)} g · ${nf1.format(mlPerHour()*hrs/1000)} l</b><small>Modo oficial</small></div></div>
+    ${conservativeNote()}
+    <div class="official-panel"><h4>AVITUALLAMIENTO POR TRAMOS</h4>${officialLegsHtml()}
     <details class="fact"><summary><b>09 // INVENTARIO DE SALIDA</b></summary>${officialLegsHtml()}</details></div>`;
 }
 function fuelHtmlPlan(tomas) {
@@ -3747,9 +3774,9 @@ function fuelHtmlPlan(tomas) {
   const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano: tus cambios de despensa y de objetivo no llegan a las tomas hasta que actualices la estrategia en la portada. Sus horas no se mueven si cambia el tiempo de la ruta (paradas, viento).</span>`
     : TAC_AT[S.id] ? `<span class="fb-st">TactikVelo creado ${hm(TAC_AT[S.id])} · ${nT}</span>` : `<span class="fb-st">Plan al día · ${nT}</span>`;
   return `
-    <div class="fuelbar">${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'TactikVelo'}</button>` : ''}${fbSt}</div>
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
-    <div class="row fsub-all">${foldBtns('fsub-all', 'bloques')}</div>
+    ${conservativeNote()}
+    <div class="fuelbar">${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'TactikVelo'}</button>` : ''}${fbSt}</div>
     ${planHtml}
     ${FA('hidratos', 'Hidratos por hora', true, !planOn, `${S.gph} g/h`, 'Ajustes del plan')}
     ${carbHtml()}
@@ -3776,17 +3803,6 @@ function fuelHtmlPlan(tomas) {
     ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
     ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Actualiza la estrategia en la portada para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
-
-    ${FA('paradas', 'Paradas y avituallamientos', sts.length > 0, false, sts.length ? `${sts.length} parada${sts.length === 1 ? '' : 's'}` : 'ninguna', 'En la ruta')}
-    ${sts.length ? `<ul class="mini-list stations">${sts.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">km ${km(x.d)} · ${hm(S.start + x.ms)}</small>
-        <div class="strow"><label class="check"><input type="checkbox" data-stwater="${x.i}" ${x.water ? 'checked' : ''}> ${ic('drop')} Relleno</label>
-        <label class="inline">Paro <select data-ststop="${x.i}" aria-label="Minutos que paras en ${esc(x.name)}">${[...new Set([...STOP_MIN, x.stop])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${x.stop === m ? 'selected' : ''}>${m ? `${m} min` : 'sin parar'}</option>`).join('')}</select></label>
-        <select data-stfood="${x.i}" aria-label="Comida en ${esc(x.name)}">${FOOD_AT.map(([v, l]) => `<option value="${v}" ${x.food === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        ${x.food === 'trae' ? bringEditor(x) : ''}</div>
-        <button class="btn small ghost" data-act="del-wp" data-i="${x.i}" aria-label="Quitar ${esc(x.name)}">✕</button></li>`).join('')}</ul>`
-      : '<p class="hint info" data-info="paradas-vacio">Si vas a parar (un bar, una fuente, el avituallamiento de una carrera), apúntalo: rellenas los bidones allí, comes lo que indiques y el rato que pares se suma a las horas de paso.</p>'}
-    <div class="row"><input id="stkm" type="text" inputmode="decimal" placeholder="Km: 42, 85, 131" aria-label="Kilómetros de las paradas" style="flex:1;min-width:8rem"><button class="btn small" data-act="st-add">Añadir</button></div>
-    ${sts.length ? `<p class="hint info" data-info="paradas-modo">«Como lo mío»: paras y la toma cae allí, con lo que llevas. «Como de lo que dan»: esa toma no sale de tus bolsillos (los gramos son lo que te toca hasta la siguiente toma). «Como otra cosa que indico»: lo que tomas en un bar o lo que te traen (arroz con pollo, un bocadillo…), con sus hidratos. El rato que pares se suma a las horas de paso de lo que viene después.${F.tomas ? ' Con tus propias tomas, los cambios de comida se ven al volver al plan automático.' : ''}</p>` : ''}
 
     ${FA('bidones', 'Bidones', true, false, `${F.bottles.length} ${F.bottles.length === 1 ? 'bidón' : 'bidones'} · ${nf1.format(drink.need / 1000)} l en total`)}
     ${(() => {
@@ -3924,7 +3940,7 @@ function pantrySheet() {
 function renderRest() { renderRest0(); if (S.enruta) erFill(); }
 function renderRest0() {
   const el = document.getElementById('rest');
-  if (S.view === 'sencilla') { el.dataset.vista=S.view; el.innerHTML=`<details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit?'open':''}><summary class="sechead"><span class="sect"><b>En la ruta</b></span><span class="ver">Ver</span></summary>${officialToggleHtml()}${officialOnly()?officialPanelHtml():fountainsPickerHtml()+servicesPickerHtml()}</details>`; return; }
+  if (S.view === 'sencilla') { el.dataset.vista=S.view; el.innerHTML=`<details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit?'open':''}><summary class="sechead"><span class="sect"><b>En la ruta</b></span><span class="ver">Ver</span></summary>${officialOnly()?officialPanelHtml():fountainsPickerHtml()+servicesPickerHtml()}</details>`; return; }
   el.dataset.vista = S.view;   // «rapida» esconde por CSS lo pesado (QUICK_HIDDEN); no cambia ningún ajuste
   let wxHtml;
   if (S.wxErr) wxHtml = `<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
@@ -3938,7 +3954,7 @@ function renderRest0() {
     </tbody></table></div></details>`;
 
   const tomas = S.feeding ? feeding() : [];
-  const avit = S.feeding ? fuelHtml(tomas) : `<div class="avit-empty"><span class="eyebrow">Tu salida dura</span><b class="num">${dur(planTotal())}</b>
+  const avit = S.feeding ? fuelHtml(tomas) : `${conservativeNote()}<div class="avit-empty"><span class="eyebrow">Tu salida dura</span><b class="num">${dur(planTotal())}</b>
       <ol class="steps"><li><span class="num">01</span>Objetivo de hidratos por hora</li><li><span class="num">02</span>Lo que llevas: despensa y bidones</li><li><span class="num">03</span>Qué tomar y cuándo, en la hoja de ruta</li></ol>
       <button class="btn ghost block" data-act="feed-on" style="margin-top:.5rem">Ajustarlo yo primero</button></div>${fountainsPickerHtml()}${servicesPickerHtml()}`;
 
@@ -3947,7 +3963,7 @@ function renderRest0() {
   const sq = document.activeElement?.id === 'servq' ? { a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd } : null; // el campo se rehace: guardo el cursor
   el.innerHTML = `
     <details class="sec" id="sec-tiempo" data-sec="tiempo" ${S.open.tiempo ? 'open' : ''}><summary class="sechead"><span class="stepb">03</span><span class="sect"><b>Tiempo en la ruta</b><small>Viento, temperatura, lluvia, humedad y UV, kilómetro a kilómetro</small></span><span class="ver">${S.open.tiempo ? 'Cerrar' : 'Ver'}</span></summary>${wxHtml}${closeBtn('tiempo')}</details>
-    <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${officialToggleHtml()}${conservativeNote()}${avit}${closeBtn('avit')}</details>
+    <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${avit}${closeBtn('avit')}</details>
     <details class="sec" id="sec-export" data-sec="export" ${S.open.export ? 'open' : ''}><summary class="sechead"><span class="stepb">05</span><span class="sect"><b>Al ciclocomputador y compartir</b><small>Con las tomas y tus waypoints como avisos al llegar</small></span><span class="ver">${S.open.export ? 'Cerrar' : 'Ver'}</span></summary>
     <p>Descarga la ruta con tus waypoints para Garmin Connect, Wahoo, Karoo, iGPSport y otros.</p>
     ${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}</b><small class="muted">km ${km(w.d)} · ${hm(at(w.d))}</small></div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
@@ -4877,6 +4893,11 @@ function goTo(id) {
   if (S.enruta) enrutaExit();
   closeMenu();
   if (id === 'top') { window.scrollTo(0, 0); return; }
+  if (id === 'f-paradas') {
+    store.set('tv-toptab', 'ruta'); S.open['f-paradas'] = true; renderTop();
+    const d = document.querySelector('#tp-ruta [data-sec="f-paradas"]');
+    d?.scrollIntoView({block:'start'}); d?.querySelector('summary')?.focus({preventScroll:true}); return;
+  }
   const key = MENU_SUBS[id] || id;
   const sec = id.startsWith('sec-') ? id.slice(4) : MENU_SUBS[id] ? 'mapa' : /^f-(pasa|enlace|equipo)$/.test(id) ? 'export' : 'avit';
   if (['tiempo', 'avit', 'export', 'compare'].includes(sec)) { const wasQuick = S.view === 'rapida', stay = wasQuick && !R.quickHides(key) && !R.quickHides(id.startsWith('sec-') ? sec : id); S.view = S.view==='sencilla' && ['f-agua','f-serv'].includes(id) ? 'sencilla' : stay ? 'rapida' : 'completa'; if (wasQuick && !stay) toast('Pasamos a la vista completa para ver eso'); S.open[sec] = true; if (!id.startsWith('sec-')) S.open[key] = true; update(); }
@@ -5454,11 +5475,6 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'prof-axis') { S.profAxis = b.dataset.v; saveLast(); renderProfile(); }
   else if (act === 'sec-close') { const el = document.getElementById(`sec-${b.dataset.k}`); if (el) { el.open = false; el.scrollIntoView({ block: 'start' }); el.querySelector(':scope > summary')?.focus({ preventScroll: true }); } }
-  else if (act === 'fsub-all') {
-    const open = b.dataset.v === '1';
-    document.querySelectorAll('#sec-avit details.fsub').forEach((d) => { d.open = open; });
-    if (!open) document.getElementById('sec-avit')?.querySelector('.fuelbar')?.scrollIntoView({ block: 'start' });
-  }
   else if (act === 'sec-all') {
     const open = b.dataset.v === '1';
     // sale de la pantalla completa antes de plegar, para no dejar la página bloqueada sin nada a la vista
