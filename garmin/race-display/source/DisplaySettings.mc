@@ -8,6 +8,7 @@ class DisplaySettings {
     var profile as Array<Number> = [];
     var cues as Array<Array<Number>> = [];
     var ascent as Array<Number> = [];
+    var knots as Array<Number> = [];
     var summits as Array<Number> = [];
     function load(code as String, route as RacePlan) as Boolean {
         var n=code.length();
@@ -30,19 +31,35 @@ class DisplaySettings {
         var end=n-3;
         if(end<start){return false;}
         var cueEnd=start;
-        // A no es un tipo F/W y solo se reconoce al inicio de un registro.
-        while(cueEnd<end && !(terrain && chars[cueEnd]==10)){cueEnd+=5;}
+        // A y B son secciones de terreno, nunca avisos F/W.
+        while(cueEnd<end && !(terrain && (chars[cueEnd]==10 || chars[cueEnd]==11))){cueEnd+=5;}
         if(cueEnd>end || (cueEnd-start)/5>160 || (terrain && cueEnd>=end)){return false;}
         var asc=[] as Array<Number>;
+        var positions=[] as Array<Number>;
         var tops=[] as Array<Number>;
         if(terrain){
-            var countAt=cueEnd+98;
-            if(countAt+2>end || chars[countAt-1]!=12){return false;}
+            // A: 24 puntos equidistantes. B: pares distancia/ascenso adaptativos.
+            var adaptive=chars[cueEnd]==11;
+            if(cueEnd+3>end){return false;}
+            var size=adaptive?value(chars,cueEnd+1,2):24;
+            var offset=cueEnd+(adaptive?3:1);
+            var countAt=offset+size*(adaptive?8:4)+1;
+            if(size<2 || size>56 || countAt+2>end || chars[countAt-1]!=12){return false;}
             var lastAscent=-1;
-            for(var i=cueEnd+1;i<countAt-1;i+=4){
-                var meters=value(chars,i,4);
-                if(meters<lastAscent || (i==cueEnd+1 && meters!=0)){return false;}
-                asc.add(meters);lastAscent=meters;
+            var previous=-1;
+            for(var j=0;j<size;j++){
+                if(adaptive){
+                    var point=value(chars,offset,4);
+                    if(point<=previous || (j==0 && point!=0) || (j==size-1 && point!=route.distance)){return false;}
+                    positions.add(point);
+                    previous=point;
+                    offset+=4;
+                }
+                var meters=value(chars,offset,4);
+                if(meters<lastAscent || (j==0 && meters!=0)){return false;}
+                asc.add(meters);
+                lastAscent=meters;
+                offset+=4;
             }
             var count=value(chars,countAt,2);
             if(count>160 || countAt+2+count*4!=end){return false;}
@@ -64,19 +81,30 @@ class DisplaySettings {
             if(typ==15){lastF=d;}else{lastW=d;}
             decoded.add([typ,d]);last=d;
         }
-        fields=[chars[6],chars[7]];dark=chars[8]==13;profile=p;cues=decoded;ascent=asc;summits=tops;
+        fields=[chars[6],chars[7]];dark=chars[8]==13;profile=p;cues=decoded;ascent=asc;knots=positions;summits=tops;
         return true;
     }
     function ascentRemaining(d as Float, distance as Number) as Number? {
-        if(ascent.size()!=24 || distance<=0){return null;}
-        var position=Math.max(0.0,Math.min(23.0,23.0*d/distance));
-        var index=Math.floor(position).toNumber();
-        if(index>=23){return 0;}
-        var completed=ascent[index]+(position-index)*(ascent[index+1]-ascent[index]);
-        return Math.floor(ascent[23]-completed+0.5).toNumber();
+        var last=ascent.size()-1;
+        if(last<1 || distance<=0){return null;}
+        if(d<=0){return ascent[last];}
+        if(d>=distance){return 0;}
+        var index=0;
+        var fraction=0.0;
+        if(knots.size()>0){
+            while(index+1<last && knots[index+1]<=d){index++;}
+            fraction=(d-knots[index])/(knots[index+1]-knots[index]);
+        }else{
+            var position=23.0*d/distance;
+            index=Math.floor(position).toNumber();
+            if(index>=last){return 0;}
+            fraction=position-index;
+        }
+        var completed=ascent[index]+fraction*(ascent[index+1]-ascent[index]);
+        return Math.floor(ascent[last]-completed+0.5).toNumber();
     }
     function climbsRemaining(d as Float) as Number? {
-        if(ascent.size()!=24){return null;}
+        if(ascent.size()<2){return null;}
         var count=0;
         for(var i=0;i<summits.size();i++){if(summits[i]>d){count++;}}
         return count;

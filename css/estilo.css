@@ -1724,7 +1724,10 @@ main:has(>.hub) { max-width: 1080px; }
 .studio-device .race-metrics small,.studio-route-metrics small { font-size:.69rem; font-weight:800; line-height:1.15; display:block; }
 .studio-device .race-metrics b { font-size:clamp(1.3rem,7vw,2rem); font-weight:850; font-variant-numeric:tabular-nums; line-height:1.1; overflow-wrap:anywhere; }
 .studio-device .race-progress { border-top:2px solid var(--race-rule); padding:4px 6px 6px; }
-.studio-route-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; text-align:center; }
+.studio-route-metrics { display:grid; grid-template-columns:1.1fr 1.15fr .85fr; gap:0; text-align:center; }
+.studio-route-metrics>div { display:grid; grid-template-rows:1fr auto; align-items:center; min-width:0; }
+.studio-route-metrics small { font-size:clamp(.6rem,2.4vw,.68rem); overflow-wrap:anywhere; }
+.studio-device .race-next small span { color:#d2ff00; font-size:.9rem; font-weight:800; }
 .studio-route-metrics>div+div { border-left:2px solid var(--race-rule); }
 .studio-route-metrics b { font:850 clamp(1.05rem,5.5vw,1.55rem)/1.1 var(--font-display); display:block; }
 .studio-device .studio-profile { color:var(--race-ink); height:48px; margin-top:5px; }
