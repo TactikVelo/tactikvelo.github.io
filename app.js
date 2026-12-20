@@ -1096,6 +1096,7 @@ function renderHome() {
     <input type="file" id="file" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>
     ${lastRoute ? `<button class="welcome-upload" data-act="file">${ic('up')}<b>Nueva ruta · GPX / FIT</b>${ic('chevronright')}</button>` : ''}
     <section class="hub-history" id="analytics-home-history"><h3>Últimas salidas</h3>${history.length ? history.map(a => `<button class="hub-record" data-act="hub-open" data-module="analytics" data-id="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(dayShort(a.at))} · Tramo reconocido ${int(a.coverage * 100)} %</small></span><span class="hub-record-time"><small>En movimiento</small><b>${clockDuration(a.moving)} h</b></span>${ic('chevronright')}</button>`).join('') : '<p class="muted hub-empty">Importa una actividad en Analytics para ver aquí tus últimas salidas.</p>'}</section>
+    ${CLOUD_CONFIG?.pilot===true?'<p class="warn">PILOTO v48 · Solo utiliza la ruta de ejemplo; no importes archivos personales.</p>':''}
     <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>
     ${installRow()}${foot()}
   </div>`;
@@ -1274,11 +1275,12 @@ function cloudConsent(on,account=null){
 }
 function cloudLibraryEntry(){
   return cloudConfigured()?'<button class="btn block cloud-entry" data-act="cloud-open"><span>Sincronizar dispositivos</span><small>'+esc(SYNC.auto?'ACTIVA':SYNC.last?'EN PAUSA':'CLOUD')+'</small></button>':
-    '<p class="hint cloud-pending">Sincronización privada · '+(CLOUD_CONFIG?.enabled===false?'servidor preparado; acceso por correo pendiente':'pendiente de activar')+'.</p>';
+    '<p class="hint cloud-pending">Sincronización privada · '+(CLOUD_CONFIG?.enabled===false?'piloto de sincronización en validación':'pendiente de activar')+'.</p>';
 }
 function showCloud(){
   const user=cloudClient().who(),disabled=SYNC.busy?'disabled':'';
   dialog.innerHTML=`<div class="dlg cloud-dlg"><h3>Sincronización <button class="linkbtn" data-act="recent" ${disabled}>Volver</button></h3>
+    ${CLOUD_CONFIG?.pilot===true?'<p class="warn">PILOTO · Utiliza solamente la ruta de ejemplo. No se permiten bibliotecas personales.</p>':''}
     <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los GPX contienen ubicaciones. Solo se comparten con tu cuenta, no con otros usuarios. Usa un perfil de navegador propio: cerrar sesión conserva los datos locales.</p>
     ${!user?`<label class="cloud-field">Correo electrónico<input id="cloud-mail" type="email" autocomplete="email" value="${esc(SYNC.mail)}" ${disabled}></label><button class="btn block" data-act="cloud-code" ${disabled}>Enviar código</button>
     ${SYNC.sent?`<label class="cloud-field">Código de acceso<input id="cloud-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" ${disabled}></label><button class="btn primary block" data-act="cloud-verify" ${disabled}>Acceder</button>`:''}`:
@@ -1286,6 +1288,7 @@ function showCloud(){
     ${SYNC.last?`<p class="hint">Última sincronización: <span class="num">${esc(new Date(SYNC.last).toLocaleString('es-ES'))}</span></p>`:''}
     ${SYNC.conflict?`<div class="cloud-conflict"><b>Versiones incompatibles · ${SYNC.conflict.items.length}</b><p>No se ha sustituido ningún dato. Elige únicamente qué versión conservar en los registros en conflicto.</p><ul>${SYNC.conflict.items.slice(0,8).map(x=>`<li>${esc(x.name)}${x.deletedLocal||x.deletedCloud?' · eliminación frente a edición':''}</li>`).join('')}</ul><div class="library-actions"><button class="btn small" data-act="cloud-local" ${disabled}>Priorizar este equipo</button><button class="btn small" data-act="cloud-remote" ${disabled}>Priorizar nube</button></div><button class="btn block" data-act="cloud-download" ${disabled}>Descargar copia nube</button><button class="btn block" data-act="backup-export" ${disabled}>Descargar copia local</button></div>`:
     `<button class="btn primary block" data-act="cloud-sync" ${disabled}>${SYNC.auto?'Sincronizar ahora':'Activar sincronización'}</button>`}
+    ${CLOUD_CONFIG?.pilot===true?`<button class="btn block" data-act="cloud-renew-test" ${disabled}>Comprobar renovación de sesión</button>`:''}
     ${SYNC.auto?`<button class="btn block" data-act="cloud-pause" ${disabled}>Pausar sincronización</button>`:''}<div class="library-actions"><button class="btn small" data-act="cloud-logout" ${disabled}>Cerrar sesión</button><button class="btn small" data-act="cloud-erase" ${disabled}>Eliminar copia nube</button></div>`}
     <p role="status" class="${SYNC.error?'warn':'hint'}">${esc(SYNC.busy?'Sincronizando…':SYNC.message)}</p>
     <p class="hint">No se sincronizan credenciales, preferencias globales de este dispositivo ni ubicación en directo.</p></div>`;
@@ -1382,6 +1385,7 @@ async function cloudAction(act){
   try{
     if(act==='cloud-code'){SYNC.mail=email;await c.sendCode(email);SYNC.sent=true;SYNC.message='Revisa tu correo e introduce el código.';}
     else if(act==='cloud-verify'){await c.verifyCode(email,otp);cloudConsent(false);SYNC.conflict=null;SYNC.remote=null;SYNC.last=null;SYNC.sent=false;SYNC.message='Sesión iniciada. Activa la sincronización si quieres transferir la biblioteca local.';}
+    else if(act==='cloud-renew-test'&&CLOUD_CONFIG?.pilot===true){await c.renewSession();await c.peek();SYNC.message='Renovación de sesión validada.';}
     else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.last=null;SYNC.mail='';SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
     else if(act==='cloud-erase'){
       if(!confirm('¿Eliminar la copia privada de la nube? Tus datos locales no se borran. Pausa también la sincronización en otros dispositivos para evitar que vuelvan a subirla.'))return;
@@ -5303,7 +5307,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'hub-enruta') { dialog.close(); enrutaEnter(document.querySelector('[data-act="er-open"]')); }
   else if (act === 'close') dialog.close();
   else if (act === 'example') {
-    try { const res = await fetch('ejemplo.gpx'); const g = R.parseGPX(await res.text()); openRoute(g.name, g.points); }
+    try { const res = await fetch('ejemplo.gpx'); const g = R.parseGPX(await res.text()); openRoute(g.name, g.points,CLOUD_CONFIG?.pilot===true?{id:'tv-pilot-v48-example'}:null); }
     catch { toast('No se ha podido cargar la ruta de ejemplo', true); }
   } else if (act === 'resume' || act === 'open-rec') {
     const last = store.get(K_LAST, null);

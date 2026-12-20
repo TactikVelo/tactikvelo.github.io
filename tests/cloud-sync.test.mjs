@@ -94,3 +94,22 @@ test('La configuración de producción apunta exclusivamente al proyecto indepen
  assert.match(SUPABASE_SYNC.publishableKey,/^sb_publishable_/);
  assert.equal(cloudReady(SUPABASE_SYNC),false);
 });
+
+test('piloto bloquea cuentas nuevas y copias ajenas antes de modificar la nube',async()=>{
+ const id='12345678-1234-1234-1234-123456789abc',config={url:'https://demo.supabase.co',publishableKey:'sb_publishable_fixture',pilot:true};
+ const requests=[];
+ const c=createCloudClient(config,{storage:null,fetcher:async(url,opts)=>{
+   const path=new URL(url).pathname,body=opts.body?JSON.parse(opts.body):null;requests.push({path,body});
+   if(path.endsWith('/otp'))return new Response('{}');
+   if(path.endsWith('/verify')||path.endsWith('/token'))return new Response(JSON.stringify({user:{id,email:'fixture@example.test'},access_token:'access',refresh_token:'refresh',expires_in:3600}));
+   return new Response(JSON.stringify([{revision:1,generation:id,snapshot:snap([route('personal')])}]));
+ }});
+ await c.sendCode('fixture@example.test');assert.equal(requests.at(-1).body.create_user,false);
+ await c.verifyCode('fixture@example.test','01234567');await c.renewSession();
+ assert.equal(requests.at(-1).path,'/auth/v1/token');
+ const count=requests.length;
+ await assert.rejects(c.write(null,snap([route('personal')])),/no es del piloto/);
+ assert.equal(requests.length,count);
+ await assert.rejects(c.read(),/no es del piloto/);
+ await assert.rejects(c.erase({revision:1,generation:id}),/no es del piloto/);
+});

@@ -6,8 +6,8 @@ export const PACING_URL = null;
 export const GARMIN_STORE_ID = null;
 
 // Proyecto independiente TactikVelo (UE). No utiliza la base de datos del club.
-// La clave es publicable, no administrativa. RLS comprobada; falta validar el correo real.
-// Mantener enabled=false hasta comprobar entrega, acceso y sincronización entre dispositivos.
+// La clave es publicable, no administrativa. RLS, correo y transporte real comprobados.
+// Mantener enabled=false hasta validar la interfaz integrada y la renovación de sesión real.
 export const SUPABASE_SYNC = Object.freeze({
   url: 'https://tmubzjoozqrkszrailbc.supabase.co',
   publishableKey: 'sb_publishable_QNgAauN2-w67v8iSaXlVqA_FpDupgBI',

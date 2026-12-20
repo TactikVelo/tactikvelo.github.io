@@ -857,8 +857,9 @@ try {
       const reply=(status,data)=>r.fulfill({status,headers,contentType:'application/json',...(data===undefined?{}:{body:JSON.stringify(data)})});
       if(method==='OPTIONS')return reply(204);
       cloudCalls.push(method+' '+u.pathname);
-      if(u.pathname==='/auth/v1/otp')return reply(200,{});
+      if(u.pathname==='/auth/v1/otp'){assert.equal(req.postDataJSON().create_user,false);return reply(200,{});}
       if(u.pathname==='/auth/v1/verify'){const email=req.postDataJSON().email;return reply(200,{user:{id:email==='other@example.test'?'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff':'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email},access_token:'access',refresh_token:'refresh',expires_in:3600});}
+      if(u.pathname==='/auth/v1/token')return reply(200,{user:{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email:'fixture@example.test'},access_token:'access',refresh_token:'refresh2',expires_in:3600});
       if(u.pathname==='/auth/v1/logout')return reply(204);
       if(u.pathname!=='/rest/v1/tactikvelo_sync_v1'||req.headers().authorization!=='Bearer access')return reply(401,{});
       if(method==='GET')return reply(200,cloudRow?[u.searchParams.get('select')==='revision,generation'?{revision:cloudRow.revision,generation:cloudRow.generation}:cloudRow]:[]);
@@ -868,10 +869,11 @@ try {
       }else if(method==='PATCH'){
         if(!cloudRow||(u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation))return reply(200,[]);
         cloudRow={...cloudRow,...req.postDataJSON()};
-      }else return reply(400,{});
+      }else if(method==='DELETE'){if(!cloudRow||u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation)return reply(200,[]);const removed=cloudRow;cloudRow=null;return reply(200,[{revision:removed.revision,generation:removed.generation}]);}
+      else return reply(400,{});
       return reply(200,[{revision:cloudRow.revision,generation:cloudRow.generation}]);
     });
-    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture'};"}));
+    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',pilot:true};"}));
     await p.goto(origin);
     return {ctx,p};
   }
@@ -883,7 +885,7 @@ try {
     await openCloud(p);
     await p.locator('#cloud-mail').fill('fixture@example.test');
     await p.locator('[data-act="cloud-code"]').click();
-    await p.locator('#cloud-otp').fill('123456');
+    await p.locator('#cloud-otp').fill('01234567');
     await p.locator('[data-act="cloud-verify"]').click();
     await p.getByText('Sesión iniciada.',{exact:false}).waitFor();
     assert.ok(await p.getByRole('button',{name:'Activar sincronización'}).isVisible());
@@ -898,7 +900,11 @@ try {
   await ca.p.locator('#homebtn').click();
   assert.equal(cloudCalls.length,0);
   await cloudLogin(ca.p);
-  assert.equal(cloudCalls.filter(x=>x.includes('/rest/')).length,0);
+  assert.ok(await ca.p.getByRole('button',{name:'Comprobar renovación de sesión'}).isVisible());
+  await ca.p.locator('[data-act="cloud-renew-test"]').click();
+  await ca.p.getByRole('status').filter({hasText:'Renovación de sesión validada.'}).waitFor();
+  assert.ok(cloudCalls.includes('POST /auth/v1/token'));
+  assert.equal(cloudCalls.filter(x=>/^POST \/rest\//.test(x)).length,0);
   await syncNow(ca.p);
   assert.equal(cloudRow.snapshot.routes.length,1);
   assert.equal(cloudRow.snapshot.strategies.length,1);
@@ -952,6 +958,12 @@ try {
   await cb.p.getByText('Sesión iniciada.',{exact:false}).waitFor();
   await cb.p.locator('[data-act="cloud-sync"]').click();
   await cb.p.getByRole('status').filter({hasText:'Biblioteca al día.'}).waitFor();
+  await ca.p.locator('[data-act="cloud-pause"]').click();
+  await cb.p.locator('[data-act="cloud-pause"]').click();
+  await cb.p.locator('[data-act="cloud-erase"]').click();
+  await cb.p.getByRole('status').filter({hasText:'Copia de nube eliminada.'}).waitFor();
+  assert.equal(cloudRow,null);
+  assert.equal((await stored()).length,1);
   assert.deepEqual(cloudErrors,[]);
   await ca.ctx.close();await cb.ctx.close();
   console.log('Sincronización: consentimiento, transferencia y conflicto comprobados con servidor simulado.');
