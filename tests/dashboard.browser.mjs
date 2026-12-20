@@ -328,7 +328,16 @@ try {
         assert.ok(contents.includes('99.21 0 0 '+pt+' '));
       }
     }
-    await tube.locator('[data-act="close"]').click();
+    await tube.locator('[data-act="wa-summary"]').click();
+    const wa=page.locator('dialog[open] [data-wa-token]');
+    await wa.locator('img').waitFor();
+    await page.waitForFunction(()=>document.querySelector('[data-wa-token] img')?.naturalWidth===1080);
+    assert.equal(await wa.locator('img').evaluate(el=>el.naturalHeight),1350);
+    const pngDownload=page.waitForEvent('download');
+    await wa.locator('[data-act="wa-save"]').click();
+    const png=await readFile(await (await pngDownload).path());
+    assert.equal(png.readUInt32BE(16),1080);assert.equal(png.readUInt32BE(20),1350);
+    await wa.locator('[data-act="close"]').click();
     await top.locator('[role="tab"][data-toptab="tiempo"]').click();
     assert.ok(await create.isVisible());
     await top.locator('[role="tab"][data-toptab="briefing"]').click();
@@ -619,6 +628,26 @@ try {
   assert.equal(firstOptions.tomas,true);
   const sections=await page.locator('#sec-avit').evaluate(el=>['f-bidones','f-agua','f-serv'].map(k=>el.querySelector('[data-sec="'+k+'"]')?.parentElement===el));
   assert.deepEqual(sections,[true,true,true]);
+  const badge=page.locator('#s1 .final-wind');
+  assert.match(await badge.textContent(),/FINAL: SIN DATOS/);
+  const avit=page.locator('#sec-avit');
+  // Se guarda el servicio, pero al activar modo oficial no se contabiliza su pausa ni su agua.
+  await avit.evaluate(el=>{el.open=true;});
+  await avit.locator('[data-official-only]').check();
+  await avit.locator('#stkm').fill('1; 2.125');
+  await avit.locator('[data-act="st-add"]').click();
+  assert.equal(await avit.locator('.official-stop').count(),2);
+  assert.equal(await avit.locator('.off-leg').count(),6);
+  assert.ok(await avit.locator('.official-panel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.equal((await readPlan()).fuel.officialOnly,true);
+  const oldTotal=(await readPlan()).summary.total;
+  const oldStop=Number(await avit.locator('[data-ststop]').first().inputValue());
+  await avit.locator('[data-ststop]').first().fill(String(oldStop+3));
+  await avit.locator('[data-ststop]').first().press('Tab');
+  assert.ok(Math.abs((await readPlan()).summary.total-oldTotal-180000)<1000);
+  while(await avit.locator('.official-stop [data-act="del-wp"]').count()) await avit.locator('.official-stop [data-act="del-wp"]').first().click();
+  await avit.locator('[data-official-only]').uncheck();
+  assert.equal((await readPlan()).fuel.officialOnly,false);
   await page.locator('#homebtn').click();
   await page.locator('[data-act="example"]').click();
   await page.locator('[data-act="go"]').click();

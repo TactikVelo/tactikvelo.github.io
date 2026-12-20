@@ -1656,3 +1656,26 @@ main:has(>.hub) { max-width: 1080px; }
 .an-scenario-delta b { flex:none; white-space:nowrap; }
 /* Todas las casillas restantes de Analytics conservan su tamaño táctil sin estirarse. */
 .analytics-dlg label.check input { flex:none; width:22px; height:22px; padding:0; min-height:0; }
+
+/* Reglas tácticas de retorno, avituallamientos de la organización y ficha breve. */
+.final-wind{border:1px solid var(--line);border-radius:0;background:var(--surface);padding:.45rem .45rem;margin:.25rem 0;font:700 clamp(.59rem,2.52vw,.77rem)/1.25 var(--mono);letter-spacing:-.035em;white-space:nowrap;overflow:hidden;text-align:center}
+.final-wind.final-warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
+.final-wind.final-favor{background:var(--volt);border-color:var(--navy);color:var(--navy)}
+.final-wind.final-unknown{color:var(--muted)}
+.official-toggle{border:1px solid var(--line);border-radius:0;background:var(--surface);padding:.6rem;margin:.65rem 0}
+.official-panel h4{font-family:var(--font-display);font-weight:700;margin:.9rem 0 .4rem}
+.official-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin:.5rem 0}
+.official-settings label{min-width:0;font:600 .73rem var(--font-display);text-transform:uppercase}
+.official-settings input:not([type=checkbox]){width:100%;min-width:0;font-family:var(--mono);border-radius:0;border:1px solid var(--line)}
+.official-panel #stkm{flex:1;min-width:0;border-radius:0;font-family:var(--mono)}
+.official-stop{border:1px solid var(--line);border-radius:0;background:var(--surface);padding:.5rem;margin:.5rem 0}
+.official-stop-title{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.official-stop-title button{min-width:2.5rem;min-height:2.5rem}
+.official-legs{border:1px solid var(--line);border-radius:0;background:var(--surface);margin:.5rem 0;overflow:hidden}
+.off-leg,.off-leg-head{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,.8fr);align-items:center;gap:.38rem;padding:.5rem}
+.off-leg-head{font:700 .72rem var(--font-display)}
+.off-leg{border-top:1px solid var(--line);font-size:.84rem}
+.off-leg small{display:block;color:var(--muted);overflow-wrap:anywhere;font-size:.7rem}
+.off-leg b:not(:first-child),.off-leg-head span:not(:first-child){text-align:right}
+.off-leg.off-deficit{background:var(--warn-bg)}
+.whatsapp-summary-btn{border:1px solid var(--navy);border-radius:0;margin-top:.5rem;font:700 .9rem var(--font-display)}

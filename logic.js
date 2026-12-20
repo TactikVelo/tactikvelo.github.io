@@ -2875,3 +2875,69 @@ export function sourceFailureScenarios(total, opts, planned, candidates=[]) {
   }
   return {baseRunOut:base.runOut,rows};
 }
+
+// Viento longitudinal medio por distancia de los últimos 25 km, a la hora de paso.
+// Sin cobertura horaria completa no se extrapola ni se confunde falta de datos con calma.
+export function finalWind(points, t, samples, response, start, windowM = 25000) {
+  const end = points.at(-1)?.d, from = Math.max(0, end - windowM);
+  if (!(end > from) || !samples?.length || !response || !t?.length) return null;
+  const list = Array.isArray(response) ? response : [response];
+  let sum = 0, distance = 0, j = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i-1], b = points[i];
+    if (b.d <= from || b.d <= a.d) continue;
+    const heading = bearing(a.lat, a.lon, b.lat, b.lon);
+    for (let d = Math.max(a.d, from); d < b.d;) {
+      const next = Math.min(d + 1000, b.d), mid = (d + next) / 2;
+      while (j+1 < samples.length && Math.abs(samples[j+1].d-mid) <= Math.abs(samples[j].d-mid)) j++;
+      const h = list[j]?.hourly, s = (start + timeAt(points,t,mid))/1000;
+      const times = h?.time, speeds = h?.wind_speed_10m, dirs = h?.wind_direction_10m;
+      if (!times?.length || s < times[0] || s > times.at(-1) || !speeds || !dirs) return null;
+      const k = times.findIndex(v=>v>=s), l = times[k]===s ? k : Math.max(0,k-1);
+      if (![speeds[l],speeds[k],dirs[l],dirs[k]].every(Number.isFinite) || speeds[l]<0 || speeds[k]<0) return null;
+      const f = l===k ? 0 : (s-times[l])/(times[k]-times[l]);
+      // Se interpolan las componentes longitudinales, no los ángulos circulares.
+      const head = windRelative(heading,dirs[l],speeds[l]).head*(1-f) + windRelative(heading,dirs[k],speeds[k]).head*f;
+      sum += head*(next-d); distance += next-d; d = next;
+    }
+  }
+  return distance > 0 ? {head:sum/distance,distance} : null;
+}
+export function finalWindLabel(result) {
+  if (!Number.isFinite(result?.head)) return {label:'FINAL: SIN DATOS',level:'unknown'};
+  const n = Math.round(Math.abs(result.head));
+  if (n === 0) return {label:'FINAL: SIN COMPONENTE NETA',level:'neutral'};
+  return result.head > 0
+    ? {label:`FINAL: CARA (-${n} km/h) · RESERVA EXTRA`,level:result.head>15?'warn':'neutral'}
+    : {label:`FINAL: VIENTO A FAVOR (+${n} km/h)`,level:'favor'};
+}
+
+// Los km oficiales no se aproximan ni se fusionan por proximidad.
+export function parseOfficialKmList(text,total) {
+  const tokens = String(text || '').trim().replace(/\bkm\b/gi,'').trim().split(/[,;]\s+|;|\s+/).filter(Boolean);
+  const out = [];
+  for (const token of tokens) {
+    // Coma decimal; listas sin espacios con varias comas son kilómetros enteros.
+    for (const raw of (token.split(',').length>2 ? token.split(',') : [token])) {
+      if (!/^\d+(?:[.,]\d{1,3})?$/.test(raw)) return [];
+      const d = Math.round(Number(raw.replace(',','.'))*1000);
+      if (!(d>0 && d<total)) return [];
+      if (!out.includes(d)) out.push(d);
+    }
+  }
+  return out.sort((a,b)=>a-b);
+}
+
+// El tiempo entre llegadas incluye la parada precedente, exactamente una vez.
+// Si no hay agua en un oficial, el volumen se calcula hasta el siguiente que sí la tiene.
+export function officialLegs(points,t,total,stations,mlh,gph) {
+  const finish = points.at(-1).d, unique = new Map();
+  for (const st of stations) if (Number.isFinite(st.d) && st.d>0 && st.d<finish && !unique.has(st.d)) unique.set(st.d,st);
+  const stops = [...unique.values()].sort((a,b)=>a.d-b.d).map(st=>({...st,ms:timeAt(points,t,st.d)}));
+  const bounds = [{d:0,ms:0,name:'Salida',water:true},...stops,{d:finish,ms:total,name:'Meta',water:true}];
+  return bounds.slice(0,-1).map((a,i)=>{
+    const b=bounds[i+1], wet=bounds.slice(i+1).find(x=>x.water!==false) || bounds.at(-1);
+    return {fromD:a.d,toD:b.d,fromName:a.name,toName:b.name,waterUntilD:wet.d,ms:b.ms-a.ms,
+      waterMs:wet.ms-a.ms,water:b.water!==false,ml:Math.ceil(Math.max(0,wet.ms-a.ms)*mlh/3600000),hc:Math.ceil(Math.max(0,b.ms-a.ms)*gph/3600000)};
+  });
+}

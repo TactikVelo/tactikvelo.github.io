@@ -6,6 +6,7 @@ import { DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, disp
 import { freezePlan, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
 import { createAnalyticsUI } from './analytics-ui.js';
 import { buildCard } from './card.js';
+import { buildWhatsappCard } from './share-card.js';
 import { PACING_URL, GARMIN_STORE_ID } from './config.js';
 import { storeListing, fitForSharing, shareFit } from './garmin-transfer.js';
 import { buildCheatSheet } from './chuleta.js';
@@ -221,7 +222,8 @@ function build() {
   S.samples = R.samplePoints(S.track.points);
   retime();
 }
-const dwellsNow = () => (S.wps || []).filter((w) => w.stop > 0).map((w) => ({ d: w.d, min: w.stop }));
+const officialOnly = () => S.fuel?.officialOnly === true;
+const dwellsNow = () => (S.wps || []).filter((w) => w.stop > 0 && (!officialOnly() || (w.type==='oficial' && !w.poi && w.d>0 && w.d<S.track.distance))).map((w) => ({ d: w.d, min: w.stop }));
 const watts = () => R.paceWatts(S.pace);
 const paceOpts = () => R.paceTimeline(S.pace, dwellsNow(), { surfaces: surfSegs() });
 const paceText = () => { const w = watts(); return `${w.flat} W en llano, ${w.climb} W en subidas, ${S.pace.rider + S.pace.bike} kg`; };
@@ -308,6 +310,7 @@ function retime() {
   const stops = refillStopList(), f = stops.length ? calculate([...base,...stops]) : b;
   Object.assign(S,{tl:f.tl,etas:f.e,along:f.a,alongCentral:f.a,tlSlow:f.slow,etasSlow:f.se,alongSlow:f.sa,timeRange:f.range});
   S.stopsKey = JSON.stringify(stops);
+  S.finalWind = validWx ? R.finalWind(P,S.tl.t,S.samples,S.wx,S.start) : null;
   S.load = R.rideLoad(S.tl.seg,S.pace.ftp);
   if (S.cursorD != null) S.tCursor = R.timeAt(P,S.tl.t,S.cursorD);
 }
@@ -426,6 +429,7 @@ function waterLegsHtml() {
   });
 }
 function invHtml(inv, compact = false) {
+  if (officialOnly()) return officialLegsHtml();
   const rows = invRows(inv), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay());
   const zone = (z, title, sub) => { const l = rows.filter((r) => (Array.isArray(z) ? z : [z]).includes(r.zone)); return l.length ? `<section class="invcard"><h4>${title}${sub ? `<small class="num">${sub}</small>` : ''}</h4><ul class="gear">${l.map((r) => `<li class="grow"><label class="check"><input type="checkbox" data-inv="${esc(r.id)}" ${st.done[r.id] ? 'checked' : ''}><span class="gl">${r.text}</span></label></li>`).join('')}</ul></section>` : ''; };
   const t = inv.totals, bd = R.inventoryBreakdown(t), h = (n) => (n > 0 ? `${int(n)} g` : '0 g');
@@ -453,6 +457,7 @@ function briefingTotalsHtml(inv) {
 }
 /** Brífing de salida: mismas filas y marcas que el inventario existente, sin otro cálculo ni lista paralela. */
 function briefingHtml() {
+  if (officialOnly()) return '<section class="briefing"><h3>Inventario de salida</h3>'+officialLegsHtml()+'</section>';
   if (!S.feeding) return '<div class="briefing-empty"><b>Inventario de salida</b><p class="hint">Crea tu TactikVelo arriba para ver aquí el material previsto.</p></div>';
   const inv = invData(), rows = invRows(inv), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay());
   const group = (z, title) => {
@@ -1377,8 +1382,8 @@ function riskListPlan() {
     try { const drink = drinkObj(); dry = R.bottleSpans(drink, T).filter(x=>x.dry).map(x=>({d0:R.distAtTime(P,S.tl.t,x.ms0),d1:R.distAtTime(P,S.tl.t,x.ms1),ms:x.ms1-x.ms0})); if (!dry.length && drink.runOut !== null) dry = [{d0:R.distAtTime(P,S.tl.t,drink.runOut),d1:P.at(-1).d,ms:T-drink.runOut}]; } catch { dry = []; }
   }
   const nt = S.feeding ? naTargetNow() : null;
-  const all = R.riskRules({ along: S.along, climbs: S.climbs || [], walls: S.wallsWhy ? [] : S.walls || [], dry, fountains: S.showFont || S.feeding ? fountains() : [], mlh: S.feeding ? mlPerHour() : null, na: Number.isFinite(nt) ? { perH: nt, sweat: sweatKind(), durMin: T / 60000 } : null, off: S.range ? S.range[0] : 0, bike: S.pace.terrain });
-  if (dry.length) all.unshift({id:'agua-conservadora',level:'bad',ref:'agua',d:dry[0].d0,text:'Falta agua desde el km '+km(dry[0].d0)+' (escenario conservador)',hint:'Comprueba las fuentes y confirma agua suficiente antes de salir.'});
+  const all = R.riskRules({ along: S.along, climbs: S.climbs || [], walls: S.wallsWhy ? [] : S.walls || [], dry, fountains: !officialOnly() && (S.showFont || S.feeding) ? fountains() : [], mlh: S.feeding ? mlPerHour() : null, na: Number.isFinite(nt) ? { perH: nt, sweat: sweatKind(), durMin: T / 60000 } : null, off: S.range ? S.range[0] : 0, bike: S.pace.terrain });
+  if (dry.length) all.unshift({id:'agua-conservadora',level:'bad',ref:'agua',d:dry[0].d0,text:'Falta agua desde el km '+km(dry[0].d0)+' (escenario conservador)',hint:officialOnly()?'Comprueba disponibilidad y capacidad entre avituallamientos oficiales.':'Comprueba las fuentes y confirma agua suficiente antes de salir.'});
   const off = S.riskOff || {};
   return all.filter((r) => !(off[r.id] && (off[r.id] === 'bad' || r.level === 'warn')));
 }
@@ -1670,6 +1675,10 @@ function hardest() {
   return S.climbs.reduce((b, c) => (!b || c.gain > b.gain ? c : b), null);
 }
 
+function finalWindBadge() {
+  const w=R.finalWindLabel(S.finalWind);
+  return `<div class="final-wind final-${w.level}" title="Componente longitudinal media por distancia de los últimos 25 km (o toda la ruta si es más corta), a las horas de paso estimadas${S.wxStale?' · previsión guardada':''}">${esc(w.label)}</div>`;
+}
 function renderSummary() {
   const t = S.track, total = S.tl.total, end = S.start + total;
   const moving = S.tl.moving;
@@ -1703,6 +1712,7 @@ function renderSummary() {
     ${t.hasEle ? '' : '<p class="warn">Este track no trae altitud: los tiempos son como si fuera llano.</p>'}
     ${(() => { const df = R.difficulty(t); return `<details class="fact" data-k="dureza"><summary><b>Dureza</b><span class="s1-value">${df.label}, <span class="num">${df.points}</span> puntos</span></summary><p>1 punto por cada 10 m de desnivel, 1 por cada 2 km y 5 más por cada km de rampa por encima del 8 % (aquí ${nf1.format(df.steepKm)} km). Muy suave hasta 40, suave hasta 80, moderada hasta 130, exigente hasta 200, muy exigente hasta 300 y extrema por encima.</p></details>`; })()}
     <details class="fact s1-weather" data-k="viento" data-sec="s1-viento" ${isOpen('s1-viento',false)?'open':''}><summary><b>Viento</b><span class="s1-value">${wind}</span></summary><p>${windDetail} A la hora a la que pasas por cada punto y respecto a tu dirección de marcha. «De cara» es si viene a menos de 45° de tu frente; con menos de 6 km/h cuenta como «poco viento». El porcentaje es de la distancia.</p></details>
+    ${finalWindBadge()}
     <details class="fact s1-weather" data-k="temp" data-sec="s1-temp" ${isOpen('s1-temp',false)?'open':''}><summary><b>Temperatura</b><span class="s1-value">${temp}</span></summary><p>${tempDetail} Temperatura a 2 m en cada punto a tu hora de paso.</p></details>
     <details class="fact s1-weather" data-k="lluvia" data-sec="s1-lluvia" ${isOpen('s1-lluvia',false)?'open':''}><summary><b>Lluvia</b><span class="s1-value">${rain}</span></summary><p>${rainDetail} La probabilidad más alta de precipitación a lo largo de la ruta.</p></details>
     ${(() => {
@@ -2738,6 +2748,7 @@ function bottleGroups() {
 const bottleText = (g) => `bidón de ${g.ml} ml · ${g.hc ? `${int(g.hc)} g de hidratos` : 'agua'}${g.na ? ` · ${int(g.na)} mg de sodio` : ''}`;
 /** Bidones que se cogen por el camino (no salen contigo): con su km, su hora y dónde. */
 function picksNow() {
+  if (officialOnly()) return [];
   const sts = stations();
   return fuel().bottles.map((b, k) => ({ b, k })).filter(({ b }) => b.pick && b.pick.d > 0).map(({ b, k }) => {
     const d = Math.min(b.pick.d, S.track.distance), st = sts.find((x) => Math.abs(x.d - d) < 300);
@@ -2764,7 +2775,7 @@ function migrateFuel() {
   S.custom = null;
 }
 const meanTemp = () => { const a = (S.along || []).filter((w) => w.temp !== undefined && w.temp !== null); return a.length ? a.reduce((x, w) => x + w.temp, 0) / a.length : null; };
-const mlPerHour = () => fuel().mlh || (R.fluidRange(meanTemp(), fluidSweat())?.mid ?? 500);
+const mlPerHour = () => (officialOnly() ? fuel().officialMlh : null) || fuel().mlh || (R.fluidRange(meanTemp(), fluidSweat())?.mid ?? 500);
 /** Paradas y avituallamientos (waypoints «Avituallamiento oficial»): un bar, una fuente, un avituallamiento de carrera. Dónde, a qué hora y qué haces en cada uno. */
 const FOOD_AT = [['no', 'Paso sin comer'], ['mio', 'Como lo mío'], ['suyo', 'Como de lo que dan'], ['trae', 'Como otra cosa que indico (bar, me la traen…)']];
 const STOP_MIN = [0, 5, 10, 15, 20, 30, 45, 60];
@@ -2782,13 +2793,13 @@ function bringEditor(x) {
     <p class="hint">${hc ? `Llevas <b>${int(hc)} g</b> de hidratos${na ? ` y ${int(na)} mg de sodio` : ''} en esta parada.` : 'Pon al menos los hidratos: sin ellos el plan no cuenta esta comida.'} Los hidratos de comida cocinada son aproximados: cámbialos por los tuyos si los sabes.</p></div>`;
 }
 function stations() {
-  return S.wps.map((w, i) => ({ w, i })).filter(({ w }) => w.type === 'oficial' && w.d <= S.track.distance)
+  return S.wps.map((w, i) => ({ w, i })).filter(({ w }) => w.type === 'oficial' && w.d <= S.track.distance && (!officialOnly() || (!w.poi && w.d>0 && w.d<S.track.distance)))
     .map(({ w, i }) => ({ i, d: w.d, ms: R.timeAt(S.track.points, S.tl.t, w.d), name: w.name, food: w.food || 'no', water: w.water !== false, stop: w.stop || 0, bring: w.food === 'trae' ? R.cleanBring(w.bring) : [] }));
 }
-const stationRefills = () => stations().filter((x) => x.water && x.ms > 0 && x.ms < S.tl.total && !drySourceAt(x.d)).sort((a,b)=>a.d-b.d).filter((x,i,all)=>!all.slice(0,i).some(y=>Math.abs(y.d-x.d)<300));
+const stationRefills = () => stations().filter((x) => x.water && x.ms > 0 && x.ms < S.tl.total && (officialOnly() || !drySourceAt(x.d))).sort((a,b)=>a.d-b.d).filter((x,i,all)=>!all.slice(0,i).some(y=>Math.abs(y.d-x.d)<(officialOnly()?1:300)));
 /** Rellenos con su km y su hora de ahora: se guardan por km, así siguen en su sitio si cambias el ritmo o una parada. */
 /** Cómo se rellena el agua: «smart» (la app propone dónde) o «manual» (los tuyos). Quien ya tenía rellenos puestos sigue en manual. */
-const drinkMode = () => { const F = fuel(); return F.drinkMode || (F.refills.length ? 'manual' : 'smart'); };
+const drinkMode = () => { const F = fuel(); if (officialOnly()) return 'official'; return F.drinkMode || (F.refills.length ? 'manual' : 'smart'); };
 let WMEMO = null;
 /** Lo que había antes del último «Plan inteligente», para «Deshacer» (solo en memoria: no sobrevive a recargar). */
 let SMART_UNDO = null;
@@ -2804,6 +2815,7 @@ function tacticaOwn() {
 /** «Crear tu TactikVelo»: si no hay nada tuyo, lo hace todo sin preguntar; si lo hay, deja elegir entre rehacer solo las tomas o todo. */
 function tacticaStart(fromHeader = false) {
   if (!S.track) return;
+  if (officialOnly()) { S.feeding=true; S.open.avit=true; retime(); update(); document.getElementById('sec-avit')?.scrollIntoView({block:'start'}); return; }
   const own = tacticaOwn(), F = fuel();
   if (!own.length) return tacticaRun('all', fromHeader);
   dialog.innerHTML = `<div class="dlg"><h3>Crear tu TactikVelo <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
@@ -2817,6 +2829,7 @@ function tacticaStart(fromHeader = false) {
   dialog.showModal();
 }
 function tacticaRun(mode, fromHeader = false) {
+  if (officialOnly()) return tacticaStart(fromHeader);
   const F = fuel();
   const hadOnly = mode === 'tomas' && !F.tomas && S.feeding;   // nada que rehacer: no se guarda instantánea
   if (!hadOnly) SMART_UNDO = { id: S.id, fuel: JSON.parse(JSON.stringify(F)), feedMode: S.feedMode, feeding: S.feeding, expTomas: S.exp.tomas, tacAt: TAC_AT[S.id], what: mode === 'tomas' ? 'tomas' : 'táctica' };
@@ -2841,6 +2854,7 @@ function tacticaRun(mode, fromHeader = false) {
 /** Rellenos propuestos por la app (memorizados): no pueden llamar a refillsNow, que los usa. */
 function smartWaterNow() { return withBase(smartWaterRaw); }
 function smartWaterRaw() {
+  if (officialOnly()) return {refills:[]};
   const F = fuel(), P = S.track.points, tl = S.tl.t, T = S.tl.total;
   const fx = stationRefills().map((x) => x.ms);
   const spots = R.refillCandidates(fountains().filter(f=>!savedPoi('water',f.id) || savedPoi('water',f.id).water), avoided).map((f) => ({ ms: R.timeAt(P, tl, f.d), d: f.d, name: f.name || 'Fuente', kind: 'fuente', unsure: !!f.unsure }));
@@ -2852,6 +2866,7 @@ function smartWaterRaw() {
   return val;
 }
 function refillsNow() {
+  if (officialOnly()) return [];
   const P = S.track.points, F = fuel();
   if (drinkMode() === 'smart' && S.tl) return smartWaterNow().refills.map((r) => { const d = r.d != null ? r.d : R.distAtTime(P, (S.tlBaseSlow || S.tl).t, r.ms); return { ms: R.timeAt(P, S.tl.t, d), d, ...(r.kind === 'fuente' && r.name ? { font: r.name } : {}), smart: true }; });
   return F.refills.map((r,manualIndex) => { const d = r.d != null ? Math.min(r.d, S.track.distance) : R.distAtTime(P, S.tl.t, r.ms); return { ...r, manualIndex, d, ms: r.d != null ? R.timeAt(P, S.tl.t, d) : r.ms }; }).filter(r=>!drySourceAt(r.d) && !stationRefills().some(x=>Math.abs(x.d-r.d)<300));
@@ -2871,6 +2886,7 @@ function drinkToManual() {
 }
 /** Añade un relleno en el km d (m). Devuelve false si ya hay uno, una parada con agua o un bidón a menos de 300 m. */
 function addRefillAt(dIn, nameIn = '') {
+  if (officialOnly()) { toast('En modo oficial solo cuentan los avituallamientos de la organización.',true); return false; }
   const F = fuel(), d = Math.max(0, Math.min(S.track.distance, dIn));
   if ([...refillsNow(), ...stationRefills(), ...picksNow()].some((r) => Math.abs(r.d - d) < 300)) return false;
   const font = nameIn || waterNameAt(d);
@@ -2895,6 +2911,7 @@ function suggestWaterKmPlan() {
 /** Sodio objetivo (mg/h): el tuyo, o el orientativo por temperatura y sudor si lo has pedido; null si no hay. */
 function naTargetNow() { return withPlan(() => naTargetNowPlan()); }
 function naTargetNowPlan() {
+  if (officialOnly()) return null;
   const F = fuel(), tC = meanTemp();
   if (!F.naAuto) return F.naTarget > 0 ? F.naTarget : null;
   const r = tC !== null ? R.sodiumRange(tC, sweatKind(), S.tl.total / 60000) : null;
@@ -2907,7 +2924,7 @@ function syncBottles() { return withPlan(() => syncBottlesPlan()); }
 function syncBottlesPlan() {
   if (!S.track || !S.tl) return;
   const F = fuel();
-  if (F.bottlesMode !== 'smart') return;
+  if (officialOnly() || F.bottlesMode !== 'smart') return;
   const tC = meanTemp(), mlh = mlPerHour(), na = naTargetNow() ?? (tC === null && F.naAuto ? 450 : null), ml = F.bottleSize || 600;   // sin previsión, un sodio de referencia: el bidón no sale sin sal
   const key = JSON.stringify([S.id, S.tl.total, mlh, S.gph, na, F.holders, ml, tC === null ? null : Math.round(tC)]);
   if (key === BKEY && BWHY) return;
@@ -2921,7 +2938,7 @@ const waterNameAt = (d) => { const f = fountains().filter((x) => Math.abs(x.d - 
 function usedWaterNow() {
   const sts = stationRefills().map((x) => ({ d: x.d, ms: x.ms, name: x.name }));
   const rf = S.feeding ? refillsNow().filter((r) => r.ms > 0 && r.ms < S.tl.total).map((r) => ({ d: r.d, ms: r.ms, name: r.font || waterNameAt(r.d) || 'Rellenar bidones' })) : [];
-  return R.usedWater({ refills: rf, stations: sts });
+  return R.usedWater({ refills: rf, stations: sts, tol: officialOnly()?1:300 });
 }
 function drinkObj() { return withPlan(() => drinkObjPlan()); }
 function drinkObjPlan() {
@@ -2929,12 +2946,14 @@ function drinkObjPlan() {
 }
 function drinkOptions() {
   const F=fuel(), byId=foodsById();
+  if (officialOnly()) { const cap=officialCapacity(); return {mlh:mlPerHour(),bottles:cap>0?[{ml0:cap,ml:cap,hc:0,na:0}]:[],holders:1}; }
   return { mlh: mlPerHour(), bottles: R.bottlesFrom(F.bottles, (d) => R.timeAt(S.track.points, S.tl.t, d)), refill: F.refillWith === 'igual' ? null : F.refillWith === 'agua' ? { hc: 0, na: 0, ml: 500 } : byId[F.refillWith], holders: F.holders };
 }
 const cafMax = () => 3 * S.pace.rider;
 /** Tomas: las tuyas (si has tocado alguna) o el plan automático con tu despensa. */
 function feeding() { return withPlan(() => feedingPlan()); }
 function feedingPlan() {
+  if (officialOnly()) return [];
   const F = fuel(), byId = foodsById(), P = S.track.points, T = S.tl.total;
   let tomas;
   if (F.tomas) tomas = F.tomas.map((x) => ({ ...x, ms: Math.min(x.ms, T), items: x.items.map((it) => ({ ...it, food: it.food || byId[it.id] })) }));
@@ -3303,7 +3322,29 @@ function planReportHtml(m, { drink, mlh, F, runKm, holders, nB, spans, tC, naDri
     <p class="hint">No ha tocado lo que decides tú: ${go('f-bidones', 'bidones')} · ${go('f-despensa', 'despensa')} · ${go('f-paradas', 'paradas')} · ${go('f-hidratos', 'objetivo de hidratos')}.</p>`;
 }
 function fuelHtml(tomas) { return withPlan(() => fuelHtmlPlan(tomas)); }
+const officialCapacity = () => fuel().officialCapacity ?? fuel().bottles.filter(b=>!b.pick).reduce((a,b)=>a+(+b.ml||0),0);
+const officialGph = () => fuel().officialGph ?? S.gph;
+function officialLegsHtml() { return withPlan(officialLegsHtmlPlan); }
+function officialLegsHtmlPlan() {
+  const legs=R.officialLegs(S.track.points,planTime(),planTotal(),stations(),mlPerHour(),officialGph()), cap=officialCapacity();
+  const exact=d=>(d/1000).toLocaleString('es-ES',{maximumFractionDigits:3});
+  return `<div class="official-legs"><div class="off-leg-head"><span>TRAMO</span><span>LÍQUIDO</span><span>HC</span></div>${legs.map((l,i)=>`<div class="off-leg ${l.ml>cap?'off-deficit':''}"><div><b class="num">${exact(l.fromD)}–${exact(l.toD)} km</b><small>${i===0?'Salida':esc(l.fromName)} → ${esc(l.toName)}</small>${l.waterUntilD!==l.toD?`<small>Agua hasta km <span class="num">${exact(l.waterUntilD)}</span></small>`:''}</div><b class="num">${int(l.ml)} ml</b><b class="num">${int(l.hc)} g</b></div>`).join('')}</div>
+    ${legs.some(l=>l.ml>cap)?`<p class="bad">Hay tramos que superan la capacidad indicada de <span class="num">${int(cap)} ml</span>. Comprueba los suministros antes de salir.</p>`:''}
+    <p class="hint">Cantidades de logística según los valores configurados y el tiempo conservador, incluidas las paradas. Confirma la disponibilidad de comida y agua con la organización.</p>`;
+}
+const officialToggleHtml = () => `<label class="check official-toggle"><input type="checkbox" data-official-only ${officialOnly()?'checked':''}> <b>Fijar avituallamientos oficiales</b></label>`;
+function officialPanelHtml() {
+  const exact=d=>String(d/1000);
+  return `<div class="official-panel"><p class="hint">Solo cuentan los avituallamientos oficiales sin origen OSM. Las fuentes y recogidas automáticas quedan excluidas; tus ajustes anteriores se conservan.</p>
+    <div class="official-settings"><label>Líquido (ml/h)<input type="number" min="1" step="1" data-official-rate="officialMlh" value="${Math.round(mlPerHour())}"></label><label>HC (g/h)<input type="number" min="0" step="1" data-official-rate="officialGph" value="${officialGph()}"></label><label>Capacidad (ml)<input type="number" min="0" step="1" data-official-rate="officialCapacity" value="${officialCapacity()}"></label></div>
+    <div class="row"><input id="stkm" type="text" inputmode="decimal" placeholder="42, 85, 120" aria-label="Kilómetros de avituallamientos oficiales"><button class="btn small" data-act="st-add">Añadir</button></div>
+    <p class="hint">Separa los km con punto y coma o coma y espacio. Puedes introducir decimales.</p>
+    ${stations().map(x=>`<div class="official-stop"><div class="official-stop-title"><b>${esc(x.name)}</b><button type="button" class="linkbtn" data-act="del-wp" data-i="${x.i}" aria-label="Quitar ${esc(x.name)}">×</button></div><div class="official-settings"><label>Km<input type="number" min="0.001" step="0.001" data-official-km="${x.i}" value="${exact(x.d)}"></label><label>Parada (min)<input type="number" min="0" max="180" step="1" data-ststop="${x.i}" value="${x.stop}"></label><label class="check"><input type="checkbox" data-stwater="${x.i}" ${x.water?'checked':''}> Agua</label></div></div>`).join('')}
+    <h4>AVITUALLAMIENTO POR TRAMOS</h4>${officialLegsHtml()}
+    <details class="fact"><summary><b>09 // INVENTARIO DE SALIDA</b></summary>${officialLegsHtml()}</details></div>`;
+}
 function fuelHtmlPlan(tomas) {
+  if (officialOnly()) return officialPanelHtml();
   const F = fuel(), byId = foodsById(), T = S.tl.total, P = pantry();
   const drink = drinkObj(), tot = R.fuelTotals(tomas, byId, T, { gph: S.gph, drink });
   const target = (S.gph * T) / 3600000, pctHc = Math.min(130, Math.round((tot.hc / (target || 1)) * 100));
@@ -3529,7 +3570,7 @@ function pantrySheet() {
 function renderRest() { renderRest0(); if (S.enruta) erFill(); }
 function renderRest0() {
   const el = document.getElementById('rest');
-  if (S.view === 'sencilla') { el.dataset.vista=S.view; el.innerHTML=`<details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit?'open':''}><summary class="sechead"><span class="sect"><b>En la ruta</b></span><span class="ver">Ver</span></summary>${fountainsPickerHtml()}${servicesPickerHtml()}</details>`; return; }
+  if (S.view === 'sencilla') { el.dataset.vista=S.view; el.innerHTML=`<details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit?'open':''}><summary class="sechead"><span class="sect"><b>En la ruta</b></span><span class="ver">Ver</span></summary>${officialToggleHtml()}${officialOnly()?officialPanelHtml():fountainsPickerHtml()+servicesPickerHtml()}</details>`; return; }
   el.dataset.vista = S.view;   // «rapida» esconde por CSS lo pesado (QUICK_HIDDEN); no cambia ningún ajuste
   let wxHtml;
   if (S.wxErr) wxHtml = `<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
@@ -3552,7 +3593,7 @@ function renderRest0() {
   const sq = document.activeElement?.id === 'servq' ? { a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd } : null; // el campo se rehace: guardo el cursor
   el.innerHTML = `
     <details class="sec" id="sec-tiempo" data-sec="tiempo" ${S.open.tiempo ? 'open' : ''}><summary class="sechead"><span class="stepb">03</span><span class="sect"><b>Tiempo en la ruta</b><small>Viento, temperatura, lluvia, humedad y UV, kilómetro a kilómetro</small></span><span class="ver">${S.open.tiempo ? 'Cerrar' : 'Ver'}</span></summary>${wxHtml}${closeBtn('tiempo')}</details>
-    <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${conservativeNote()}${avit}${closeBtn('avit')}</details>
+    <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${officialToggleHtml()}${conservativeNote()}${avit}${closeBtn('avit')}</details>
     <details class="sec" id="sec-export" data-sec="export" ${S.open.export ? 'open' : ''}><summary class="sechead"><span class="stepb">05</span><span class="sect"><b>Al ciclocomputador y compartir</b><small>Con las tomas y tus waypoints como avisos al llegar</small></span><span class="ver">${S.open.export ? 'Cerrar' : 'Ver'}</span></summary>
     <p>Descarga la ruta con tus waypoints para Garmin Connect, Wahoo, Karoo, iGPSport y otros.</p>
     ${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}</b><small class="muted">km ${km(w.d)} · ${hm(at(w.d))}</small></div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
@@ -3567,7 +3608,7 @@ function renderRest0() {
       <label class="check"><input type="checkbox" data-exp="tomas" ${S.exp.tomas ? 'checked' : ''} ${S.feeding ? '' : 'disabled'}> Tus avisos de avituallamiento (${tomas.length})</label>
       <label class="check"><input type="checkbox" data-exp="fuentes" ${S.exp.fuentes && usedF.length ? 'checked' : ''} ${usedF.length ? '' : 'disabled'}> Fuentes marcadas para rellenar (${usedF.length})</label>
       ${usedF.length ? '' : `<p class="hint">${S.feeding ? 'Ningún relleno del plan cae en una fuente.' : 'Con el plan de avituallamiento activo, aquí salen las fuentes en las que rellenas.'}</p>`}
-      <label class="check sec2"><input type="checkbox" data-exp="fuentesAll" ${S.exp.fuentesAll ? 'checked' : ''} ${fountains().length ? '' : 'disabled'}> Todas las fuentes del track (${fountains().length}); el Garmin avisará en cada una</label>
+      <label class="check sec2"><input type="checkbox" data-exp="fuentesAll" ${S.exp.fuentesAll && !officialOnly() ? 'checked' : ''} ${fountains().length && !officialOnly() ? '' : 'disabled'}> Todas las fuentes del track (${fountains().length}); el Garmin avisará en cada una</label>
       <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Incluir horas de paso en el GPX</label>
       ${simpHtml()}
       ${fitVpHtml()}
@@ -3582,6 +3623,7 @@ function renderRest0() {
       <button class="btn" data-act="brief" style="margin-top:.5rem">${ic('clip')} Copiar resumen para la grupeta</button>
       <button class="btn" data-act="chuleta" style="margin-top:.5rem">${ic('clip')} Chuleta: puertos y comida para llevar</button>
       <button class="btn" data-act="tubo" style="margin-top:.5rem">${ic('clip')} Chuleta de tubo: qué tomar y dónde</button>
+      <button class="btn whatsapp-summary-btn" data-act="wa-summary">${ic('image')} RESUMEN PARA WHATSAPP</button>
       <label class="check"><input type="checkbox" data-exp="cardgpx" ${S.exp.cardgpx ? 'checked' : ''}> Adjuntar también el .gpx</label>
       <button class="linkbtn" data-act="whatsapp">Enviar solo el texto por WhatsApp</button>
       ${FA('enlace', 'Enlace del plan', true)}
@@ -3659,7 +3701,7 @@ function exportData() {
   }
   // fuentes: solo en las que rellenas (el Garmin pita donde de verdad paras) y, si lo pides, todas las demás
   if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(S.start + ms)}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
-  if (S.exp.fuentesAll) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f.id) : []); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
+  if (S.exp.fuentesAll && !officialOnly()) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f.id) : []); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
   const idx = exportIdx();
   return { name, P: idx ? idx.map((i) => P[i]) : P, tt: idx ? idx.map((i) => S.tl.t[i]) : S.tl.t, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
 }
@@ -3991,6 +4033,7 @@ function fitNote() {
 }
 /** Fuentes en las que rellenas según el plan: las que caen a ≤300 m de un relleno o de la recogida de un bidón. [{ f, ms }] */
 function usedFountains() {
+  if (officialOnly()) return [];
   if (!S.feeding || !S.track || !S.tl) return [];
   const list = fountains();
   if (!list.length) return [];
@@ -4159,6 +4202,50 @@ const SHEETS = {
 };
 /** Texto corto de lo que se toma en una toma: «Gel + 2× Barrita» (sin cantidades entre paréntesis del nombre). */
 const tomaText = (f) => f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${String(it.food?.name || '?').replace(/\s*\(\d+\)\s*$/, '')}`).join(' + ');
+const WA={cards:[],token:0};
+function whatsappSnapshot() {
+  const P=S.track.points, v=verdictData(), range=S.timeRange, final=R.finalWindLabel(S.finalWind);
+  const a=(S.along||[]).filter(w=>!w.outsideForecast && Number.isFinite(w.wind));
+  const gust=a.map(w=>w.gust).filter(Number.isFinite);
+  const weather=(S.alongSlow||S.along||[]).filter(w=>!w.outsideForecast);
+  const clothes=R.gearList({along:weather,climbs:S.climbs,points:P,t:planTime(),start:S.start,end:S.start+planTotal()}).filter(x=>['manguitos','chaleco','guantes','chubasquero','gafas'].includes(x.id)).map(x=>x.label);
+  if(a.some(w=>w.wind>=30)&&!clothes.includes('Chaleco cortavientos'))clothes.push('Chaleco cortavientos');
+  const fixed=stationRefills().map(x=>x.d);
+  if(!officialOnly()&&S.feeding) fixed.push(...refillsNow().filter(r=>!r.smart).map(x=>x.d),...picksNow().map(x=>x.d));
+  const stops=[...new Set(fixed.filter(d=>d>0&&d<S.track.distance))].sort((a,b)=>a-b).map(d=>`KM ${(d/1000).toLocaleString('es-ES',{maximumFractionDigits:3})} · ${stamp(S.start+R.timeAt(P,S.tl.t,d))}`);
+  function stamp(ms) {const day=new Date(ms).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'});return ymd(ms)===ymd(S.start)?hm(ms):`${hm(ms)} ${day}`;}
+  return {name:S.name,date:new Date(S.start).toLocaleDateString('es-ES'),distance:`${km(S.track.distance)} km // ${S.track.hasEle?'+'+int(S.track.gain)+' m':'desnivel sin datos'}`,departure:hm(S.start),
+    arrival:`Rango ${stamp(Math.floor((S.start+(range?.fastTotalMs??S.tl.total))/60000)*60000)} – ${stamp(Math.ceil((S.start+(range?.slowTotalMs??S.tl.total))/60000)*60000)}`,
+    verdict:v?.label||'SIN VEREDICTO',verdictLevel:v?.level||'warn',
+    wind:a.length?`Máx. ${int(Math.max(...a.map(w=>w.wind)))} km/h${gust.length?' · rachas '+int(Math.max(...gust))+' km/h':''}${S.wxStale?' · guardada':''}`:'Sin previsión disponible',
+    final:final.label,finalLevel:final.level,clothes:clothes.join(' · ')||(weather.some(w=>Number.isFinite(w.temp))?'Sin ropa adicional identificada':'Sin previsión suficiente'),stops};
+}
+async function openWhatsappSummary() {
+  if(!S.track||!S.tl)return;
+  const token=++WA.token, snapshot=whatsappSnapshot(), head='<h3>RESUMEN PARA WHATSAPP <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>';
+  WA.cards.forEach(x=>URL.revokeObjectURL(x.url)); WA.cards=[];
+  dialog.innerHTML=`<div class="dlg" data-wa-token="${token}">${head}<p class="hint">Preparando el PNG…</p></div>`;
+  if(!dialog.open)dialog.showModal();
+  try {
+    const size=18, n=Math.max(1,Math.ceil(snapshot.stops.length/size)), cards=[];
+    const base=snapshot.name.replace(/[^\p{L}\p{N} _-]+/gu,'').trim().replace(/\s+/g,'-')||'ruta';
+    for(let i=0;i<n;i++){
+      const blob=await buildWhatsappCard({...snapshot,stops:snapshot.stops.slice(i*size,(i+1)*size),page:i+1,pageCount:n});
+      cards.push({blob,url:URL.createObjectURL(blob),name:`resumen-${base}${n>1?'-'+(i+1):''}.png`});
+    }
+    if(!dialog.open||!dialog.querySelector(`[data-wa-token="${token}"]`)){cards.forEach(x=>URL.revokeObjectURL(x.url));return;}
+    WA.cards=cards;
+    dialog.innerHTML=`<div class="dlg cardlg" data-wa-token="${token}">${head}${cards.map((x,i)=>`<div class="cardprev"><img src="${x.url}" alt="Resumen de ruta para WhatsApp${n>1?' '+(i+1)+' de '+n:''}"></div><button class="btn block" data-act="wa-save" data-i="${i}">Descargar PNG ${n>1?'('+ (i+1) +'/'+n+')':''}</button>`).join('')}<button class="btn primary block" data-act="wa-share">Compartir resumen</button></div>`;
+  } catch(e) {if(dialog.querySelector(`[data-wa-token="${token}"]`))dialog.innerHTML=`<div class="dlg">${head}<p class="warn">No se ha podido crear el PNG: ${esc(e.message)}</p></div>`;}
+}
+async function shareWhatsappSummary() {
+  const cards=WA.cards, files=cards.map(x=>new File([x.blob],x.name,{type:'image/png'}));
+  if(!files.length)return;
+  try {if(navigator.canShare?.({files})){await navigator.share({files,title:'Resumen TactikVelo'});return;}}
+  catch(e){if(e.name==='AbortError')return;}
+  if(cards.length===1){saveBlob(cards[0].name,cards[0].blob);toast('PNG descargado para compartirlo en WhatsApp');}
+  else toast('Descarga cada PNG y adjúntalos en WhatsApp');
+}
 function chuletaData() {
   const P = S.track.points, F = fuel();
   const puertos = R.climbFilter(S.climbs, 'medianas').map((c) => ({
@@ -4167,11 +4254,11 @@ function chuletaData() {
   const items = [];
   if (S.feeding) for (const f of feeding()) items.push({ km: f.d, ms: at(f.d), title: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`).join(' + ') || 'Comer', sub: `${int(f.grams)} g de hidratos` });
   const water = usedWaterNow();
-  for (const w of water) items.push({ km: w.d, ms: S.start + w.ms, title: w.src === 'parada' ? `${w.name}: rellenar agua` : (w.name === 'Rellenar bidones' ? w.name : `Rellenar: ${w.name}`), sub: `con ${refillName()}` });
+  for (const w of water) items.push({ km: w.d, ms: S.start + w.ms, title: w.src === 'parada' ? `${w.name}: rellenar agua` : (w.name === 'Rellenar bidones' ? w.name : `Rellenar: ${w.name}`), sub: officialOnly()?'avituallamiento oficial':`con ${refillName()}` });
   for (const x of picksNow()) items.push({ km: x.d, ms: S.start + x.ms, title: `Coger bidón de ${x.ml} ml`, sub: x.name || 'por el camino' });
   if (S.feeding) {
     const dr = drinkObj();
-    if (dr.runOut !== null) { const d = R.distAtTime(P, planTime(), dr.runOut), nx = R.refillCandidates(fountains(), avoided).find((f) => f.d > d); items.push({ km: d, ms: at(d), title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : 'busca dónde rellenar' }); }
+    if (dr.runOut !== null) { const d = R.distAtTime(P, planTime(), dr.runOut), nx = (officialOnly()?[]:R.refillCandidates(fountains(), avoided)).find((f) => f.d > d); items.push({ km: d, ms: at(d), title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : officialOnly()?'revisa capacidad y paradas oficiales':'busca dónde rellenar' }); }
   }
   items.sort((a, b) => a.km - b.km);
   return { name: S.name, start: S.start, total: S.tl.total, track: S.track, tl: S.tl, puertos, items,
@@ -4201,7 +4288,7 @@ async function openSheet(kind) {
       <p class="hint">${sh.hint}</p>
       <div class="cardprev"><img src="${c.url}" alt="${sh.alt}"></div>
       <button class="btn primary block" data-act="chu-share" data-k="${kind}">Compartir</button>
-      ${kind === 'tubo' ? `<label class="tube-size">Formato de impresión<select id="tubeheight"><option value="150">35 × 150 mm</option><option value="200" selected>35 × 200 mm</option></select></label><button class="btn block" data-act="tubo-pdf" ${data.rows.length ? '' : 'disabled'}>Descargar PDF a tamaño real</button><p class="hint">Imprime al 100 %. Si no cabe, se divide en tiras numeradas. Comprueba la regla de 5 cm.</p>` : ''}
+      ${kind === 'tubo' ? `<label class="tube-size">Formato de impresión<select id="tubeheight"><option value="150">35 × 150 mm</option><option value="200" selected>35 × 200 mm</option></select></label><button class="btn block" data-act="tubo-pdf" ${data.rows.length ? '' : 'disabled'}>Descargar PDF a tamaño real</button><button class="btn block whatsapp-summary-btn" data-act="wa-summary">RESUMEN PARA WHATSAPP</button><p class="hint">Imprime al 100 %. Si no cabe, se divide en tiras numeradas. Comprueba la regla de 5 cm.</p>` : ''}
       <button class="btn block" data-act="chu-save" data-k="${kind}">Descargar la imagen</button></div>`;
   } catch (e) { dialog.innerHTML = `<div class="dlg">${head}<p class="warn">No se ha podido crear la imagen (${esc(e.message)}).</p></div>`; }
 }
@@ -4315,13 +4402,13 @@ async function shareCard() {
 }
 
 function wpDialog(d) {
-  let type = 'avit';
+  let type = officialOnly()?'oficial':'avit';
   dialog.innerHTML = `<form class="dlg" method="dialog" id="wpform"><h3>Nuevo waypoint <small class="muted">km ${km(d)}</small> <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     <p class="hint">Qué hay en este punto</p>
     <div class="types">${WP_TYPES.map(([id, , lab]) => `<button type="button" data-type="${id}" class="${id === type ? 'on' : ''}">${wpIc(id)} ${lab}</button>`).join('')}</div>
-    <label>Nombre del aviso<input id="wpname" maxlength="15" value="Avituallamiento"></label>
+    <label>Nombre del aviso<input id="wpname" maxlength="15" value="${officialOnly()?'Parada oficial':'Avituallamiento'}"></label>
     <p class="hint">Es lo que te enseña el ciclocomputador al llegar: hasta 15 caracteres, lo que admite Garmin.</p>
-    <label>Kilómetro<input id="wpkm" type="number" step="0.1" min="0" max="${(S.track.distance / 1000).toFixed(1)}" value="${(d / 1000).toFixed(1)}" inputmode="decimal"></label>
+    <label>Kilómetro<input id="wpkm" type="number" step="${officialOnly()?'0.001':'0.1'}" min="0" max="${(S.track.distance / 1000).toFixed(3)}" value="${(d / 1000).toFixed(officialOnly()?3:1)}" inputmode="decimal"></label>
     <button class="btn primary block" type="submit" style="margin-top:1rem">Añadir waypoint</button></form>`;
   dialog.showModal();
   dialog.querySelector('.types').addEventListener('click', (e) => {
@@ -4333,10 +4420,11 @@ function wpDialog(d) {
   });
   dialog.querySelector('#wpform').addEventListener('submit', () => {
     const kmv = parseFloat(String(dialog.querySelector('#wpkm').value).replace(',', '.'));
+    if(officialOnly()&&type==='oficial'&&(!(kmv>0&&kmv*1000<S.track.distance)||S.wps.some(w=>w.type==='oficial'&&!w.poi&&Math.abs(w.d-kmv*1000)<1))) { toast('Indica un kilómetro oficial único dentro de la ruta',true); return; }
     const dd = Number.isFinite(kmv) ? Math.max(0, Math.min(S.track.distance, kmv * 1000)) : d;
-    S.wps.push({ d: dd, type, name: dialog.querySelector('#wpname').value.trim() || wpType(type)[2].slice(0, 15) });
+    S.wps.push({ d: dd, type, name: dialog.querySelector('#wpname').value.trim() || wpType(type)[2].slice(0, 15), ...(officialOnly()&&type==='oficial'?{water:true,stop:S.pace.stopMin||0}:{}) });
     S.wps.sort((a, b) => a.d - b.d);
-    update(); toast('Waypoint añadido');
+    retime(); update(); toast('Waypoint añadido');
   });
 }
 
@@ -4477,7 +4565,7 @@ function renderQuickPlan(central) {
   const G = QV.gps, gpsD = G && G.on && G.d != null && !G.out && Date.now() - (G.t || 0) < 120000 ? G.d : null;
   const qv = R.quickView({ rows, now, start: S.start, total: T, posD: gpsD });
   const when = (d) => (gpsD !== null ? now + (tAt(d) - tAt(gpsD)) : at(d)); // hora de paso: con GPS, contada desde donde estás
-  const tot = S.feeding ? R.fuelTotals(tomas, foodsById(), T, { gph: S.gph, drink }) : null;
+  const tot = S.feeding && !officialOnly() ? R.fuelTotals(tomas, foodsById(), T, { gph: S.gph, drink }) : null;
   const alerts = R.rideAlerts({ start: S.start, end, sun: sunTimes(), along: S.along || [] }), risks = riskList();
   const edit = (to, label, k) => `<button type="button" class="linkbtn qv-edit" data-act="qv-edit" data-k="${k}" data-to="${to}" aria-label="Editar ${label}">Editar</button>`;
   const TONE_LAB = { eat: 'Comer', water: 'Agua', danger: 'Muro', climb: 'Subida', start: 'Punto', other: 'Punto' };
@@ -4517,7 +4605,7 @@ function renderQuickPlan(central) {
   const nowCard = upNext.length ? `<section class="qv-now" aria-label="Lo próximo"><h3>Ahora</h3><ul>${upNext.map(({ type, row }) => `<li class="qv-n-${type}"><span class="qv-nl">${LAB[type]}</span><b>${hrText(row).ttl}</b><span class="num">km ${km(row.d)} · ${inMin(row.d)}</span></li>`).join('')}</ul></section>` : '';
 
   // totales y agua, en pocas líneas
-  let totals = '', water = '';
+  let totals = officialOnly()?officialLegsHtml():'', water = '';
   if (tot) {
     const hrs = T / 3600000, bg = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'sin bidones', ua = usedWaterNow();
     const runKm = drink.runOut !== null ? R.distAtTime(P, S.tl.t, drink.runOut) : null;
@@ -4555,7 +4643,7 @@ function renderQuickPlan(central) {
   const wxHtml = ws
     ? `      <details class="qv-d" data-qk="wx" ${QVS.wx ? 'open' : ''}><summary>Hora a hora</summary><div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${w.temp == null ? '–' : int(w.temp) + '°'}</td><td>${int(w.wind)} km/h <small>${w.kind ? KIND_SHORT(w.kind) : ''}</small></td><td class="num">${int(w.rainProb ?? 0)} %</td></tr>`).join('')}</tbody></table></div></details>`
     : `<p class="qv-line">${S.wxErr ? esc(S.wxErr) : 'Sin previsión todavía.'}</p>`;
-  const invQ = S.feeding ? invData() : null, cl = clothTips();
+  const invQ = S.feeding && !officialOnly() ? invData() : null, cl = clothTips();
   const gk = gearItems(), gearKey = gk.meteo.filter((x) => x.crit && !gk.st.done[x.id]);
   const gearHtmlQ = gearKey.length ? `<p class="qv-line qv-gear"><b>Equipo clave</b> · ${gearKey.map((x) => esc(x.label)).join(' · ')} <button type="button" class="linkbtn" data-act="gear-go">Ver la lista</button></p>` : '';
   const briefHtml = cl.length || gearHtmlQ ? `<section class="qv-brief" aria-label="Qué ponerse">${cl.length ? clothingHtml() : ''}${gearHtmlQ}</section>` : '';
@@ -4996,6 +5084,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'cal-clear') { if (confirm('¿Borrar las salidas guardadas para calibrar?')) { store.del(K_CAL); update(); } }
   else if (act === 'chuleta') openChuleta();
   else if (act === 'tubo') openTubo();
+  else if (act === 'wa-summary') openWhatsappSummary();
+  else if (act === 'wa-save') { const x=WA.cards[+b.dataset.i]; if(x) saveBlob(x.name,x.blob); }
+  else if (act === 'wa-share') shareWhatsappSummary();
   else if (act === 'chu-share') shareChuleta(b.dataset.k);
   else if (act === 'chu-save') { const k = b.dataset.k || 'chuleta'; if (CHU[k]?.blob) saveBlob(chuName(k), CHU[k].blob); }
   else if (act === 'tubo-pdf') {
@@ -5037,20 +5128,20 @@ document.addEventListener('click', async (e) => {
   else if (act === 'cancelwp') setAdding(false);
   else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Rellenarás en ese avituallamiento'); } }
   else if (act === 'st-add') {
-    const inp = document.getElementById('stkm'), ds = R.parseKmList(inp?.value, S.track.distance).filter((d) => !S.wps.some((w) => w.type === 'oficial' && Math.abs(w.d - d) < 300));
+    const inp = document.getElementById('stkm'), ds = (officialOnly()?R.parseOfficialKmList(inp?.value,S.track.distance):R.parseKmList(inp?.value,S.track.distance)).filter((d) => !S.wps.some((w) => w.type === 'oficial' && (!officialOnly() || !w.poi) && Math.abs(w.d - d) < (officialOnly()?1:300)));
     if (!ds.length) return toast('Escribe los km de los avituallamientos, por ejemplo «42, 85, 131»', true);
     const n0 = S.wps.filter((w) => w.type === 'oficial').length;
     const stop = S.pace.stopMin || 0;
-    if (stop > 0 && !keepOwn()) return;   // añadir una parada mueve las horas de lo que viene después
+    if (stop > 0 && !officialOnly() && !keepOwn()) return;   // añadir una parada mueve las horas de lo que viene después
     S.wps.push(...ds.map((d, k) => ({ d, type: 'oficial', name: `Parada ${n0 + k + 1}`, water: true, food: 'no', ...(stop > 0 ? { stop } : {}) })));
-    if (stop > 0) fuel().tomas = null;
+    if (stop > 0 && !officialOnly()) fuel().tomas = null;
     S.wps.sort((a, c) => a.d - c.d); retime(); update();
     toast(`${ds.length} parada${ds.length > 1 ? 's' : ''} añadida${ds.length > 1 ? 's' : ''}`);
   }
   else if (act === 'del-wp') {
     const w = S.wps[+b.dataset.i];
-    if (w?.type === 'oficial' && (w.stop > 0 || (w.food && w.food !== 'no')) && !keepOwn()) return;   // quitar una parada mueve las horas de lo que viene después
-    if (w?.type === 'oficial' && (w.stop > 0 || (w.food && w.food !== 'no'))) fuel().tomas = null;
+    if (!officialOnly() && w?.type === 'oficial' && (w.stop > 0 || (w.food && w.food !== 'no')) && !keepOwn()) return;   // quitar una parada mueve las horas de lo que viene después
+    if (!officialOnly() && w?.type === 'oficial' && (w.stop > 0 || (w.food && w.food !== 'no'))) fuel().tomas = null;
     S.wps.splice(+b.dataset.i, 1); map?.closePopup(); retime(); update();
   }
   else if (act === 'wp-clear-type') {
@@ -5184,7 +5275,7 @@ document.addEventListener('click', async (e) => {
     const txt = out.join('\n');
     try { await navigator.clipboard.writeText(txt); toast('Lista copiada'); } catch { toast('No se ha podido copiar', true); }
   }
-  else if (act === 'feed-off') { S.feeding = false; S.exp.tomas = false; update(); }
+  else if (act === 'feed-off') { if (officialOnly()) return; S.feeding = false; S.exp.tomas = false; update(); }
   else if (act === 'gph-manual') {
     const v = parseInt(prompt('Gramos de hidratos por hora', String(S.gph)) || '', 10);
     if (v > 0 && v <= 200) { S.gph = v; update(); }
@@ -5208,6 +5299,20 @@ document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'file' && t.files[0]) readFile(t.files[0]);
   else if (t.id === 'ridefile' && t.files[0]) { readRide(t.files[0]); t.value = ''; }
+  else if (t.dataset.officialOnly !== undefined) {
+    const F=fuel(); if (t.checked) { F.officialPreviousFeeding=S.feeding; F.officialMlh ??=withPlan(mlPerHour); F.officialGph ??=S.gph; F.officialCapacity ??=officialCapacity(); SMART_UNDO=null; F.officialOnly=true; S.feeding=true; } else { F.officialOnly=false; S.feeding=F.officialPreviousFeeding ?? true; }
+    retime(); update();
+  }
+  else if (t.dataset.officialRate) {
+    const key=t.dataset.officialRate, v=Number(t.value);
+    if (!['officialMlh','officialGph','officialCapacity'].includes(key) || t.value.trim()==='' || !Number.isFinite(v) || (key==='officialMlh'?v<=0:v<0)) { toast('Introduce un valor válido',true); return update(); }
+    fuel()[key]=Math.round(v); retime(); update();
+  }
+  else if (t.dataset.officialKm !== undefined) {
+    const w=S.wps[+t.dataset.officialKm], ds=R.parseOfficialKmList(t.value,S.track.distance);
+    if (!w || ds.length!==1 || S.wps.some(x=>x!==w && x.type==='oficial' && !x.poi && x.d===ds[0])) { toast('Indica un kilómetro único dentro de la ruta',true); return update(); }
+    w.d=ds[0]; S.wps.sort((a,b)=>a.d-b.d); retime(); update();
+  }
   else if (t.dataset.qvHide !== undefined) { QVS.all = !t.checked; renderQuick(); }
   else if (t.id === 'cmpcomparable') { if(S.cmp) {S.cmp.comparable=t.checked; document.getElementById('cmpres').innerHTML=cmpHtml();} }
   else if (t.id === 'cmpgroup') { if (S.cmp) { S.cmp.group = t.checked; document.getElementById('cmpres').innerHTML = cmpHtml(); } }
@@ -5300,8 +5405,8 @@ document.addEventListener('change', (e) => {
   }
   else if (t.dataset.ststop !== undefined) {
     const w = S.wps[+t.dataset.ststop]; if (!w) return;
-    if (!keepOwn()) { t.value = String(w.stop || 0); return; }
-    w.stop = Math.max(0, Math.min(180, parseInt(t.value, 10) || 0)); fuel().tomas = null; retime(); update();
+    if (!officialOnly() && !keepOwn()) { t.value = String(w.stop || 0); return; }
+    w.stop = Math.max(0, Math.min(180, parseInt(t.value, 10) || 0)); if (!officialOnly()) fuel().tomas = null; retime(); update();
   }
   else if (t.dataset.stwater !== undefined) { const w = S.wps[+t.dataset.stwater]; if (w) { if (w.poi && t.checked && (!poiWaterAllowed(w.poi.category,poiData(w.poi.category,w.poi.id)) || !confirm('¿Has confirmado que hay agua potable disponible?'))) { t.checked=false; return; } w.water=t.checked; if(w.poi && w.water && !w.stop) { if(!keepOwn()){w.water=false;t.checked=false;return;} w.stop=Math.max(1,S.pace.refillMin||5); fuel().tomas=null; retime(); } } update(); }
   else if (t.dataset.stfood !== undefined) {
