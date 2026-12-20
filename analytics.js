@@ -20,7 +20,7 @@ function movement(points,tl) {
   // timeAt en el punto exacto de una parada devuelve la llegada.
   return points.map(p=>timeAt(points,tl.t,p.d)-stops.reduce((s,w)=>s+(w.d<p.d?w.ms:0),0));
 }
-export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pace,surfaces=[],stops=[],climbs=[],raceId=null,source='guardado',head=null,hasEle=true}) {
+export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pace,surfaces=[],stops=[],climbs=[],raceId=null,source='guardado',head=null,hasEle=true,calibrationModel=0}) {
   if(!points?.length||!timeline?.t||!baseline?.t||!finite(timeline.total)||timeline.total<=0) throw Error('Horario no disponible');
   const p=points.map(q=>({lat:q.lat,lon:q.lon,d:q.d,es:hasEle&&finite(q.es)?q.es:null}));
   const stopMap=new Map();
@@ -28,7 +28,7 @@ export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pac
     const previous=stopMap.get(w.d), names=stops.filter(s=>Math.abs(s.d-w.d)<25).map(s=>s.name).filter(Boolean);
     stopMap.set(w.d,{d:w.d,ms:(previous?.ms||0)+w.ms,name:names[0]||'Parada prevista'});
   }
-  const plan={version:1,routeId,name,start,mode,source,raceId,head,pace:copy(pace),points:p,
+  const plan={version:1,calibrationModel,routeId,name,start,mode,source,raceId,head,pace:copy(pace),points:p,
     moving:movement(points,timeline),base:movement(points,baseline),total:timeline.total,stops:[...stopMap.values()].sort((a,b)=>a.d-b.d),
     surfaces:copy(surfaces),climbs:copy(climbs),watts:Array.from(timeline.seg?.w||[])};
   return {...plan,id:fingerprint(plan),createdAt:Date.now()};
@@ -167,7 +167,9 @@ export function stopScenario(report){
   return {recorded,simulated,difference:simulated-(report.reference+report.plannedStop)};
 }
 export function calibrationCandidate(report,plan,{comparable=false,group=false}={}){
-  if(plan.source==='reconstruido'||report.unknown>0||plan.head>15)return null;
+  if(plan.calibrationModel!==2||plan.source==='reconstruido'||report.unknown>0||plan.head>15)return null;
+  // La previsión congelada corresponde a un horario concreto.
+  if(!Number.isFinite(plan.start)||!Number.isFinite(report.c?.t0)||Math.abs(report.c.t0-plan.start)>30*60000)return null;
   return timeCalibrationSample(report.c,plan.pace,{comparable,group});
 }
 export function planPower(plan,a,b){

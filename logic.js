@@ -63,6 +63,20 @@ export function interpHourly(times, values, ms) {
   return a + (b - a) * f;
 }
 
+/** Componentes de viento interpoladas, sin convertir direcciones ausentes en norte. */
+function windVectorAt(times,dirs,speeds,ms) {
+  if(!times?.length||!dirs||!speeds)return null;
+  const sec=ms/1000;
+  let hi=times.findIndex(t=>t>=sec);
+  if(hi<0)hi=times.length-1;
+  const lo=hi===0||times[hi]<=sec?hi:hi-1;
+  if(![dirs[lo],dirs[hi],speeds[lo],speeds[hi]].every(Number.isFinite)||speeds[lo]<0||speeds[hi]<0)return null;
+  const f=hi===lo?0:(sec-times[lo])/(times[hi]-times[lo]);
+  const u=(1-f)*speeds[lo]*Math.sin(rad(dirs[lo]))+f*speeds[hi]*Math.sin(rad(dirs[hi]));
+  const v=(1-f)*speeds[lo]*Math.cos(rad(dirs[lo]))+f*speeds[hi]*Math.cos(rad(dirs[hi]));
+  return {speed:Math.hypot(u,v),dir:(deg(Math.atan2(u,v))+360)%360};
+}
+
 /** Dirección del viento interpolada como vector (evita que entre 350° y 10° salga 180°). */
 export function interpDirection(times, dirs, speeds, ms) {
   const u = dirs.map((d, i) => (speeds[i] ?? 0) * Math.sin(rad(d ?? 0)));
@@ -109,13 +123,14 @@ export function weatherAlong(samples, etas, response) {
     if (!h?.time?.length || !h.wind_direction_10m || !h.wind_speed_10m) return { ...s, eta: etas[i] };
     const at = (k) => (h[k] ? interpHourly(h.time, h[k], etas[i]) : null);
     const wind = at('wind_speed_10m');
-    const dir = interpDirection(h.time, h.wind_direction_10m, h.wind_speed_10m, etas[i]);
+    const windVector = windVectorAt(h.time,h.wind_direction_10m,h.wind_speed_10m,etas[i]);
+    const dir = windVector ? windVector.dir : null;
     const near = h.time.reduce((b, x, j) => (Math.abs(x * 1000 - etas[i]) < Math.abs(h.time[b] * 1000 - etas[i]) ? j : b), 0);
     return {
       ...s, eta: etas[i], temp: at('temperature_2m'), feels: at('apparent_temperature'), rainProb: at('precipitation_probability'),
       rain: at('precipitation'), code: h.weather_code?.[near], outsideForecast: etas[i] < h.time[0]*1000 || etas[i] > h.time.at(-1)*1000, wind, gust: at('wind_gusts_10m'), windFrom: dir,
       clouds: at('cloud_cover'), hum: at('relative_humidity_2m'), dew: at('dew_point_2m'), uv: at('uv_index'), isDay: h.is_day ? h.is_day[near] : null,
-      rel: windRelative(s.heading, dir, wind),
+      rel: windRelative(s.heading, dir ?? 0, windVector?.speed ?? 0),
     };
   });
 }
@@ -1520,11 +1535,13 @@ export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeF
 export function paceRange(tl, terrain = 'road', along = []) {
   const fast = terrain === 'road' ? .04 : .06;
   const weatherExtra = along.some(w => w.gust > 45 || w.rainProb > 40) ? .05 : 0;
-  const slow = (terrain === 'road' ? .06 : terrain === 'gravel' ? .12 : (tl.surface?.senderoShare ?? 0) > .15 ? .18 : .15) + weatherExtra;
+  // Margen adicional gradual en terreno sin confirmar, con un máximo de 5 puntos.
+  const unknownExtra = terrain !== 'road' && Number.isFinite(tl.surface?.coverage) ? .05*(1-tl.surface.coverage) : 0;
+  const slow = (terrain === 'road' ? .06 : terrain === 'gravel' ? .12 : (tl.surface?.senderoShare ?? 0) > .15 ? .18 : .15) + weatherExtra + unknownExtra;
   const stops = Math.max(0, tl.total - tl.moving);
   return { baseTimeSec: tl.moving/1000, fastTimeSec: tl.moving*(1-fast)/1000, slowTimeSec: tl.moving*(1+slow)/1000,
     stopMinutes: stops/60000, centralTotalMs: tl.total, fastTotalMs: tl.moving*(1-fast)+stops,
-    slowTotalMs: tl.moving*(1+slow)+stops, slowFactor: 1+slow, weatherExtra };
+    slowTotalMs: tl.moving*(1+slow)+stops, slowFactor: 1+slow, weatherExtra, unknownExtra };
 }
 /** Línea de tiempos conservadora para el agua y la comida. Conserva los saltos de las paradas exactamente
  *  (también si la parada cae entre dos puntos), de modo que timeAt/distAtTime siguen siendo inversas.
@@ -1559,14 +1576,7 @@ export const WIND_AT_RIDER = 0.7;
 export function airEnv(samples, response, startMs) {
   const list = Array.isArray(response) ? response : [response];
   let k = 0;
-  const uv = new Map(), memo = new Map();   // componentes del viento por muestra (una vez) y resultados ya calculados
-  const comps = (j, h) => {
-    if (!uv.has(j)) {
-      const sp = h.wind_speed_10m || [], dr = h.wind_direction_10m || [];
-      uv.set(j, { u: dr.map((x, i) => (sp[i] ?? 0) * Math.sin(rad(x ?? 0))), v: dr.map((x, i) => (sp[i] ?? 0) * Math.cos(rad(x ?? 0))) });
-    }
-    return uv.get(j);
-  };
+  const memo = new Map();
   return (d, tMs, heading, ele) => {
     if (!samples.length) return { wind: 0, rho: airDensity(ele) };
     while (k + 1 < samples.length && Math.abs(samples[k + 1].d - d) <= Math.abs(samples[k].d - d)) k++;
@@ -1578,14 +1588,9 @@ export function airEnv(samples, response, startMs) {
     const hit = memo.get(key);
     if (hit) return hit;
     const ms = startMs + mk * 300000, hd = hk * 5;
-    const { u, v } = comps(k, h);
-    const speed = u.length ? Math.hypot(interpHourly(h.time, u, ms) ?? 0, interpHourly(h.time, v, ms) ?? 0) : null;
-    let dir = null;
-    if (u.length && speed > 1e-6) dir = (deg(Math.atan2(interpHourly(h.time, u, ms), interpHourly(h.time, v, ms))) + 360) % 360;
-    // la rapidez se toma del módulo del vector interpolado (como `interpDirection`); sin dirección, no hay viento que contar
-    const sp = h.wind_speed_10m ? interpHourly(h.time, h.wind_speed_10m, ms) : null;
+    const vector = windVectorAt(h.time,h.wind_direction_10m,h.wind_speed_10m,ms);
     const temp = h.temperature_2m ? interpHourly(h.time, h.temperature_2m, ms) : null;
-    const head = sp == null || dir == null ? 0 : windRelative(hd, dir, sp).head;
+    const head = vector ? windRelative(hd,vector.dir,vector.speed).head : 0;
     const out = { wind: (head / 3.6) * WIND_AT_RIDER, rho: airDensity(ek * 50, temp) };
     memo.set(key, out);
     return out;
@@ -2564,7 +2569,7 @@ export function planVerdict({ central = [], slow = [], dry = false, ...opts }) {
   }
   if (!Number.isFinite(opts.sun?.set)) reasons.push({level:'warn',text:'Ocaso sin confirmar'});
   const incomplete = scenarios.some(rows => !rows.length || rows.some(w => !valid(w) ||
-    ![w.rainProb,w.gust,w.code].every(Number.isFinite)));
+    ![w.rainProb,w.gust,w.code].every(Number.isFinite) || w.windFrom === null));
   if (incomplete) reasons.push({level:'warn',text:reports.length ? 'Previsión incompleta' : 'Sin previsión'});
   if (!reasons.length) return reports.at(-1);
   reasons.sort((a,b) => Number(b.level==='bad') - Number(a.level==='bad'));
@@ -2814,7 +2819,7 @@ export function startReasons(a, b) {
 // Calibración del tiempo, independiente de la estimación de FTP.
 export function timeCalibrationKey(pace) {
   const w = paceWatts(pace);
-  return JSON.stringify([pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null]);
+  return JSON.stringify([2,pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null]);
 }
 export function timeCalibrationSample(c, pace, { group=false, comparable=false } = {}) {
   if (group || !comparable || c.warn?.length || c.coverage < .9 || c.offFrac > .1 ||
@@ -2830,7 +2835,7 @@ export function timeCalibration(rows, pace) {
   return { n, factor:n<3 ? 1 : Math.max(.85,Math.min(1.25,medianOf(recent.map(r=>r.ratio)))) };
 }
 export function estimationConfidence({ coverage=0, hasEle=false, noise=0, meteo=[], stale=false, calibrated=0, confirmed=false }={}) {
-  const weatherCoverage = meteo.length ? meteo.filter(w=>!w.outsideForecast && [w.wind,w.gust,w.rainProb,w.code].every(Number.isFinite)).length/meteo.length : 0;
+  const weatherCoverage = meteo.length ? meteo.filter(w=>!w.outsideForecast && w.windFrom !== null && [w.wind,w.gust,w.rainProb,w.code].every(Number.isFinite)).length/meteo.length : 0;
   const reasons=[];
   if(coverage<.9) reasons.push('firme parcialmente desconocido');
   if(!hasEle) reasons.push('sin altitud'); else if(noise>=4) reasons.push('altitud con ruido');

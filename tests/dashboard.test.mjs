@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import * as R from '../logic.js';
+import {freezePlan,analyzeRide,calibrationCandidate} from '../analytics.js';
 import { normalizeDisplay, DISPLAY_PRESETS } from "../display-studio.js";
 
 // Render real de la portada sin arrancar mapa, geolocalización ni peticiones de red.
@@ -14,8 +15,8 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml})', {
-    R, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate})', {
+    R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
@@ -270,6 +271,8 @@ test('Salida: todas las filas tienen el mismo contenedor de valor, incluso si ha
 
 test('Registro: explica comparabilidad, valida la actividad y confirma el guardado sin duplicados',()=>{
   const {S,api}=dashboard(), X={c:{coverage:1,offFrac:0,warn:[],planMoving:3600000,realMoving:3672000,t0:Date.UTC(2026,0,1)},baselinePace:{...S.pace},head:null,group:false,comparable:false};
+  X.calibrationPlan={calibrationModel:2,pace:X.baselinePace,source:'guardado',start:X.c.t0};
+  X.calibrationReport={c:X.c,unknown:0};
   S.cmp=X;
   assert.match(api.timeRegistration(X).reason,/Confirma/);
   assert.equal(api.registerTimeActivity(),false);
@@ -282,4 +285,47 @@ test('Registro: explica comparabilidad, valida la actividad y confirma el guarda
   assert.equal(api.timeRegistration(X).saved,true);
   assert.equal(api.registerTimeActivity(),false);
   assert.equal(api.store.get('tv-tiempo-cal-v1',[]).length,1);
+  X.calibrationReport.unknown=600000;
+  assert.match(api.timeRegistration(X).reason,/fiable/);
+});
+
+
+function forecastFixture(api, day, {speed=10,direction=0,storm=false}={}){
+  const S=api.S;
+  const times=Array.from({length:48},(_,i)=>day/1000+i*3600),fill=v=>times.map(()=>v);
+  S.start=day+10*3600000;
+  S.wx=S.samples.map(()=>({hourly:{time:times,wind_speed_10m:fill(speed),wind_direction_10m:fill(direction),wind_gusts_10m:fill(16),temperature_2m:fill(15),weather_code:fill(0),precipitation_probability:fill(10),apparent_temperature:fill(15)},daily:{sunrise:[day/1000+8*3600],sunset:[day/1000+17*3600]}}));
+  if(storm)for(const w of S.wx){w.hourly.weather_code[8]=96;w.hourly.wind_speed_10m[8]=1;w.hourly.wind_gusts_10m[8]=3;}
+  S.wxKey=api.wxKeyNow();api.retime();
+}
+test('Mejor hora excluye tormentas y busca alternativas o declara ausencia de ventana',()=>{
+  const {api,S}=dashboard(),day=new Date( Date.now()+86400000*2 );day.setHours(0,0,0,0);
+  const t=+day;
+  forecastFixture(api,t,{speed:8,direction:90,storm:true});
+  assert.equal(api.departureCandidate(t+8*3600000).verdict.level,'bad');
+  const best=api.bestOfDay(t);
+  assert.ok(best);assert.equal(best.verdict.level,'go');
+  S.start=best.st;api.retime();assert.equal(api.verdictData().level,'go');
+  for(const w of S.wx)w.hourly.weather_code.fill(96);
+  S.wx=[...S.wx];api.retime();assert.equal(api.bestOfDay(t),null);
+});
+test('Analytics: tres actividades iguales al horario con viento no alteran la cuarta previsión',()=>{
+  const {api,S}=dashboard(),day=Date.UTC(2030,0,1);
+  const rows=[];
+  for(let n=0;n<3;n++){
+    forecastFixture(api,day+n*86400000,{speed:10,direction:0});
+    const p=api.analyticsPlan();
+    assert.equal(p.calibrationModel,2);
+    const ride=S.track.points.map((q,i)=>({...q,t:S.start+Math.round(S.tl.t[i])}));
+    const report=analyzeRide(p,ride);
+    const sample=calibrationCandidate(report,p,{comparable:true});
+    assert.ok(sample);
+    assert.ok(Math.abs(sample.ratio-1)<.00001);
+    rows.push(sample);
+    assert.equal(calibrationCandidate(report,{...p,calibrationModel:undefined},{comparable:true}),null);
+    assert.equal(calibrationCandidate(report,{...p,start:p.start+3600000},{comparable:true}),null);
+  }
+  assert.ok(Math.abs(R.timeCalibration(rows,S.pace).factor-1)<.00001);
+  const legacy=rows.map(r=>({...r,key:JSON.stringify(JSON.parse(r.key).slice(1))}));
+  assert.equal(R.timeCalibration(legacy,S.pace).n,0);
 });

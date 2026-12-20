@@ -14,7 +14,7 @@ test('firme exacto, mezcla ponderada y huecos sin etiquetas',()=>{
   const mix=surfaceModel(100,[],'mtb',{carretera:40,pista:40,sendero:20});
   near(mix.at(0,20).crr,.009); near(mix.at(0,20).speedMultiplier,.9); near(mix.senderoShare,.2);
   const partial=surfaceModel(100,[{d0:0,d1:20,cls:'sendero'},{d0:20,d1:40,cls:'pista'}],'mtb');
-  near(partial.coverage,.4); near(partial.at(50,60).crr,.0135); near(partial.senderoShare,.5);
+  near(partial.coverage,.4); near(partial.at(50,60).crr,.01188); near(partial.senderoShare,.392);
   near(surfaceModel(100,[],'mtb').senderoShare,.2);
 });
 test('a misma potencia cada superficie penaliza el tiempo y respeta su tope de descenso',()=>{
@@ -181,4 +181,29 @@ test('fallo de una fuente visitada dos veces elimina ambas recargas',()=>{
   const planned=[{ms:h,d:10000,sourceId:7},{ms:2*h,d:20000,sourceId:7}];
   const r=R.sourceFailureScenarios(3.5*h,opts,planned);
   assert.equal(r.rows.length,1);near(r.rows[0].runOut,2*h);
+});
+
+
+test('MTB: el 1 % asfaltado no convierte todo el track en carretera',()=>{
+  const tr=track(50,k=>300+505*(1-Math.cos(2*Math.PI*k/50)));
+  const initial={d0:0,d1:500,cls:'carretera'};
+  const predict=surfaces=>R.timeline(tr.points,R.paceTimeline(pace,[],{surfaces}));
+  const none=predict([]),partial=predict([initial]);
+  const full=predict([initial,{d0:500,d1:40000,cls:'pista'},{d0:40000,d1:tr.distance,cls:'sendero'}]);
+  assert.ok(partial.moving>none.moving*.96);
+  assert.ok(R.paceRange(partial,'mtb').slowTotalMs>=full.total);
+  assert.ok(R.paceRange(partial,'mtb').unknownExtra>.04);
+  assert.equal(R.paceRange(full,'mtb').unknownExtra,0);
+});
+test('el vector de viento relativo coincide con el motor y no inventa dirección',()=>{
+  const p=[{lat:41,lon:0,d:0},{lat:41+500/111195,lon:0,d:500}],samples=[{d:0,heading:0}];
+  const w={hourly:{time:[0,3600],wind_speed_10m:[30,30],wind_direction_10m:[0,180],wind_gusts_10m:[35,35],precipitation_probability:[0,0],weather_code:[0,0]}};
+  const v=R.finalWind(p,[0,600000],samples,[w],1200000);
+  near(R.airEnv(samples,[w],0)(250,1500000,0,0).wind*3.6,v.head*R.WIND_AT_RIDER);
+  w.hourly.wind_direction_10m=[null,null];
+  assert.equal(R.finalWind(p,[0,600000],samples,[w],1200000),null);
+  assert.equal(R.airEnv(samples,[w],0)(250,1500000,0,0).wind,0);
+  const wx=R.weatherAlong(samples,[1500000],[w]);
+  assert.equal(wx[0].windFrom,null);
+  assert.equal(R.planVerdict({start:0,end:1600000,sun:{rise:0,set:36000000},central:wx,slow:wx}).level,'warn');
 });
