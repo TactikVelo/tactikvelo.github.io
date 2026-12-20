@@ -73,3 +73,13 @@ test('sin conexión: el service worker guarda todo lo que carga la app', () => {
   assert.match(sw, /cache: 'reload'/, 'el precache salta la caché HTTP');
   assert.match(read('app.js'), /serviceWorker\.register\('sw\.js'\)/, 'se registra con ruta relativa');
 });
+
+// La versión visible tiene que identificar la misma entrega que la caché sin conexión.
+test('la versión de la interfaz coincide con la versión de la caché', () => {
+  const app = read('app.js'), sw = read('sw.js');
+  const version = app.match(/const APP_VERSION = '(v[0-9]+)'/);
+  assert.ok(version, 'falta una versión de aplicación válida');
+  assert.equal(sw.match(/const CACHE = 'tv-(v[0-9]+)'/)?.[1], version[1]);
+  assert.match(app, /brandstatic'\)\?\.insertAdjacentHTML\('beforeend', versionHtml\(\)\)/);
+  assert.match(app, /menu-top[^\n]*\$\{versionHtml\(\)\}/);
+});
