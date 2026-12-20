@@ -257,6 +257,9 @@ try {
     assert.deepEqual(td1.fields,[3,5]);
     assert.equal(td1.theme,'light');
     assert.equal(td1.profile.length,0);
+    assert.match(await race.locator('.studio-effort').textContent(),/NP ACUMULADA.*VEL. MEDIA/);
+    assert.match(await race.locator('.studio-route-metrics').textContent(),/RESTANTE.*DESNIVEL.*SUBIDAS/);
+    assert.match(await race.locator('.race-target').textContent(),/OBJETIVO/);
     assert.equal(await race.locator('.studio-profile').count(),0);
     assert.ok(await race.locator('.studio-device.studio-light').isVisible());
     assert.match(await race.locator('.studio-extra').textContent(),/VELOCIDAD/);

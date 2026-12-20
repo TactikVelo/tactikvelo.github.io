@@ -6,14 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeRacePlan,raceChecksum } from '../race-plan.js';
-import { normalizeDisplay,displayProfile,displayCues,encodeDisplay,decodeDisplay,nextDisplayCue,DISPLAY_PRESETS } from '../display-studio.js';
+import { normalizeDisplay,displayTerrain,displayTerrainAt,encodeTerrainDisplay,displayProfile,displayCues,encodeDisplay,decodeDisplay,nextDisplayCue,DISPLAY_PRESETS } from '../display-studio.js';
 const code='TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77';
 const plan=decodeRacePlan(code);
 const profile=Array.from({length:24},(_,i)=>i);
 const marks=[{type:'W',d:10000},{type:'F',d:3000},{type:'F',d:3000},{type:'W',d:3000}];
 test('TD1 conserva perfil, campos y puntos y no modifica TV1',()=>{
   const text=encodeDisplay(plan,DISPLAY_PRESETS.race,profile,marks);
-  assert.deepEqual(decodeDisplay(text,plan),{fields:[1,2],theme:'dark',profile,cues:[{type:'F',d:3000},{type:'W',d:3000},{type:'W',d:10000}]});
+  assert.deepEqual(decodeDisplay(text,plan),{fields:[0,0],theme:'dark',profile,cues:[{type:'F',d:3000},{type:'W',d:3000},{type:'W',d:10000}]});
   assert.equal(plan.id,'X77');
   assert.equal(nextDisplayCue(marks.filter(c=>c.type==='F'),'F',3000).d,3000);
   assert.equal(nextDisplayCue(marks,'F',3001),null);
@@ -22,7 +22,7 @@ test('TD1 rechaza códigos corruptos, ajenos, campos repetidos y puntos inválid
   const text=encodeDisplay(plan,DISPLAY_PRESETS.race,profile,marks);
   assert.throws(()=>decodeDisplay(text.slice(0,-1),plan));
   assert.throws(()=>decodeDisplay(text,{...plan,id:'ABC'}));
-  const body=text.slice(0,7)+text[6]+text.slice(8,-3);
+  const body=text.slice(0,6)+'11'+text.slice(8,-3);
   assert.throws(()=>decodeDisplay(body+raceChecksum(body),plan));
   const bad='TD1X7712D0FZZZZ';
   assert.throws(()=>decodeDisplay(bad+raceChecksum(bad),plan));
@@ -44,4 +44,28 @@ test('Python comprueba el mismo código TD1 junto a TV1', {skip:spawnSync('pytho
   const run=()=>spawnSync('python3',[cli,'--code',a,'--display',b,'--check-only'],{encoding:'utf8'});
   writeFileSync(b,text);assert.equal(run().status,0);
   writeFileSync(b,text.slice(0,-1));assert.equal(run().status,2);
+});
+
+test('Desnivel y cimas pendientes calculados sobre altimetría real',()=>{
+  const points=[{d:0,es:100},{d:100,es:120},{d:200,es:110},{d:300,es:140}];
+  const climbs=[{end:100},{end:300}];
+  const t=displayTerrain(points,true,climbs);
+  assert.deepEqual(displayTerrainAt(t,0),{ascent:50,summits:[100,300]});
+  assert.deepEqual(displayTerrainAt(t,50),{ascent:40,summits:[100,300]});
+  assert.deepEqual(displayTerrainAt(t,100),{ascent:30,summits:[300]});
+  assert.deepEqual(displayTerrainAt(t,300),{ascent:0,summits:[]});
+  assert.deepEqual(displayTerrainAt(displayTerrain(points,false,climbs),0),{ascent:null,summits:[]});
+});
+
+test('TD2 conserva TD1 y añade terreno absoluto y cimas, con integridad y límite',()=>{
+  const t=displayTerrain([{d:0,es:100},{d:plan.distance/2,es:200},{d:plan.distance,es:300}],true,[{end:plan.distance/2},{end:plan.distance}]);
+  const extended=encodeTerrainDisplay(plan,DISPLAY_PRESETS.race,profile,marks,t);
+  assert.match(extended,/^TD2/);
+  const decoded=decodeDisplay(extended,plan);
+  assert.equal(decoded.terrain.gain,200);
+  assert.equal(decoded.terrain.summits.length,2);
+  assert.deepEqual(decoded.cues,decodeDisplay(encodeDisplay(plan,DISPLAY_PRESETS.race,profile,marks),plan).cues);
+  assert.equal(displayTerrainAt(decoded.terrain,plan.distance).ascent,0);
+  assert.throws(()=>decodeDisplay(extended.slice(0,-1),plan));
+  assert.throws(()=>encodeTerrainDisplay(plan,DISPLAY_PRESETS.race,profile,Array.from({length:160},(_,i)=>({type:'F',d:i})),t),/longitud/);
 });

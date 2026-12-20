@@ -2,7 +2,7 @@
 import * as R from './logic.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
-import { DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, encodeDisplay, nextDisplayCue } from './display-studio.js';
+import { DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeDisplay, nextDisplayCue } from './display-studio.js';
 import { freezePlan, analyzeRide, calibrationCandidate, fingerprint, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
 import { createAnalyticsUI } from './analytics-ui.js';
 import * as routeDB from './analytics-store.js';
@@ -17,7 +17,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v47';
+const APP_VERSION = 'v48';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -4084,6 +4084,7 @@ function analyticsSavePicker(){
 }
 // Instantánea local de Race Display: el código y el FIT se preparan juntos.
 let raceSnapshot = null;
+let raceTerrainFormat = false;
 const DISPLAY_KEY='tv-display-studio-v1';
 const displayNames={race:'Race',mtb:'MTB',road:'Road',endurance:'Endurance',personal1:'Personal 1',personal2:'Personal 2',personal3:'Personal 3'};
 let displayState=store.get(DISPLAY_KEY,{});
@@ -4105,7 +4106,7 @@ function displayStudioHtml(){
     </div>
     <label class="studio-toggle"><input type="checkbox" id="studio-profile" ${displayPrefs.profile?'checked':''}> Mostrar perfil de elevación</label>
     <div class="studio-footer"><span id="studio-save-status" role="status">Los cambios se guardan en este dispositivo.</span><button class="btn small" data-act="studio-reset">Restablecer</button></div>
-    <p class="hint race-info">Tiempo, potencia y próximos puntos de nutrición permanecen juntos. Los otros campos se pueden cambiar u ocultar.</p>
+    <p class="hint race-info">Simulación: NP y potencia real requieren un sensor. La media mostrada se calcula con el tiempo simulado, incluidas las paradas. Añade hasta dos campos opcionales.</p>
   </section>`;
 }
 function racePreviewHtml(plan, d, delta) {
@@ -4116,18 +4117,31 @@ function racePreviewHtml(plan, d, delta) {
   const display=raceSnapshot?.displayData||{profile:[],cues:[]};
   const elev=displayPrefs.profile?display.profile:[];
   const points=elev.map((n,i)=>`${i*100/23},${37-n}`).join(' ');
+  const terrain=displayTerrainAt(display.terrain,d);
+  const marker=Math.max(0,Math.min(100,d/plan.distance*100));
+  const elapsed=ref.t+delta;
+  const avg=elapsed>0?nf1.format(d/elapsed*3.6):'—';
+  const peaks=elev.length?terrain.summits.map(x=>{
+    const pos=Math.max(0,Math.min(100,x/plan.distance*100));
+    const i=Math.round(pos*23/100),y=Math.max(1,32-elev[i]);
+    return `<path d="M${pos-1.6} ${y} L${pos} ${Math.max(0,y-3)} L${pos+1.6} ${y} Z" fill="currentColor"/>`;
+  }).join(''):'';
+
   const metricValues=['','—','—','—','—',km(plan.distance-d),raceClock(ref.t+delta),raceClock(Math.max(0,plan.total-ref.t))];
   const cueText=type=>{const c=nextDisplayCue(display.cues,type,d);return c?distanceText(c.d-d):'—';};
   return `<div class="race-display studio-device ${displayPrefs.theme==='dark'?'studio-dark':'studio-light'}" aria-label="Simulación del campo Garmin">
-    <div class="race-brand"><span>TACTIK<b>VELO</b></span><span>${esc('TV'+plan.id)} · ESTIM.</span></div>
-    <div class="race-delta ${v.tone}"><span>DIFERENCIA PLAN</span><strong>${v.value}</strong><span>${v.status}</span></div>
-    <div class="race-metrics"><div><small>POTENCIA 3 s · W</small><b>—</b></div><div><small>MEDIA TRAMO · W</small><b>${ref.w<0?'—':ref.w}</b></div></div>
-    <div class="race-progress"><span>KM ${km(d)} / ${km(plan.distance)}</span><progress max="${plan.distance}" value="${d}"></progress>
-      ${elev.length?`<svg class="studio-profile" viewBox="0 0 100 40" preserveAspectRatio="none" aria-label="Perfil de elevación simplificado"><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.4" vector-effect="non-scaling-stroke"/><line x1="${d/plan.distance*100}" x2="${d/plan.distance*100}" y1="0" y2="40" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>`:''}</div>
+    <div class="race-brand"><span>TACTIK<b>VELO</b></span><span class="race-target">OBJETIVO <strong>${raceClock(plan.total)}</strong></span></div>
+    <div class="race-delta ${v.tone}"><span>DIFERENCIA PLAN · ESTIM.</span><strong>${v.value}</strong><span class="race-state">${v.status}</span></div>
+    <div class="race-metrics"><div><small>POTENCIA 3 s · W</small><b>—</b></div><div><small>PLAN TRAMO · W</small><b>${ref.w<0?'—':ref.w}</b></div></div>
+    <div class="race-metrics studio-effort"><div><small>NP ACUMULADA · W</small><b>—</b></div><div><small>VEL. MEDIA · km/h</small><b>${avg}</b></div></div>
+    <div class="race-progress">
+      <div class="studio-route-metrics"><div><small>RESTANTE · km</small><b>${km(Math.max(0,plan.distance-d))}</b></div><div><small>DESNIVEL + · m</small><b>${terrain.ascent===null?'—':int(terrain.ascent)}</b></div><div><small>SUBIDAS</small><b>${terrain.ascent===null?'—':terrain.summits.length}</b></div></div>
+      ${elev.length?`<svg class="studio-profile" viewBox="0 0 100 40" preserveAspectRatio="none" aria-label="Perfil de elevación simplificado y cimas pendientes"><polygon points="0,39 ${points} 100,39" fill="currentColor" opacity=".15"/><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>${peaks}<line x1="${marker}" x2="${marker}" y1="0" y2="39" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`:''}
+      <progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress>
+    </div>
     <div class="race-metrics studio-extra">${displayPrefs.fields.map(id=>id?`<div><small>${displayFieldLabels[id]}</small><b>${metricValues[id]}</b></div>`:'').join('')}</div>
-    <div class="race-metrics studio-nutrition"><div><small>PRÓX. COMIDA</small><b>${cueText('F')}</b></div><div><small>PRÓX. AGUA / RECARGA</small><b>${cueText('W')}</b></div></div>
-    <div class="studio-objective"><small>OBJETIVO META</small><b>${raceClock(plan.total)}</b></div>
-    <div class="race-next"><small>${next ? 'PRÓXIMO CONTROL' : 'META'} · PLAN ${raceClock(next?.t ?? plan.total)}</small><b>${next ? distanceText(gap) : 'FIN DEL TRAYECTO'}</b></div>
+    <div class="race-metrics studio-nutrition"><div><small>PRÓX. COMIDA</small><b>${cueText('F')}</b></div><div><small>PRÓX. AGUA</small><b>${cueText('W')}</b></div></div>
+    <div class="race-next"><small>${next ? 'CONTROL' : 'META'} · ${next ? distanceText(gap) : 'FIN'}</small><b>PLAN ${raceClock(next?.t ?? plan.total)}</b></div>
   </div>`;
 }
 function currentDisplayData(plan){
@@ -4136,19 +4150,22 @@ function currentDisplayData(plan){
     ...usedWaterNow().map(q=>({type:'W',d:q.d})),
     ...picksNow().map(q=>({type:'W',d:q.d}))
   ]:[];
-  return {profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(cues,plan.distance)};
+  return {profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(cues,plan.distance),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
 }
 function studioCode(){
   const {plan,displayData}=raceSnapshot;
-  return encodeDisplay(plan,displayPrefs,displayData.profile,displayData.cues);
+  return raceTerrainFormat?encodeTerrainDisplay(plan,displayPrefs,displayData.profile,displayData.cues,displayData.terrain):encodeDisplay(plan,displayPrefs,displayData.profile,displayData.cues);
 }
 function studioCodeHtml(){
-  try{return `<p class="hint race-info">Copia también este código en «Configuración TD1» de Connect IQ. Es específico de TV${raceSnapshot.plan.id}. No modifica el FIT.</p>
-    <button class="btn block" data-act="studio-copy">${ic('clip')} Copiar configuración TD1</button>
+  const option=`<label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceTerrainFormat?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Datos ampliados de terreno (TD2, nuevo código en desarrollo)</label>`;
+  try{
+    const code=studioCode(),format=code.slice(0,3);
+    return `${option}<p class="hint race-info">${format==='TD2'?'Configuración experimental con terreno. Requiere el campo compatible con TD2; la beta anterior utiliza TD1.':'Configuración TD1 compatible con la versión anterior.'} Es específica de TV${raceSnapshot.plan.id}. No modifica el FIT.</p>
+    <button class="btn block" data-act="studio-copy">${ic('clip')} Copiar configuración ${format}</button>
     <button class="btn block" data-act="studio-download">${ic('downloadmenu')} Guardar configuración (.txt)</button>
     <p id="studio-code-status" role="status" class="hint" hidden></p>
-    <details><summary>Ver configuración completa</summary><label class="race-guide-code">Código TD1<textarea id="studio-code" rows="3" readonly>${esc(studioCode())}</textarea></label></details>`;}
-  catch(e){return `<p class="warn">${esc(e.message)} El FIT y el código TV1 siguen disponibles.</p>`;}
+    <details><summary>Ver configuración completa</summary><label class="race-guide-code">Código ${format}<textarea id="studio-code" rows="3" readonly>${esc(code)}</textarea></label></details>`;
+  }catch(e){return `${option}<p class="warn">${esc(e.message)} El FIT y el código TV1 siguen disponibles.</p>`;}
 }
 function studioRefresh(){
   const box=dialog.querySelector('.display-studio');
@@ -4164,7 +4181,7 @@ function studioRefresh(){
 async function studioCopy(){
   const input=dialog.querySelector('#studio-code'),status=dialog.querySelector('#studio-code-status');
   if(!input||!status)return;
-  try{await navigator.clipboard.writeText(input.value);if(status.isConnected){status.hidden=false;status.textContent='Configuración TD1 copiada.';}}
+  try{await navigator.clipboard.writeText(input.value);if(status.isConnected){status.hidden=false;status.textContent='Configuración '+input.value.slice(0,3)+' copiada.';}}
   catch{if(input.isConnected){input.closest('details').open=true;input.focus();input.select();status.hidden=false;status.textContent='Selecciona y copia el código completo.';}}
 }
 function raceClock(seconds) {
@@ -4331,7 +4348,7 @@ function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
         <details class="race-code-manual"><summary>Ver código completo</summary><label class="race-guide-code">Código TV1<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label></details>
         <button class="btn block" data-act="race-code">${ic('downloadmenu')} Guardar código del plan (.txt)</button>
       </div>
-      <div id="studio-transfer" class="race-code-tools"><b>Configuración de pantalla · TD1</b>${studioCodeHtml()}</div>
+      <div id="studio-transfer" class="race-code-tools"><b>Configuración de pantalla</b>${studioCodeHtml()}</div>
       ${back}</div>`;
     if (guideOpen) dialog.querySelector('.race-install-help').open=true;
     if (compatibilityOpen) dialog.querySelector('.race-install:not(.race-install-help)').open=true;
@@ -5363,7 +5380,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'race-open') openRace();
   else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);studioRefresh();}
   else if (act === 'studio-copy' && raceSnapshot) await studioCopy();
-  else if (act === 'studio-download' && raceSnapshot) saveBlob(`TACTIKVELO-TD1-TV${raceSnapshot.plan.id}.txt`,new Blob([studioCode()],{type:'text/plain'}));
+  else if (act === 'studio-download' && raceSnapshot) saveBlob(`TACTIKVELO-${studioCode().slice(0,3)}-TV${raceSnapshot.plan.id}.txt`,new Blob([studioCode()],{type:'text/plain'}));
   else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
   else if (act === 'race-code' && raceSnapshot) {const snap=raceSnapshot;saveBlob(`TACTIKVELO-TV${snap.plan.id}.txt`,new Blob([snap.plan.code],{type:'text/plain'}));if(snap.analytics)await keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics);}
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
@@ -5808,6 +5825,7 @@ document.addEventListener('change', (e) => {
   else if (t.id==='studio-slot'&&Object.hasOwn(displayNames,t.value)){
     displaySlot=t.value;displayPrefs=normalizeDisplay(displayState.profiles?.[displaySlot]||DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);studioRefresh();
   }
+  else if(t.id==='studio-terrain-format'){raceTerrainFormat=t.checked;studioRefresh();}
   else if(t.id==='studio-theme'){displayPrefs=normalizeDisplay({...displayPrefs,theme:t.value});studioRefresh();}
   else if(t.id==='studio-profile'){displayPrefs={...displayPrefs,profile:t.checked};studioRefresh();}
   else if(t.hasAttribute('data-studio-field')){
