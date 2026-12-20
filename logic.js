@@ -3072,11 +3072,40 @@ export function technicalGeometry(points,hasEle=true){
 export function readProjectBackup(text){
   if(typeof text!=='string'||text.length>64*1024*1024)throw Error('La copia supera el límite de 64 MB.');
   let x;
-  try{x=JSON.parse(text,(key,value)=>{if(['__proto__','constructor','prototype'].includes(key))throw Error('Clave no admitida');return value;});}catch{throw Error('Archivo JSON de copia inválido.');}
+  try{x=JSON.parse(text,(key,value)=>{if(['__proto__','constructor','prototype','toString','valueOf','toJSON','hasOwnProperty'].includes(key))throw Error('Clave no admitida');return value;});}catch{throw Error('Archivo JSON de copia inválido.');}
   const id=v=>typeof v==='string'&&/^[a-zA-Z0-9._-]{1,120}$/.test(v);
   const finite=Number.isFinite,object=v=>v&&typeof v==='object'&&!Array.isArray(v);
   const array=(v,max)=>Array.isArray(v)&&v.length<=max;
   if(!object(x)||x.format!=='tactikvelo-backup'||x.version!==1||!array(x.routes,500)||!array(x.strategies,500)||!array(x.plans,1000)||!array(x.reports,5000)||!array(x.calibration,1000))throw Error('No es una copia compatible de TactikVelo.');
+  // Las copias no son código. Solo el texto que se escapa en las vistas
+  // puede tener caracteres de marcado o comillas; ni siquiera se aceptan
+  // cadenas de ese tipo en valores de controles, cantidades o identificadores.
+  const textFields=new Set(['name','routeName','font','label','abbr','desc','file']);
+  function checkText(v,k='',parent='',depth=0){
+    if(depth>32)throw Error('Estructura de copia demasiado profunda.');
+    if(typeof v==='number'&&!finite(v))throw Error('Número de copia inválido.');
+    if(typeof v==='string'){
+      const free=textFields.has(k)||['cnames','notes','warn'].includes(parent)||(parent==='calibration'&&k==='key');
+      if(v.length>4000||(!free&&/[<>"'`]/u.test(v)))throw Error('Texto no admitido en la copia.');
+    }else if(v&&typeof v==='object'){
+      for(const [key,val] of Object.entries(v)){
+        if(/[<>"'`]/u.test(key))throw Error('Clave no admitida en la copia.');
+        checkText(val,key,Array.isArray(v)?k:k.match(/^\d+$/)?parent:k,depth+1);
+      }
+    }
+  }
+  checkText(x);
+  const optionalNum=(o,keys)=>keys.every(k=>o[k]==null||finite(o[k]));
+  const optionalBool=(o,keys)=>keys.every(k=>o[k]==null||typeof o[k]==='boolean');
+  const unique=(rows)=>new Set(rows.map(r=>r?.id)).size===rows.length;
+  if(!unique(x.strategies)||!unique(x.plans)||!unique(x.reports))throw Error('La copia contiene identificadores duplicados.');
+  const pointValid=p=>object(p)&&finite(p.d)&&p.d>=0;
+  const validWps=rows=>array(rows,1500)&&rows.every(w=>pointValid(w)&&typeof w.name==='string'&&optionalNum(w,['stop'])&&optionalBool(w,['water']));
+  const validFuel=f=>object(f)&&array(f.bottles,50)&&f.bottles.every(b=>object(b)&&finite(b.ml)&&b.ml>0&&finite(b.hc)&&finite(b.na)&&optionalBool(b,['auto'])&&(b.pick==null||pointValid(b.pick)))&&
+    array(f.refills,1500)&&f.refills.every(r=>object(r)&&optionalNum(r,['ms','d'])&&(finite(r.ms)||finite(r.d)))&&array(f.avoid,1500)&&f.avoid.every(finite)&&
+    optionalNum(f,['bottleSize','mlh','holders','naTarget','officialMlh','officialGph','officialCapacity'])&&
+    (f.stock==null||object(f.stock)&&Object.values(f.stock).every(finite))&&
+    (f.tomas==null||array(f.tomas,1500)&&f.tomas.every(t=>object(t)&&finite(t.ms)&&array(t.items,50)&&t.items.every(it=>object(it)&&id(it.id)&&finite(it.n)&&it.n>=0&&(it.food==null||object(it.food)&&optionalNum(it.food,['hc','na','caf','ml'])))));
   const ids=new Set();
   for(const r of x.routes){
     if(!object(r)||!id(r.id)||ids.has(r.id)||typeof r.name!=='string'||r.name.length>200||!finite(r.at)||!array(r.pts,60000)||r.pts.length<2||
@@ -3085,20 +3114,20 @@ export function readProjectBackup(text){
     ids.add(r.id);
   }
   for(const p of x.strategies){
-    if(!object(p)||!ids.has(p.id)||!finite(p.start)||!object(p.pace)||!array(p.wps,1500)||!p.wps.every(w=>object(w)&&finite(w.d)&&w.d>=0&&typeof w.name==='string')||
+    if(!object(p)||!ids.has(p.id)||!finite(p.start)||!object(p.pace)||!validWps(p.wps)||!optionalNum(p,['gph','every','zoomW','arrivalGoal'])||!optionalBool(p,['reversed','feeding','showFont','showServ','showKm','feedOnMap','zoomOn','mapFood','mapWps','mapClimbs','mapArrows','windAnim'])||(p.charts!=null&&(!array(p.charts,20)||!p.charts.every(v=>typeof v==='string')))||
       !['setup','plan'].includes(p.stage)||(p.range!=null&&(!Array.isArray(p.range)||p.range.length!==2||!p.range.every(finite)||p.range[0]>=p.range[1]))||
-      (p.fuel!=null&&(!object(p.fuel)||!array(p.fuel.bottles,50)||!array(p.fuel.refills,1500)||!array(p.fuel.avoid,1500)))||
+      (p.fuel!=null&&!validFuel(p.fuel))||
       (p.cutoffs!=null&&(!array(p.cutoffs,100)||!p.cutoffs.every(c=>object(c)&&finite(c.d)&&finite(c.at)&&typeof c.name==='string'))))throw Error('La copia contiene una estrategia no válida.');
   }
   const planIds=new Set();
   for(const p of x.plans){
     if(!object(p)||!id(p.id)||!array(p.points,60000)||p.points.length<2||!p.points.every((q,i)=>object(q)&&finite(q.lat)&&Math.abs(q.lat)<=90&&finite(q.lon)&&Math.abs(q.lon)<=180&&finite(q.d)&&q.d>=0&&(!i||q.d>=p.points[i-1].d))||
       !Array.isArray(p.moving)||p.moving.length!==p.points.length||!p.moving.every((m,i)=>finite(m)&&m>=0&&(!i||m>=p.moving[i-1]))||
-      !Array.isArray(p.base)||p.base.length!==p.points.length||!p.base.every(finite)||!finite(p.total)||!object(p.pace)||!array(p.stops,2000)||!array(p.surfaces,60000)||!array(p.climbs,1000)||!array(p.watts,60000))throw Error('Referencia de Analytics no válida.');
+      !Array.isArray(p.base)||p.base.length!==p.points.length||!p.base.every(finite)||!finite(p.total)||!object(p.pace)||!array(p.stops,2000)||!p.stops.every(s=>pointValid(s)&&finite(s.ms)&&typeof s.name==='string')||!array(p.surfaces,60000)||!p.surfaces.every(s=>object(s)&&finite(s.d0)&&finite(s.d1)&&['carretera','pista','sendero',''].includes(s.cls))||!array(p.climbs,1000)||!p.climbs.every(c=>object(c)&&finite(c.start)&&finite(c.end)&&typeof c.name==='string')||!array(p.watts,60000)||!p.watts.every(finite))throw Error('Referencia de Analytics no válida.');
     planIds.add(p.id);
   }
   for(const r of x.reports){
-    if(!object(r)||!id(r.id)||!planIds.has(r.planId)||!finite(r.at)||!finite(r.moving)||!finite(r.reference)||!object(r.c)||!array(r.graph,10000)||!array(r.ranges,300000)||!array(r.stopRows,300000)||!array(r.surfaceRows,10)||!array(r.sections,1000)||!array(r.warn,100))throw Error('Informe de Analytics no válido.');
+    if(!object(r)||!id(r.id)||!planIds.has(r.planId)||!finite(r.at)||!finite(r.moving)||!finite(r.reference)||!object(r.c)||!array(r.graph,10000)||!r.graph.every(q=>pointValid(q)&&(q.gap===true||finite(q.moving)&&finite(q.total)))||!array(r.ranges,300000)||!r.ranges.every(q=>object(q)&&finite(q.a)&&finite(q.b)&&q.a<=q.b)||!array(r.stopRows,300000)||!r.stopRows.every(q=>pointValid(q)&&finite(q.ms)&&finite(q.actual))||!array(r.surfaceRows,10)||!r.surfaceRows.every(q=>object(q)&&optionalNum(q,['firstD','base','watts'])&&finite(q.distance)&&finite(q.plan)&&finite(q.real))||!array(r.sections,1000)||!r.sections.every(q=>object(q)&&finite(q.start)&&finite(q.end)&&finite(q.distance)&&finite(q.plan)&&finite(q.real))||!array(r.warn,100)||!r.warn.every(w=>typeof w==='string'))throw Error('Informe de Analytics no válido.');
   }
   if(!x.calibration.every(r=>object(r)&&typeof r.key==='string'&&typeof r.id==='string'&&finite(r.ratio)&&r.ratio>=.6&&r.ratio<=1.8))throw Error('Calibración no válida.');
   return x;

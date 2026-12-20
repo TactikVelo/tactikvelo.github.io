@@ -89,3 +89,18 @@ test('la simulación de paradas es hipotética, conserva el movimiento y no incl
   assert.equal(JSON.stringify(r),before);
   assert.equal(stopScenario({...r,plannedStop:0}),null);
 });
+
+test('copia de una referencia e informe reales, con calibración y anotaciones',()=>{
+  const {plan,ride,points,args}=fixture();
+  const report=analyzeRide(plan,ride({ratio:.95}));
+  report.notes={'0':'Font d\'en Pere, "oberta"'};
+  const sample=calibrationCandidate(report,plan,{comparable:true});
+  const backup={format:'tactikvelo-backup',version:1,routes:[{id:'r',name:"Ruta d'en Pere",at:start,pts:points.map(p=>[p.lat,p.lon,p.es])}],strategies:[{id:'r',stage:'plan',start,pace:args.pace,wps:[],fuel:{bottles:[{ml:600,hc:0,na:0}],refills:[],avoid:[],tomas:null}}],plans:[plan],reports:[report],calibration:[sample]};
+  const serialized=JSON.stringify(backup);
+  assert.deepEqual(R.readProjectBackup(serialized),JSON.parse(serialized));
+  const invalid=structuredClone(backup);invalid.strategies[0].fuel.bottles[0].ml='abc';
+  assert.throws(()=>R.readProjectBackup(JSON.stringify(invalid)));
+  const invalid2=structuredClone(backup);invalid2.strategies[0].gph='1"><img src=x>';
+  assert.throws(()=>R.readProjectBackup(JSON.stringify(invalid2)));
+  assert.throws(()=>R.readProjectBackup(JSON.stringify({...backup,strategies:backup.strategies.concat(backup.strategies)})));
+});

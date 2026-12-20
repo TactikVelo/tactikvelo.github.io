@@ -200,7 +200,8 @@ async function libraryInit(){
       const p=recentPlan(r.id);if(p&&!LIB_PLANS.has(r.id)){LIB_PLANS.set(r.id,p);await libWrite('strategies',p);}
     }
     LIB_READY=true;
-    if(!S.track&&!dialog.open)renderHome();
+    if(dialog.open&&dialog.querySelector('.library-dlg'))document.getElementById('library-list').innerHTML=libraryListHtml();
+    else if(!S.track&&!dialog.open)renderHome();
   }catch{LIB_READY=false;}
 }
 function saveRouteRecord(row){
@@ -1206,7 +1207,7 @@ function libraryListHtml(){
   });
   return list.length?`<ul class="mini-list recent-list">${list.map(r=>`<li><div class="recent-info"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}${r.favorite?' · Favorita':''}${r.status?' · '+esc(r.status):''}</small></div>
     <button class="btn small recent-open" data-act="open-rec" data-id="${esc(r.id)}">Abrir</button><button class="iconbtn recent-remove" data-act="del-rec" data-id="${esc(r.id)}" aria-label="Quitar ${esc(r.name)}" title="Quitar ruta">${ic('close')}</button>
-    <details class="library-tools"><summary>Opciones</summary><div class="library-actions"><button class="btn small" data-act="lib-favorite" data-id="${esc(r.id)}" aria-pressed="${!!r.favorite}">${r.favorite?'Favorita':'Marcar favorita'}</button><button class="btn small" data-act="lib-duplicate" data-id="${esc(r.id)}">Duplicar</button><button class="btn small" data-act="lib-rename" data-id="${esc(r.id)}">Renombrar</button><select data-lib-status="${esc(r.id)}" aria-label="Estado de la ruta">${[['pendiente','Pendiente'],['competicion','Competición'],['realizada','Realizada']].map(([k,l])=>`<option value="${k}" ${(r.status||'pendiente')===k?'selected':''}>${l}</option>`).join('')}</select></div></details></li>`).join('')}</ul>`:'<p class="muted">No hay rutas que coincidan.</p>';
+    <details class="library-tools"><summary>Opciones</summary><div class="library-actions"><button class="btn small" data-act="lib-favorite" data-id="${esc(r.id)}" aria-pressed="${!!r.favorite}">${r.favorite?'Favorita':'Marcar favorita'}</button><button class="btn small" data-act="lib-duplicate" data-id="${esc(r.id)}">Duplicar</button><button class="btn small" data-act="lib-rename" data-id="${esc(r.id)}">Renombrar</button><select data-lib-status="${esc(r.id)}" aria-label="Estado de la ruta">${[['pendiente','Pendiente'],['competicion','Competición'],['realizada','Realizada']].map(([k,l])=>`<option value="${k}" ${(r.status||'pendiente')===k?'selected':''}>${l}</option>`).join('')}</select></div></details></li>`).join('')}</ul>` : '<p class="muted">'+(plans.length?'No hay rutas que coincidan.':'Aún no has planificado ninguna ruta en este dispositivo.')+'</p>';
 }
 async function exportBackup(){
   try{
@@ -1240,10 +1241,14 @@ async function importBackup(file){
   }catch(e){toast('No se pudo recuperar la copia: '+e.message,true);}
 }
 function showRecent(){
+  const openIds=[...dialog.querySelectorAll('.library-tools[open] [data-act="lib-favorite"]')].map(b=>b.dataset.id);
+  const backupOpen=!!dialog.querySelector('.library-backup[open]');
   dialog.innerHTML=`<div class="dlg library-dlg"><h3>Mis rutas <button class="linkbtn" data-act="close">Cerrar</button></h3>
     <div class="library-toolbar"><input type="search" id="lib-search" placeholder="Buscar ruta" aria-label="Buscar ruta" value="${esc(LIB_QUERY)}"><select id="lib-filter" aria-label="Filtrar rutas">${[['todas','Todas'],['favoritas','Favoritas'],['proximas','Próximas'],['competicion','Competiciones'],['realizada','Realizadas']].map(([k,l])=>`<option value="${k}" ${LIB_FILTER===k?'selected':''}>${l}</option>`).join('')}</select></div>
     <div id="library-list">${libraryListHtml()}</div>
     <details class="library-backup"><summary>Copia y recuperación</summary><p class="hint">Guarda una copia privada o recupérala en otro dispositivo. No se envía a ningún servidor.</p><div class="library-actions"><button class="btn small" data-act="backup-export">Exportar copia</button><button class="btn small" data-act="backup-import">Importar copia</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div></details></div>`;
+  for(const el of dialog.querySelectorAll('.library-tools'))if(openIds.includes(el.querySelector('[data-act="lib-favorite"]').dataset.id))el.open=true;
+  if(backupOpen)dialog.querySelector('.library-backup').open=true;
   if(!dialog.open)dialog.showModal();
 }
 // ---------- Primer menú: track, salida y ritmo ----------
@@ -5482,7 +5487,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', (e) => {
   if(e.target.id==='lib-filter'){LIB_FILTER=e.target.value;document.getElementById('library-list').innerHTML=libraryListHtml();return;}
   if(e.target.dataset.libStatus){libraryMeta(e.target.dataset.libStatus,{status:e.target.value});showRecent();return;}
-  if(e.target.id==='backup-file'){const file=e.target.files?.[0];if(file)void importBackup(file);return;}
+  if(e.target.id==='backup-file'){const file=e.target.files?.[0];e.target.value='';if(file)void importBackup(file);return;}
 
   const t = e.target;
   if (t.id === 'file' && t.files[0]) readFile(t.files[0]);
