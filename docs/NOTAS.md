@@ -467,3 +467,7 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Seis casos de regresión sintéticos nuevos, además de las pruebas existentes de Analytics y exportación. No se ha contrastado aún con FIT reales de diferentes fabricantes ni se ha añadido verificación CRC.
 - Race Display: cambio limitado a la importación posterior de actividades en Analytics; no cambia el protocolo TV1/TD1, la vista previa ni el firmware. La validación física de la beta Garmin sigue pendiente.
 - Sincronización privada: sin cambios, permanece desactivada. No modifica datos guardados ni publica en las tiendas.
+
+## v49 · Recuperación de nube
+- La recuperación requiere una confirmación vinculada a la revisión y generación remota; no pierde metadatos por cerrar el diálogo ni antes de completar la escritura. El resto de registros se combina; los conflictos se muestran.
+- Race Display no cambia. Sincronización pública pendiente de validar SMTP de producción.

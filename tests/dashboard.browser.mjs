@@ -964,6 +964,21 @@ try {
   await cb.p.getByRole('status').filter({hasText:'Copia de nube eliminada.'}).waitFor();
   assert.equal(cloudRow,null);
   assert.equal((await stored()).length,1);
+  // El otro navegador detecta la eliminación sin perder datos, incluso al cerrar el menú.
+  await ca.p.locator('[data-act="cloud-sync"]').click();
+  await ca.p.getByRole('status').filter({hasText:'La copia de nube fue eliminada o recreada.'}).waitFor();
+  assert.equal(cloudRow,null);
+  await ca.p.locator('#dialog [data-act="recent"]').click();
+  await ca.p.locator('#dialog [data-act="cloud-open"]').click();
+  await ca.p.getByRole('button',{name:'Recuperar copia de nube'}).waitFor();
+  assert.equal(cloudRow,null);
+  await syncNow(ca.p);
+  assert.equal(cloudRow.snapshot.routes.length,1);
+  assert.equal(cloudRow.snapshot.routes[0].name,'Edición móvil');
+  await ca.p.locator('[data-act="cloud-pause"]').click();
+  await ca.p.locator('[data-act="cloud-erase"]').click();
+  await ca.p.getByRole('status').filter({hasText:'Copia de nube eliminada.'}).waitFor();
+  assert.equal(cloudRow,null);
   assert.deepEqual(cloudErrors,[]);
   await ca.ctx.close();await cb.ctx.close();
   console.log('Sincronización: consentimiento, transferencia y conflicto comprobados con servidor simulado.');

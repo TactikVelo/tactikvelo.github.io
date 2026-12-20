@@ -1,4 +1,4 @@
-# Sincronización privada opcional (v48)
+# Sincronización privada opcional (v49)
 
 La biblioteca conserva su funcionamiento completamente local. El módulo de nube
 está desactivado (`SUPABASE_SYNC.enabled=false`) hasta verificar el acceso por correo. El proyecto y sus políticas ya se han comprobado.
@@ -9,7 +9,7 @@ está desactivado (`SUPABASE_SYNC.enabled=false`) hasta verificar el acceso por 
 - Migración `tactikvelo_sync_v1` aplicada; cuatro políticas RLS; comprobación SQL de dos cuentas y acceso anónimo superada con rollback. El piloto real completó creación, actualización y eliminación de una copia ficticia; quedan cero copias.
 - Asesores de seguridad y rendimiento sin avisos en el momento de la comprobación.
 - La URL y la clave publicable están configuradas; Correo, OTP de ocho cifras y transporte autenticado real verificados.
-- No activar hasta completar las pruebas restantes.
+- No activar el servicio público hasta validar el correo de producción y las pruebas restantes.
 
 ## Activación (lista de verificación)
 
@@ -26,7 +26,7 @@ está desactivado (`SUPABASE_SYNC.enabled=false`) hasta verificar el acceso por 
 4. [Hecho] En `config.js`, configurar únicamente la URL HTTPS del proyecto y la
    clave pública `sb_publishable_...`. Nunca utilizar claves secretas ni
    service-role en el cliente.
-5. [Transporte real verificado; interfaz integrada pendiente] Probar en dos perfiles de navegador con rutas de ejemplo: registro,
+5. [Transporte real verificado; el usuario confirma transferencia de ejemplo en piloto integrado v48] Probar en dos perfiles de navegador con rutas de ejemplo: registro,
    sincronización explícita, edición simultánea, eliminación, reimportación
    y pausa. Solo después cambiar `enabled` a `true` y publicar la configuración. No transferir datos de
    usuarios reales como parte de las pruebas.
@@ -63,3 +63,8 @@ real exige validar RLS, autenticación, correo y configuración del proyecto.
 - El despliegue aislado con `pilot:true` solo permite cuentas existentes y la ruta de ejemplo con ID fijo; bloquea copias con otros registros, planes, informes o calibración. No se habilita el modo piloto en producción.
 - El botón de renovación solo aparece en el piloto; fuerza la renovación de sesión y prueba una lectura autenticada.
 - Race Display no cambia: misma vista previa, TV1/TD1 y firmware.
+
+## v49 · Recuperación segura
+- La recuperación de una copia remota eliminada o recreada no depende del texto de estado. Se confirma la versión remota observada; si cambia, se vuelve a pedir revisión. Los metadatos de la sincronización se mantienen hasta completar la nueva sincronización. Se prueba el cierre y reapertura del diálogo.
+- Configuración pública aún desactivada: falta confirmar SMTP propio y entrega a cuentas ajenas al equipo Supabase, y verificar la renovación real por separado. Tras el piloto se observaron cero copias en la tabla. El usuario confirmó la transferencia de la ruta de ejemplo.
+- Race Display: sin cambios de pantalla, protocolo ni código Connect IQ.
