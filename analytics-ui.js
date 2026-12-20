@@ -61,6 +61,13 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   }
   dialog.addEventListener('close',()=>{if(dialog.open&&dialog.querySelector('.analytics-dlg'))return;active=false;seq++;});
   async function savePlan(p){try{if(!await db.get('plans',p.id))await db.put('plans',p);return true;}catch{notify('No se pudo guardar la referencia de Analytics. El archivo sigue disponible.',true);return false;}}
+  async function saveComparison(plan,report){
+    // No sustituir un informe ya guardado con otra referencia.
+    if(await db.get('reports',report.id))return false;
+    if(!await savePlan(plan))throw Error('Referencia sin guardar');
+    await db.put('reports',report);
+    homeRefresh();return true;
+  }
   async function history(){
     try{return (await db.all('reports')).sort((a,b)=>b.at-a.at);}catch{return [];}
   }
@@ -248,5 +255,5 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       try{await noteWrites;await db.remove('reports',report.id);homeRefresh();await open(plan?.id||null);}catch(e){notify(e.message,true);}
     }
   });
-  return {open,history,savePlan,legacy,openReport:async id=>{active=true;await selectReport(id);}};
+  return {open,history,savePlan,saveComparison,legacy,openReport:async id=>{active=true;await selectReport(id);}};
 }

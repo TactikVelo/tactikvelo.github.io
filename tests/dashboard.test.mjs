@@ -271,7 +271,7 @@ test('Salida: todas las filas tienen el mismo contenedor de valor, incluso si ha
 
 test('Registro: explica comparabilidad, valida la actividad y confirma el guardado sin duplicados',()=>{
   const {S,api}=dashboard(), X={c:{coverage:1,offFrac:0,warn:[],planMoving:3600000,realMoving:3672000,t0:Date.UTC(2026,0,1)},baselinePace:{...S.pace},head:null,group:false,comparable:false};
-  X.calibrationPlan={calibrationModel:2,pace:X.baselinePace,source:'guardado',start:X.c.t0};
+  X.calibrationPlan={calibrationModel:3,pace:X.baselinePace,source:'guardado',start:X.c.t0};
   X.calibrationReport={c:X.c,unknown:0};
   S.cmp=X;
   assert.match(api.timeRegistration(X).reason,/Confirma/);
@@ -315,7 +315,7 @@ test('Analytics: tres actividades iguales al horario con viento no alteran la cu
   for(let n=0;n<3;n++){
     forecastFixture(api,day+n*86400000,{speed:10,direction:0});
     const p=api.analyticsPlan();
-    assert.equal(p.calibrationModel,2);
+    assert.equal(p.calibrationModel,3);
     const ride=S.track.points.map((q,i)=>({...q,t:S.start+Math.round(S.tl.t[i])}));
     const report=analyzeRide(p,ride);
     const sample=calibrationCandidate(report,p,{comparable:true});
@@ -328,4 +328,17 @@ test('Analytics: tres actividades iguales al horario con viento no alteran la cu
   assert.ok(Math.abs(R.timeCalibration(rows,S.pace).factor-1)<.00001);
   const legacy=rows.map(r=>({...r,key:JSON.stringify(JSON.parse(r.key).slice(1))}));
   assert.equal(R.timeCalibration(legacy,S.pace).n,0);
+});
+
+test('Próximos días: no recomienda una hora que el veredicto diario rechaza',()=>{
+  const {api,S}=dashboard(),d=new Date(Date.now()+86400000*2);d.setHours(0,0,0,0);
+  const day=+d;
+  forecastFixture(api,day,{speed:8,direction:90,storm:true});
+  const offsets=S.samples.map(q=>R.timeAt(S.track.points,S.tlSlow.t,q.d));
+  const run=()=>R.bestDays(S.wx,S.samples,offsets,S.tlSlow.total,[day],{now:day-86400000,step:3600000,evaluate:st=>api.departureCandidate(st,S.samples,S.wx)})[0];
+  const weekly=run();
+  assert.ok(!weekly.none);
+  assert.equal(api.departureCandidate(weekly.st).verdict.level,'go');
+  for(const w of S.wx)w.hourly.weather_code.fill(96);
+  assert.equal(run().none,true);
 });

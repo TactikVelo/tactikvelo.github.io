@@ -68,21 +68,8 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   const ride=validateRide(input), p=plan.points, total=p.at(-1).d, elapsed=ride.at(-1).t-ride[0].t;
   const m=matchRide(p,ride), idx=new Map(ride.map((r,i)=>[r.t,i])), flags=stationary(ride);
   if(m.pts.length<10)throw Error('No se ha reconocido el recorrido. Comprueba el sentido y la versión del plan.');
-  // Ajusta la posición al segmento contiguo al punto reconocido. Evita la
-  // cuantización del GPS a los puntos del GPX, conservando el avance monótono.
-  const projected=[]; let cursor=0,lastD=0;
-  for(const q of m.pts){
-    while(cursor+1<p.length&&p[cursor+1].d<=q.d)cursor++;
-    const kx=111320*Math.cos(q.lat*Math.PI/180),ky=110540;
-    let best={d:q.d,e:Infinity};
-    for(let i=Math.max(0,cursor-1);i<=Math.min(p.length-2,cursor+1);i++){
-      const a=p[i],b=p[i+1],x=(b.lon-a.lon)*kx,y=(b.lat-a.lat)*ky;
-      const f=Math.max(0,Math.min(1,((q.lon-a.lon)*kx*x+(q.lat-a.lat)*ky*y)/(x*x+y*y||1)));
-      const e=Math.hypot((q.lon-a.lon)*kx-f*x,(q.lat-a.lat)*ky-f*y);
-      if(e<best.e)best={e,d:a.d+(b.d-a.d)*f};
-    }
-    const d=Math.min(total,Math.max(lastD,best.d)); projected.push({...q,d});lastD=d;
-  }
+  // matchRide proyecta ya sobre el segmento, con continuidad de recorrido.
+  const projected=m.pts;
   let moving=0,stopped=0,reference=0,base=0,distance=0,knownMs=0,wSum=0,wTime=0;
   const intervals=[],pauses=[],ranges=[],series=[],plannedStops=new Set();
   const offFrac=m.off/m.n;
@@ -167,7 +154,7 @@ export function stopScenario(report){
   return {recorded,simulated,difference:simulated-(report.reference+report.plannedStop)};
 }
 export function calibrationCandidate(report,plan,{comparable=false,group=false}={}){
-  if(plan.calibrationModel!==2||plan.source==='reconstruido'||report.unknown>0||plan.head>15)return null;
+  if(plan.calibrationModel!==3||plan.source==='reconstruido'||report.unknown>0||plan.head>15)return null;
   // La previsión congelada corresponde a un horario concreto.
   if(!Number.isFinite(plan.start)||!Number.isFinite(report.c?.t0)||Math.abs(report.c.t0-plan.start)>30*60000)return null;
   return timeCalibrationSample(report.c,plan.pace,{comparable,group});

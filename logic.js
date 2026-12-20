@@ -1212,7 +1212,7 @@ export const reliability = (daysAhead) => (daysAhead <= 2 ? 'fiable' : daysAhead
  * (ms desde la salida hasta cada punto). Devuelve por día { day, st, score, tmin, tmax, headShare, meanHead,
  * maxWind, rain, code, reliability } o { day, none: true } si no hay previsión para ese día.
  */
-export function bestDays(json, samples, offsets, total, dayStarts, { now = Date.now(), step = 1800000 } = {}) {
+export function bestDays(json, samples, offsets, total, dayStarts, { now = Date.now(), step = 1800000, evaluate = null } = {}) {
   const list = Array.isArray(json) ? json : [json];
   const h0 = list[0]?.hourly, daily = list[0]?.daily;
   if (!h0?.time?.length) return dayStarts.map((day) => ({ day, none: true }));
@@ -1220,15 +1220,27 @@ export function bestDays(json, samples, offsets, total, dayStarts, { now = Date.
   return dayStarts.map((day, k) => {
     const rise = daily?.sunrise?.map((t) => t * 1000).find((t) => t >= day && t < day + 86400000);
     const set = daily?.sunset?.map((t) => t * 1000).find((t) => t >= day && t < day + 86400000);
-    let best = null;
+    let best = null; const candidates=[];
     for (let st = Math.max(day, Math.ceil((now + 1800000) / step) * step); st < day + 86400000; st += step) {
-      if (st < first || st + total > last) continue;
+      if (st < first || st + total > last || (evaluate && rise && st<rise)) continue;
       const wx = weatherAlong(samples, offsets.map((o) => st + o), json).filter((w) => w.wind !== undefined);
       if (!wx.length) continue;
       const dark = rise && set ? Math.max(0, rise - st) / 60000 + Math.max(0, st + total - set) / 60000 : 0;
       const temps = wx.map((w) => w.temp), tmin = Math.min(...temps), tmax = Math.max(...temps);
       const score = dayScore(wx, dark, tmin, tmax);
-      if (!best || score < best.score) best = { st, score, wx, tmin, tmax, dark };
+      if(evaluate)candidates.push({st,score});
+      else if (!best || score < best.score) best = { st, score, wx, tmin, tmax, dark };
+    }
+    if(evaluate){
+      let accepted=0;
+      for(const c of candidates.sort((a,b)=>a.score-b.score)){
+        const v=evaluate(c.st);
+        if(!v?.valid||v.verdict?.level!=='go'||c.st+v.slow>last||!v.wx?.length)continue;
+        const wx=v.wx,tmin=Math.min(...wx.map(w=>w.temp)),tmax=Math.max(...wx.map(w=>w.temp)),dark=v.dark;
+        const score=dayScore(wx,dark,tmin,tmax);
+        if(!best||score<best.score)best={st:c.st,score,wx,tmin,tmax,dark};
+        if(++accepted>=3)break;
+      }
     }
     if (!best) return { day, none: true };
     const { wx } = best;
@@ -1236,6 +1248,34 @@ export function bestDays(json, samples, offsets, total, dayStarts, { now = Date.
       headShare: wx.filter((w) => w.rel.kind === 'cara').length / wx.length, meanHead: wx.reduce((a, w) => a + Math.max(0, w.rel.head), 0) / wx.length,
       darkMin: best.dark, maxWind: Math.max(...wx.map((w) => w.wind)), rain: Math.max(...wx.map((w) => w.rainProb ?? 0)), code: wx.reduce((c, w) => (w.code > c ? w.code : c), 0), reliability: reliability(k) };
   });
+}
+
+/** Al cambiar de tramo se conservan los puntos que quedan fuera y se recuperan
+ * sin sobreescribir las ediciones efectuadas dentro del tramo activo. */
+export function moveRangeSettings({wps=[],fuel=null,archive=null}, oldOffset, newOffset, newLength) {
+  const hidden=archive||{}, next={};
+  const move=(active,outside,allowZero=true)=>{
+    const all=[...(outside||[]),...active.map(w=>({...w,d:w.d+oldOffset}))], visible=[], kept=[];
+    for(const w of all){
+      const d=w.d-newOffset;
+      if(d>=0&&(allowZero||d>0)&&d<=newLength+1e-6)visible.push({...w,d:Math.min(d,newLength)});
+      else kept.push(w);
+    }
+    visible.sort((a,b)=>a.d-b.d);return [visible,kept];
+  };
+  [wps,next.wps]=move(wps,hidden.wps);
+  if(fuel){
+    let refills,avoid;
+    [refills,next.refills]=move((fuel.refills||[]).filter(w=>Number.isFinite(w.d)).map(({ms,...w})=>w),hidden.refills,false);
+    [avoid,next.avoid]=move((fuel.avoid||[]).map(d=>({d})),hidden.avoid);
+    fuel={...fuel,refills,avoid:avoid.map(w=>w.d),tomas:null,bottles:(fuel.bottles||[]).map(b=>{
+      const abs=b.pick?b.pick.d+oldOffset:b.rangePick;
+      if(!Number.isFinite(abs))return {...b};
+      const {pick,rangePick,...rest}=b,d=abs-newOffset;
+      return d>0&&d<=newLength+1e-6?{...rest,pick:{d:Math.min(d,newLength)}}:{...rest,rangePick:abs};
+    })};
+  }
+  return {wps,fuel,archive:next};
 }
 
 // ---------- Enlace del plan (sin servidor) ----------
@@ -1285,6 +1325,7 @@ export const LINK_MAX_CHARS = 12000, LINK_INFLATED_MAX = 200000;
  */
 export async function encodePlan(plan, points, { max = 250 } = {}) {
   const idx = simplifyRoute(points, max), head = new TextEncoder().encode(JSON.stringify({ v: 1, ...plan, dist: Math.round(points[points.length - 1].d) })); // dist: la ruta simplificada es más corta; sirve para reescalar el tramo y los avisos
+  if(head.length>6000||idx.length>5000)throw new Error('El plan supera el tamaño admitido por el enlace');
   const out = []; putVar(out, head.length); for (const b of head) out.push(b);
   putVar(out, idx.length);
   let pl = 0, po = 0, pe = 0;
@@ -1293,8 +1334,9 @@ export async function encodePlan(plan, points, { max = 250 } = {}) {
     putVar(out, zz(la - pl)); putVar(out, zz(lo - po)); putVar(out, zz(el - pe)); pl = la; po = lo; pe = el;
   }
   const raw = Uint8Array.from(out);
-  if (typeof CompressionStream === 'function') return `z${b64u(await pipe(raw, new CompressionStream('deflate-raw')))}`;
-  return `r${b64u(raw)}`;
+  const code = typeof CompressionStream === 'function' ? `z${b64u(await pipe(raw, new CompressionStream('deflate-raw')))}` : `r${b64u(raw)}`;
+  if(code.length>LINK_MAX_CHARS)throw new Error('El enlace supera el tamaño admitido; exporta el archivo en su lugar');
+  return code;
 }
 /**
  * Lee el código de un enlace. Todo lo que llega se comprueba y se acota (es de otra persona): como mucho 12.000
@@ -1333,11 +1375,18 @@ export async function decodePlan(code) {
   const sc = typeof head.dist === 'number' && head.dist >= 200 && head.dist < 3e6 ? total / head.dist : 1; // de la distancia de la ruta real a la de la simplificada
   const range = Array.isArray(head.range) && head.range.length === 2 && head.range.every((x) => typeof x === 'number' && Number.isFinite(x)) && head.range[0] >= 0 && head.range[1] > head.range[0] && head.range[1] * sc <= total * 1.05 + 100 ? [head.range[0] * sc, Math.min(head.range[1] * sc, total)] : null;
   const wps = (Array.isArray(head.wps) ? head.wps : []).slice(0, 40).filter((w) => w && typeof w.d === 'number' && Number.isFinite(w.d) && w.d >= 0 && w.d * sc <= total * 1.05 + 100)
-    .map((w) => ({ d: Math.min(w.d * sc, total), type: str(w.type, 12) || 'otro', name: str(w.name, 15) || 'Aviso',
-      ...(['no', 'mio', 'suyo', 'trae'].includes(w.food) ? { food: w.food } : {}), ...(w.food === 'trae' ? { bring: cleanBring(w.bring) } : {}), ...(typeof w.stop === 'number' && w.stop > 0 && w.stop <= 180 ? { stop: Math.round(w.stop) } : {}), ...(w.water === false ? { water: false } : {}) }));
+    .map((w) => ({ d: Math.min(w.d * sc, total), type: w.poi&&!['water','service'].includes(w.poi.category)?'otro':str(w.type, 12) || 'otro', name: str(w.name, 60) || 'Aviso',
+      ...(['no', 'mio', 'suyo', 'trae'].includes(w.food) ? { food: w.food } : {}), ...(w.food === 'trae' ? { bring: cleanBring(w.bring) } : {}), ...(typeof w.stop === 'number' && w.stop > 0 && w.stop <= 180 ? { stop: Math.round(w.stop) } : {}), ...(w.water === false ? { water: false } : {}), ...(w.poi && ['water','service'].includes(w.poi.category) ? {poi:{
+        category:w.poi.category,id:str(w.poi.id,40),key:w.poi.category+':'+str(w.poi.id,40),kind:str(w.poi.kind,40),
+        lat:num(w.poi.lat,-90,90,null),lon:num(w.poi.lon,-180,180,null),off:num(w.poi.off,0,5000,0),hours:str(w.poi.hours,160),unsure:!!w.poi.unsure
+      }} : {}) }));
+  const f=head.fuel||{}, officialOnly=f.officialOnly===true;
+  const length=range?range[1]-range[0]:total;
+  const refills=(Array.isArray(f.refills)?f.refills:[]).slice(0,40).filter(r=>r&&Number.isFinite(r.d)&&r.d>0&&r.d*sc<=length+100).map(r=>({d:Math.min(length,r.d*sc),font:str(r.font,60)}));
+  const fuel={officialOnly,refills,drinkMode:f.drinkMode==='manual'||refills.length?'manual':'smart'};
   const cnames = {};
   for (const [k, v] of Object.entries(head.cnames && typeof head.cnames === 'object' ? head.cnames : {}).slice(0, 12)) if (/^-?\d{1,3}\.\d{1,6},-?\d{1,3}\.\d{1,6}$/.test(k) && typeof v === 'string') cnames[k] = str(v, 40);
-  return { name: str(head.name, 60) || 'Ruta compartida', start: num(head.start, 0, 4e12, Date.now() + 86400000), pace, range, wps, cnames, points: pts, km: total / 1000 };
+  return { name: str(head.name, 60) || 'Ruta compartida', start: num(head.start, 0, 4e12, Date.now() + 86400000), pace, range, wps, cnames, fuel, feeding:head.feeding===true||officialOnly, points: pts, km: total / 1000 };
 }
 
 // ---------- Comparar lo previsto con lo real ----------
@@ -1421,33 +1470,31 @@ export function matchRide(points, ride, { maxOff = 150 } = {}) {
   const kx = 111320 * Math.cos(rad(points[0].lat)), ky = 110540, total = points[points.length - 1].d;
   const px = points.map((q) => q.lon * kx), py = points.map((q) => q.lat * ky);
   const pts = []; let lastD = null, lastT = 0, miss = 0, off = 0;
-  const nearest = (x, y, i0, i1) => { let bi = -1, bd = Infinity; for (let i = i0; i <= i1; i++) { const dd = (px[i] - x) ** 2 + (py[i] - y) ** 2; if (dd < bd) { bd = dd; bi = i; } } return [bi, Math.sqrt(bd)]; };
+  const project = (x,y,i) => {
+    const vx=px[i+1]-px[i], vy=py[i+1]-py[i];
+    const f=Math.max(0,Math.min(1,((x-px[i])*vx+(y-py[i])*vy)/(vx*vx+vy*vy||1)));
+    return {d:points[i].d+(points[i+1].d-points[i].d)*f, e:Math.hypot(x-px[i]-vx*f,y-py[i]-vy*f)};
+  };
   for (const r of ride) {
-    const x = r.lon * kx, y = r.lat * ky;
-    let bi, bd;
-    if (lastD === null) {
-      bi = -1; bd = Infinity;
-      for (let i = 0; i < points.length; i++) { const dd = Math.hypot(px[i] - x, py[i] - y); if (dd <= maxOff) { bi = i; bd = dd; break; } } // la primera vez que pasa a menos de 150 m: la salida
-    } else {
-      const dt = Math.min(120, Math.max(1, (r.t - lastT) / 1000)), a = indexAt(points, Math.max(0, lastD - 100));
-      const wide = miss >= 8;
-      const b = Math.max(a, indexAt(points, wide ? total : Math.min(total, lastD + 30 * dt + 300)));
-      [bi, bd] = nearest(x, y, a, b);
-      // en una ida y vuelta la vuelta pasa por la misma carretera: se queda con el primer punto que casa, no con el más cercano de toda la ventana
-      if (bi >= 0 && bd <= maxOff) {
-        const lim = (Math.min(maxOff, bd + 20)) ** 2;
-        for (let i = a; i <= b; i++) if ((px[i] - x) ** 2 + (py[i] - y) ** 2 <= lim) { bi = i; break; }
-      }
+    const x=r.lon*kx,y=r.lat*ky;
+    const dt=Math.min(120,Math.max(1,(r.t-lastT)/1000));
+    const a=lastD===null?0:Math.max(0,indexAt(points,Math.max(0,lastD-100))-1);
+    const b=lastD===null||miss>=8?points.length-2:Math.min(points.length-2,indexAt(points,Math.min(total,lastD+30*dt+300)));
+    let best=null;
+    for(let i=a;i<=b;i++){
+      const q=project(x,y,i);
+      if(q.e>maxOff || (lastD!==null && (q.d<lastD-100 || (miss<8&&q.d>lastD+30*dt+300)))) continue;
+      // En cruces/ida y vuelta se prefiere el primer tramo si los errores son similares.
+      if(!best||q.e<best.e-3)best=q;
     }
-    if (bi < 0 || bd > maxOff) {
-      off++; miss++;
-      if (pts.length < 3) { pts.length = 0; lastD = null; } // el «inicio» era un cruce casual con otro tramo: se vuelve a buscar la salida
+    if(!best){
+      off++;miss++;
+      if(pts.length<3){pts.length=0;lastD=null;}
       continue;
     }
-    miss = 0;
-    const d = lastD === null ? points[bi].d : Math.max(lastD, points[bi].d);
-    lastD = d; lastT = r.t;
-    pts.push({ d, t: r.t, w: r.w, lat: r.lat, lon: r.lon });
+    miss=0;const d=lastD===null?best.d:Math.max(lastD,best.d);
+    lastD=d;lastT=r.t;
+    pts.push({d,t:r.t,w:r.w,lat:r.lat,lon:r.lon});
   }
   return { pts, off, n: ride.length };
 }
@@ -1528,7 +1575,7 @@ export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeF
   const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
   const d = p.drift && p.drift.on ? p.drift : null;
   return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
-    timeFactor, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares } } : {}),
+    timeFactor, smoothPower: true, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares } } : {}),
     drift: d ? { f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
 }
 /** Horquilla: solo se escala la marcha; las paradas se suman exactamente una vez. */
@@ -1556,7 +1603,27 @@ export function conservativeTimeline(tl, range) {
     t[i]=tl.t[i]+(f-1)*(tl.movingAt?.[i] ?? (tl.t[i]-stopped));
   }
   if (dw.length) t.dw = dw.map(w=>({...w}));
-  return { ...tl, t, moving: tl.moving*f, total: range.slowTotalMs, ...(tl.movingAt ? { movingAt: tl.movingAt.map(ms => ms*f) } : {}) };
+  return { ...tl, t, moving: tl.moving*f, total: range.slowTotalMs, ...(tl.seg ? {seg:{...tl.seg,dt:tl.seg.dt.map(ms=>ms*f)}} : {}), ...(tl.movingAt ? { movingAt: tl.movingAt.map(ms => ms*f) } : {}) };
+}
+
+/**
+ * Calcula cada escenario con su propio reloj meteorológico. El conservador
+ * mantiene como mínimo el margen de cada tramo central y conserva las paradas.
+ */
+export function predictScenarios(points, pace, { dwells = [], surfaces, timeFactor = 1, samples = [], response = null, start = 0 } = {}) {
+  const etas = tl => samples.map(q => start + timeAt(points, tl.t, q.d));
+  const along = e => response ? weatherAlong(samples, e, response) : null;
+  const opts = () => paceTimeline(pace, dwells, { surfaces, timeFactor, envAt: response ? airEnv(samples, response, start) : null });
+  const tl = timeline(points, opts()), e = etas(tl), a = along(e);
+  let range = paceRange(tl, pace.terrain, a || []), factor = range.slowFactor;
+  const calc = () => response ? timeline(points, { ...opts(), scenarioFactor: factor, minimumSegmentMs: tl.seg.dt.map(ms => ms * factor) }) : conservativeTimeline(tl, range);
+  let slow = calc(), se = etas(slow), sa = along(se);
+  const extra = paceRange(tl, pace.terrain, [...(a || []), ...(sa || [])]);
+  if (extra.weatherExtra > range.weatherExtra) {
+    range = extra; factor = range.slowFactor; slow = calc(); se = etas(slow); sa = along(se);
+  }
+  range = { ...range, slowTotalMs: slow.total, slowTimeSec: slow.moving / 1000, slowFactor: slow.moving / Math.max(1, tl.moving) };
+  return { tl, e, a, range, slow, se, sa };
 }
 
 /** Densidad del aire (kg/m³) a la altitud `ele` (m) y la temperatura `tempC`; sin temperatura, la de la atmósfera estándar. */
@@ -2819,7 +2886,7 @@ export function startReasons(a, b) {
 // Calibración del tiempo, independiente de la estimación de FTP.
 export function timeCalibrationKey(pace) {
   const w = paceWatts(pace);
-  return JSON.stringify([2,pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null]);
+  return JSON.stringify([3,pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null]);
 }
 export function timeCalibrationSample(c, pace, { group=false, comparable=false } = {}) {
   if (group || !comparable || c.warn?.length || c.coverage < .9 || c.offFrac > .1 ||
