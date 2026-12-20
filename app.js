@@ -13,6 +13,10 @@ import { buildCheatSheet } from './chuleta.js';
 import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
+// Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
+const APP_VERSION = 'v37';
+const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
+document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
 const dialog = document.getElementById('dialog');
 dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
@@ -4450,7 +4454,7 @@ function menuCalibrationHtml() {
 }
 function menuHtml() {
   const act = (a,t,i,extra='',cls='') => `<button type="button" class="mi ${cls}" data-act="${a}" ${extra}><span>${t}</span>${ic(i)}</button>`;
-  return `<div class="menu-top"><button type="button" class="brandbtn" data-act="menu-close" aria-label="Cerrar el menú"><span class="burger x" aria-hidden="true"><i></i><i></i><i></i></span><img class="mark" src="icons/mark.svg" alt=""><span class="word">TACTIK<b>VELO</b></span></button></div>
+  return `<div class="menu-top"><button type="button" class="brandbtn" data-act="menu-close" aria-label="Cerrar el menú"><span class="burger x" aria-hidden="true"><i></i><i></i><i></i></span><img class="mark" src="icons/mark.svg" alt=""><span class="word">TACTIK<b>VELO</b></span></button>${versionHtml()}</div>
     <div class="menu-actions"><div class="mh">Acciones</div>
     ${act('er-open','En ruta','navmenu')}
     ${act('qv-open','Vista rápida','eyemenu')}

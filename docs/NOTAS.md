@@ -430,3 +430,6 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - El retorno muestra la componente longitudinal media ponderada por distancia de los últimos 25 km (ruta entera si es más corta), interpolada a las horas de paso centrales, con las pausas incluidas. Datos faltantes o fuera del horizonte: sin datos, no calma.
 - El modo oficial, guardado por ruta, usa solo waypoints oficiales sin origen OSM para abastecimiento y pausas. Los objetivos configurados y la capacidad se pueden editar; el presupuesto de líquido y HC se calcula por tramos con el tiempo conservador. Un oficial sin agua no reinicia el presupuesto de líquido. Desactivar el modo recupera los ajustes automáticos/manuales anteriores.
 - El resumen WhatsApp es independiente de la ficha con mapa. Genera PNG de 1080×1350; si hay más de 18 recargas explícitas, se crean varias fichas numeradas sin perder ninguna parada. Comparte con el selector de archivos del móvil o descarga PNG. No envía nada automáticamente.
+
+## v37 · Versión de la aplicación visible
+- La cabecera de Inicio (también en la pantalla de preparación) y la cabecera del menú del plan muestran la versión del código JavaScript cargado, en monoespaciado discreto y sin añadir otra fila al dashboard. La caché sin conexión usa la misma numeración; debe incrementarse junto a APP_VERSION en cada nueva entrega.

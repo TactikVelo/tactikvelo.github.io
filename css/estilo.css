@@ -1679,3 +1679,8 @@ main:has(>.hub) { max-width: 1080px; }
 .off-leg b:not(:first-child),.off-leg-head span:not(:first-child){text-align:right}
 .off-leg.off-deficit{background:var(--warn-bg)}
 .whatsapp-summary-btn{border:1px solid var(--navy);border-radius:0;margin-top:.5rem;font:700 .9rem var(--font-display)}
+
+/* Versión del código realmente cargado, visible al abrir Inicio o el menú del plan. */
+.brandstatic { width:100%; min-width:0; }
+.app-version { margin-left:auto; flex:none; white-space:nowrap; color:var(--muted); font:600 .72rem/1.2 var(--mono); letter-spacing:0; }
+.menu-top > .app-version { align-self:center; }

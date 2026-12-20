@@ -18,6 +18,7 @@ const server = createServer(async (req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin = 'http://127.0.0.1:'+server.address().port;
+const appVersion=(await readFile(resolve(root,'app.js'),'utf8')).match(/const APP_VERSION = '(v[0-9]+)'/)[1];
 let browser;
 try {
   browser = await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'}),headless:true});
@@ -29,6 +30,10 @@ try {
     await page.goto(origin);
     const welcome=page.locator('.welcome');
     await welcome.locator('#welcome-title').waitFor();
+    const homeVersion=page.locator('header.top .app-version');
+    assert.ok(await homeVersion.isVisible());
+    assert.equal(await homeVersion.textContent(),appVersion);
+    assert.ok(await homeVersion.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
     assert.equal(await welcome.locator('.welcome-resume').count(),0);
     assert.ok(await welcome.locator('[data-act="file"]').isVisible());
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('h2').scrollWidth<=el.querySelector('h2').clientWidth+1));
@@ -89,6 +94,9 @@ try {
     await page.locator('#menubtn').click();
     const menu=page.locator('#menu');
     assert.ok(await menu.isVisible());
+    assert.ok(!await homeVersion.isVisible());
+    assert.ok(await menu.locator('.app-version').isVisible());
+    assert.equal(await menu.locator('.app-version').textContent(),appVersion);
     assert.equal(await menu.getByText('Ir a',{exact:true}).count(),0);
     assert.equal(await menu.locator('.menu-actions .mi').count(),7);
     assert.ok(await menu.locator('[data-act="fit"]').isVisible());
