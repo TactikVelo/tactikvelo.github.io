@@ -135,3 +135,90 @@ function raceDisplayTiers(logger as Test.Logger) as Boolean {
     Test.assertEqual(2,RaceView.displayTier(250,380));
     return true;
 }
+
+// El tiempo activo excluye la pausa. El contador de NP sí conserva
+// las ventanas válidas y las muestras anteriores a una pausa real.
+(:test)
+function racePowerWindows(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    v.onTimerStart();
+    for(var i=1;i<=29;i++){v.sampleTimedPower(200,60000+i*1000,i*1000);}
+    Test.assertEqual(0,v.npWindows);
+    v.onTimerPause();
+    v.sampleTimedPower(null,100000,29000);
+    v.onTimerResume();
+    v.sampleTimedPower(200,101000,30000);
+    Test.assertEqual(1,v.npWindows);
+    Test.assert(v.actual==null && !v.npIncomplete);
+    for(var j=31;j<=599;j++){v.sampleTimedPower(200,71000+j*1000,j*1000);}
+    Test.assertEqual(570,v.npWindows);
+    Test.assertEqual("--",v.normalizedPower());
+    v.sampleTimedPower(200,671000,600000);
+    Test.assertEqual("200",v.normalizedPower());
+    // Un callback duplicado no añade una muestra extra.
+    v.sampleTimedPower(400,671010,600000);
+    Test.assertEqual(571,v.npWindows);
+    v.sampleTimedPower(null,672000,601000);
+    Test.assert(v.npIncomplete && v.actual==null);
+    Test.assertEqual("--",v.normalizedPower());
+    for(var k=602;k<=630;k++){v.sampleTimedPower(200,71000+k*1000,k*1000);}
+    Test.assertEqual("--",v.normalizedPower());
+    v.sampleTimedPower(200,702000,631000);
+    Test.assertEqual(572,v.npWindows);
+    Test.assertEqual("200",v.normalizedPower());
+    Test.assert(v.npIncomplete);
+    v.onTimerReset();
+    Test.assert(!v.npIncomplete && v.npWindows==0 && v.npSize==0);
+    return true;
+}
+
+(:test)
+function raceZeroAndGap(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    v.onTimerStart();
+    for(var i=1;i<=600;i++){v.samplePower(0,i*1000);}
+    Test.assertEqual("0",v.normalizedPower());
+    Test.assert(!v.npIncomplete);
+    v.samplePower(100,604000);
+    Test.assert(v.npIncomplete && v.npSize==1 && v.actual==null);
+    Test.assertEqual("--",v.normalizedPower());
+    v.onTimerReset();
+    v.onTimerStart();
+    v.samplePower(100,10000);
+    Test.assert(v.npIncomplete && v.npSize==1);
+    return true;
+}
+
+(:test)
+function raceDistanceAndFonts(logger as Test.Logger) as Boolean {
+    Test.assertEqual("0 m",RaceView.formatDistance(-1));
+    Test.assertEqual("1 m",RaceView.formatDistance(1.0));
+    Test.assertEqual("999 m",RaceView.formatDistance(999));
+    Test.assertEqual("1.0 km",RaceView.formatDistance(1000));
+    Test.assertEqual("8.6 km",RaceView.formatDistance(8600.0));
+    Test.assert(RaceView.numericText("-00:42"));
+    Test.assert(RaceView.numericText("+1:00:24"));
+    Test.assert(!RaceView.numericText("SIN REFERENCIA"));
+    Test.assert(!RaceView.numericText("850 m"));
+    Test.assert(!RaceView.numericText("8.6 km"));
+    return true;
+}
+
+(:test)
+function displayStudioTD2(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var settings=new DisplaySettings();
+    Test.assert(settings.load("TD2X7770L0W02BCB040000000004S8000004V0005K0FFK005KC0104V0MK5",p));
+    Test.assertEqual(7,settings.fields[0]);
+    Test.assertEqual(3000,settings.nextCue(32,0.0));
+    Test.assertEqual(200,settings.ascentRemaining(6200.0,p.distance));
+    Test.assertEqual(100,settings.ascentRemaining(6250.0,p.distance));
+    Test.assertEqual(0,settings.ascentRemaining(6300.0,p.distance));
+    Test.assertEqual(1,settings.climbsRemaining(6250.0));
+    Test.assertEqual(0,settings.climbsRemaining(6300.0));
+    Test.assert(settings.load("TD1X7712D10123456789ABCDEFGHIJKLMNF02BCW07PSS95",p));
+    Test.assert(settings.ascentRemaining(0.0,p.distance)==null);
+    Test.assert(settings.climbsRemaining(0.0)==null);
+    return true;
+}

@@ -23,13 +23,17 @@ Para navegar con las funciones de Garmin, abre una ruta de Planner desde **Inici
 
 El formato compacto de página completa prioriza el desfase, la potencia, los controles de ruta y el tiempo objetivo; el formato completo añade los campos opcionales y el perfil gráfico. Las celdas pequeñas muestran solo el desfase. No se declaran compatibles los Edge anteriores con API inferior a 5.0 ni los relojes para el campo Connect IQ; pueden usar el FIT si admiten trayectos. Antes de publicar el campo, verifica cada modelo y excluye del paquete de tienda los que no superen las pruebas.
 
-## Display Studio · v33
+## Display Studio · v48
 
 La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar para Garmin → Display Studio**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación simplificado (24 muestras si existe altitud).
 
 Los puntos de comida y agua/recarga se transfieren desde la estrategia que ya existe en Planner. Se indica distancia al próximo punto de cada tipo, no cantidad a consumir ni confirmación de ingesta. Cuando se pierde la referencia de navegación, se ocultan los próximos puntos. Los recordatorios siguen el recorrido; no se generan recomendaciones a partir de retrasos ni de los vatios. Los puntos corresponden a la logística conservadora cuando está disponible.
 
-**Transferencia:** conserva el FIT y código TV1 del mismo plan. Además copia o descarga el código TD1 de Display Studio. En la nueva versión del campo, pega TV1 en «Codigo del plan TV1» y TD1 en «Configuracion TD1», guarda y sincroniza antes de empezar. Cambios durante una actividad solo se aplicarán tras reiniciar. Un TD1 inválido o de otra referencia desactiva perfil y puntos y muestra «REVISA CONFIG. TD1»; sin TD1 se usa pantalla básica, sin puntos personalizados.
+La velocidad media incluye las paradas. La estimación de NP necesita unos 10 minutos de potencia válida. Una pérdida de señal interrumpe la ventana de 30 segundos. Al completar una nueva ventana y alcanzar el mínimo acumulado se indica «NP PARCIAL». La pausa del cronómetro conserva los datos válidos.
+
+**Transferencia del plan y la pantalla**. Usa el FIT y el código TV1 del mismo plan. En los ajustes del campo, pega TV1 en «Codigo del plan TV1» y el código de Display Studio en «Configuracion TD1 / TD2». Si solo aparece «Configuracion TD1», mantén TD1. Los cambios se aplican tras reiniciar la actividad. Una configuración inválida o de otro plan muestra «REVISA CONFIG. PANTALLA» y desactiva el perfil y los puntos personalizados.
+
+TD1 es el formato predeterminado. TD2 es experimental y añade el desnivel positivo estimado y el recuento de cimas pendientes. La vista previa se obtiene del código generado. La versión nueva lee tanto la variante inicial de 24 muestras equidistantes como la de distancias adaptativas. El dibujo del perfil se puede ocultar sin desactivar el cálculo del desnivel. Si el código no cabe, vuelve a TD1 para mantener los avisos.
 
 Para comprobar ambos códigos sin dispositivo:
 
