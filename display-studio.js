@@ -1,7 +1,7 @@
 // Display Studio: visual preferences and route-bound visual reminders, independent of TV1/FIT.
 import { raceChecksum } from './race-plan.js';
 import { pointAt } from './lib/track.js';
-export const DISPLAY_FIELDS = ['Ocultar','Pulso (FC)','Cadencia','Velocidad','Altitud','Dist. restante','Tiempo transcurr.'];
+export const DISPLAY_FIELDS = ['Ocultar','Pulso (FC)','Cadencia','Velocidad','Altitud','Dist. restante','Tiempo transcurr.','Tiempo restante est.'];
 export const DISPLAY_PRESETS = {
   race:{fields:[1,2],profile:true,theme:'dark'},
   mtb:{fields:[5,4],profile:true,theme:'dark'},
@@ -39,7 +39,7 @@ export function encodeDisplay(plan,prefs,profile,cues) {
   return body+raceChecksum(body);
 }
 export function decodeDisplay(code,plan) {
-  if(typeof code!=='string'||!/^TD1[A-Z0-9]{3}[0-6]{2}[DL][01][A-Z0-9]*$/.test(code)||code.length>837||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
+  if(typeof code!=='string'||!/^TD1[A-Z0-9]{3}[0-7]{2}[DL][01][A-Z0-9]*$/.test(code)||code.length>837||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
   const fields=[+code[6],+code[7]];
   if(fields[0]&&fields[0]===fields[1])throw Error('Campos repetidos');
   const start=code[9]==='1'?34:10, end=code.length-3;

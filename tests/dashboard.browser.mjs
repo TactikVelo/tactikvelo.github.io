@@ -98,7 +98,7 @@ try {
     assert.ok(await menu.locator('.app-version').isVisible());
     assert.equal(await menu.locator('.app-version').textContent(),appVersion);
     assert.equal(await menu.getByText('Ir a',{exact:true}).count(),0);
-    assert.equal(await menu.locator('.menu-actions .mi').count(),7);
+    assert.equal(await menu.locator('.menu-actions .mi').count(),8);
     assert.ok(await menu.locator('[data-act="fit"]').isVisible());
     assert.ok(await menu.locator('[data-act="reverse"]').isVisible());
     assert.equal(await page.locator('#sec-mapa [data-act="reverse"]').count(),0);
@@ -770,6 +770,75 @@ try {
   assert.deepEqual(errors,[]);
   await late.close();
   console.log('Cambio de ruta, cancelación de solicitudes y actualización del plan comprobados.');
+
+  // Ejercicio real de la biblioteca: seleccionar, duplicar, exportar y
+  // recuperar en otro perfil de navegador. Los datos no salen del navegador.
+  const sourceCtx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+  const src=await sourceCtx.newPage();
+  await src.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  await src.goto(origin);
+  await src.locator('[data-act="example"]').click();
+  await src.locator('[data-act="go"]').click();
+  await src.locator('#menubtn').click();
+  await src.locator('#menu [data-act="deadlines"]').click();
+  const deadline=src.locator('#dialog .deadline-dlg');
+  await deadline.waitFor();
+  const goal=await src.evaluate(()=>{
+    const p=JSON.parse(localStorage.getItem('tv-ultima')),d=new Date(p.start+p.summary.total+3600000);
+    return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  });
+  await deadline.locator('#deadline-goal').fill(goal);
+  await deadline.locator('[data-act="deadline-goal"]').click();
+  assert.match(await deadline.locator('.deadline-list').textContent(),/Meta/);
+  await deadline.locator('[data-act="close"]').click();
+  await src.locator('#top .deadline-compact').waitFor();
+  await src.locator('#homebtn').click();
+  await src.locator('[data-act="recent"]').click();
+  const library=src.locator('#dialog .library-dlg');
+  await library.locator('.library-tools summary').first().click();
+  await library.locator('[data-act="lib-favorite"]').first().click();
+  await library.locator('#lib-filter').selectOption('favoritas');
+  assert.equal(await library.locator('.recent-list > li').count(),1);
+  await library.locator('#lib-filter').selectOption('todas');
+  await library.locator('.library-tools summary').first().click();
+  await library.locator('[data-act="lib-duplicate"]').first().click();
+  await src.waitForFunction(()=>document.querySelectorAll('#dialog .recent-list > li').length===2);
+  await library.locator('#lib-search').fill('copia');
+  assert.equal(await library.locator('.recent-list > li').count(),1);
+  await library.locator('#lib-search').fill('');
+  await library.locator('.library-backup summary').click();
+  const getBackup=src.waitForEvent('download');
+  await library.locator('[data-act="backup-export"]').click();
+  const backup=await readFile(await (await getBackup).path());
+  const contents=R.readProjectBackup(backup.toString('utf8'));
+  assert.equal(contents.routes.length,2);
+  assert.equal(contents.strategies.length,2);
+  assert.ok(contents.strategies.every(p=>Number.isFinite(p.arrivalGoal)));
+  await sourceCtx.close();
+
+  const targetCtx=await browser.newContext({viewport:{width:320,height:844},serviceWorkers:'block'});
+  const dst=await targetCtx.newPage(), backupErrors=[];
+  dst.on('pageerror',err=>backupErrors.push(err.message));
+  await dst.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  await dst.goto(origin);
+  await dst.locator('[data-act="recent"]').click();
+  const dstLib=dst.locator('#dialog .library-dlg');
+  const input={name:'copia.json',mimeType:'application/json',buffer:backup};
+  await dstLib.locator('#backup-file').setInputFiles(input);
+  await dst.waitForFunction(()=>document.querySelectorAll('#dialog .recent-list > li').length===2);
+  await dstLib.locator('#backup-file').setInputFiles(input);
+  await dst.getByText('Importadas 0 rutas y 0 actividades.',{exact:false}).waitFor();
+  assert.equal(await dstLib.locator('.recent-list > li').count(),2);
+  await dstLib.locator('[data-act="close"]').click();
+  await dst.reload();
+  await dst.locator('[data-act="recent"]').click();
+  await dst.waitForFunction(()=>document.querySelectorAll('#dialog .recent-list > li').length===2);
+  await dstLib.locator('[data-act="open-rec"]').first().click();
+  await dst.locator('#top .deadline-compact').waitFor();
+  assert.deepEqual(backupErrors,[]);
+  await targetCtx.close();
+  console.log('Biblioteca, horarios objetivo y copia privada comprobados en dos perfiles.');
+
 
 } finally {
   await browser?.close();

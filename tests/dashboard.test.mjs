@@ -211,7 +211,7 @@ test('Menú de acciones y calibración real, sin índice Ir a',()=>{
   const {S,api}=dashboard(), menu=api.menuHtml();
   assert.doesNotMatch(menu,/Ir a|Los \d+ bloques/);
   const acts=[...menu.matchAll(/data-act="([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(acts,['menu-close','er-open','qv-open','llevar','fit','best','reverse','change-route','ride-pick','sec-all','sec-all']);
+  assert.deepEqual(acts,['menu-close','er-open','qv-open','llevar','fit','best','deadlines','reverse','change-route','ride-pick','sec-all','sec-all']);
   assert.match(menu,/PENDIENTE/);
   const key=R.timeCalibrationKey(S.pace);
   api.store.set('tv-tiempo-cal-v1',[1,2,3].map(i=>({key,id:String(Date.UTC(2026,11,i)),ratio:1.02,at:1})));
@@ -271,7 +271,7 @@ test('Salida: todas las filas tienen el mismo contenedor de valor, incluso si ha
 
 test('Registro: explica comparabilidad, valida la actividad y confirma el guardado sin duplicados',()=>{
   const {S,api}=dashboard(), X={c:{coverage:1,offFrac:0,warn:[],planMoving:3600000,realMoving:3672000,t0:Date.UTC(2026,0,1)},baselinePace:{...S.pace},head:null,group:false,comparable:false};
-  X.calibrationPlan={calibrationModel:3,pace:X.baselinePace,source:'guardado',start:X.c.t0};
+  X.calibrationPlan={calibrationModel:4,pace:X.baselinePace,source:'guardado',start:X.c.t0};
   X.calibrationReport={c:X.c,unknown:0};
   S.cmp=X;
   assert.match(api.timeRegistration(X).reason,/Confirma/);
@@ -315,7 +315,7 @@ test('Analytics: tres actividades iguales al horario con viento no alteran la cu
   for(let n=0;n<3;n++){
     forecastFixture(api,day+n*86400000,{speed:10,direction:0});
     const p=api.analyticsPlan();
-    assert.equal(p.calibrationModel,3);
+    assert.equal(p.calibrationModel,4);
     const ride=S.track.points.map((q,i)=>({...q,t:S.start+Math.round(S.tl.t[i])}));
     const report=analyzeRide(p,ride);
     const sample=calibrationCandidate(report,p,{comparable:true});

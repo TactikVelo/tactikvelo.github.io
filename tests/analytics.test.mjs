@@ -8,7 +8,7 @@ function fixture(){
   const raw=Array.from({length:501},(_,i)=>({lat:41+i*.00018,lon:1,ele:200+i/5}));
   const track=R.buildTrack(raw),points=track.points,mid=points[250].d;
   const pace={profile:'mtb',intent:'z2',ftp:250,rider:72,bike:8},base=R.timeline(points,{mode:'speed',flatKmh:20}),tl=R.timeline(points,{mode:'speed',flatKmh:20,dwells:[{d:mid,min:2}]});
-  const args={calibrationModel:3,routeId:'r',name:'MTB',start,mode:'central',points,timeline:tl,baseline:base,pace,surfaces:[{d0:0,d1:mid,cls:'pista'},{d0:mid,d1:track.distance,cls:'sendero'}],stops:[{d:mid,name:'Fuente'}],climbs:[{name:'Subida',start:mid,end:track.distance}]};
+  const args={calibrationModel:4,routeId:'r',name:'MTB',start,mode:'central',points,timeline:tl,baseline:base,pace,surfaces:[{d0:0,d1:mid,cls:'pista'},{d0:mid,d1:track.distance,cls:'sendero'}],stops:[{d:mid,name:'Fuente'}],climbs:[{name:'Subida',start:mid,end:track.distance}]};
   const plan=freezePlan(args);
   function ride({ratio=1,stop=180,limit=points.length,gap=false}={}){
     const rows=[];
@@ -88,4 +88,19 @@ test('la simulación de paradas es hipotética, conserva el movimiento y no incl
   assert.deepEqual(stopScenario(r),{recorded:3780000,simulated:3720000,difference:100000});
   assert.equal(JSON.stringify(r),before);
   assert.equal(stopScenario({...r,plannedStop:0}),null);
+});
+
+test('copia de una referencia e informe reales, con calibración y anotaciones',()=>{
+  const {plan,ride,points,args}=fixture();
+  const report=analyzeRide(plan,ride({ratio:.95}));
+  report.notes={'0':'Font d\'en Pere, "oberta"'};
+  const sample=calibrationCandidate(report,plan,{comparable:true});
+  const backup={format:'tactikvelo-backup',version:1,routes:[{id:'r',name:"Ruta d'en Pere",at:start,pts:points.map(p=>[p.lat,p.lon,p.es])}],strategies:[{id:'r',stage:'plan',start,pace:args.pace,wps:[],fuel:{bottles:[{ml:600,hc:0,na:0}],refills:[],avoid:[],tomas:null}}],plans:[plan],reports:[report],calibration:[sample]};
+  const serialized=JSON.stringify(backup);
+  assert.deepEqual(R.readProjectBackup(serialized),JSON.parse(serialized));
+  const invalid=structuredClone(backup);invalid.strategies[0].fuel.bottles[0].ml='abc';
+  assert.throws(()=>R.readProjectBackup(JSON.stringify(invalid)));
+  const invalid2=structuredClone(backup);invalid2.strategies[0].gph='1"><img src=x>';
+  assert.throws(()=>R.readProjectBackup(JSON.stringify(invalid2)));
+  assert.throws(()=>R.readProjectBackup(JSON.stringify({...backup,strategies:backup.strategies.concat(backup.strategies)})));
 });

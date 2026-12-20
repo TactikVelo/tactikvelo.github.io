@@ -66,7 +66,7 @@ test('Enlace: oficiales no se confunden con servicios, preserva paradas y rellen
 test('Reconocimiento de actividad en segmentos de 500 m con GPS cada 5 m',()=>{
   const sparse=track(10,500),dense=track(10,5);
   const tl=R.timeline(sparse.points,R.paceTimeline(pace,[],{surfaces:surfaces(sparse)}));
-  const p=freezePlan({calibrationModel:3,routeId:'r',name:'Prueba',start,mode:'central',points:sparse.points,timeline:tl,baseline:tl,pace});
+  const p=freezePlan({calibrationModel:4,routeId:'r',name:'Prueba',start,mode:'central',points:sparse.points,timeline:tl,baseline:tl,pace});
   const ride=dense.points.map(q=>({...q,t:start+Math.round(R.timeAt(sparse.points,tl.t,Math.min(q.d,sparse.distance)))}));
   const r=analyzeRide(p,ride);
   assert.ok(r.coverage>.99);

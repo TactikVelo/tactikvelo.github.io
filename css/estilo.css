@@ -1684,3 +1684,19 @@ main:has(>.hub) { max-width: 1080px; }
 .brandstatic { width:100%; min-width:0; }
 .app-version { margin-left:auto; flex:none; white-space:nowrap; color:var(--muted); font:600 .72rem/1.2 var(--mono); letter-spacing:0; }
 .menu-top > .app-version { align-self:center; }
+/* Biblioteca: mantiene la parrilla de tres columnas del listado de rutas. */
+.library-toolbar { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:.45rem; margin:.6rem 0; }
+.library-toolbar input,.library-toolbar select,.library-actions select { min-width:0; width:100%; min-height:44px; border:1px solid #CBD5E1; border-radius:2px; background:white; color:#0B111E; padding:.35rem; font:inherit; }
+.library-tools { grid-column:1/-1; font-size:.78rem; }
+.library-tools summary,.library-backup summary { cursor:pointer; padding:.25rem 0; font-weight:600; }
+.library-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; margin:.4rem 0; }
+.library-backup { border-top:1px solid #CBD5E1; margin-top:.7rem; }
+.deadline-dlg label { display:grid; gap:.3rem; margin:.45rem 0; font-size:.8rem; }
+.deadline-dlg input { width:100%; min-width:0; min-height:44px; font:inherit; border:1px solid #CBD5E1; border-radius:2px; padding:.45rem; color:#0B111E; background:white; }
+.deadline-entry { border:1px solid #CBD5E1; margin:.5rem 0; padding:.5rem; }
+.deadline-entry summary { cursor:pointer; font-weight:600; }
+.deadline-list li { display:grid; grid-template-columns:minmax(0,1fr) auto 44px; align-items:center; gap:.35rem; }
+.deadline-compact { display:flex; justify-content:space-between; align-items:center; margin-top:.4rem; }
+.time-target-result { margin-top:.5rem; padding:.6rem; border:1px solid #CBD5E1; display:grid; gap:.35rem; }
+
+.fit-stale,.live-prediction{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #CBD5E1;background:#fff;margin-top:8px;border-radius:0;padding:10px;color:#0B111E}.fit-stale{color:#92520e}.live-prediction{align-items:flex-start;flex-direction:column}.live-prediction .num{font-family:var(--mono)}
