@@ -3,7 +3,7 @@ import * as R from './logic.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
 import { DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, encodeDisplay, nextDisplayCue } from './display-studio.js';
-import { freezePlan, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
+import { freezePlan, analyzeRide, calibrationCandidate, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
 import { createAnalyticsUI } from './analytics-ui.js';
 import { buildCard } from './card.js';
 import { buildWhatsappCard } from './share-card.js';
@@ -14,7 +14,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v37';
+const APP_VERSION = 'v38';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -769,32 +769,38 @@ const BEST = { open: false, sel: null };
 /** Tiempo de la salida si se sale a `st`: con el aire previsto a las horas en que pasaría (el de `S.tl` solo vale para la hora actual). */
 function tlFor(st) { return R.timeline(S.track.points, R.paceTimeline(S.pace, [...dwellsNow(), ...JSON.parse(S.stopsKey || '[]')], { ...envFor(st), surfaces: surfSegs(), timeFactor:timeFactor() })); }
 let BOD = { k: '', wx: null, v: null };
-/** La mejor hora del día: se puntúa cada cuarto de hora con el tiempo de la salida actual desplazado (rápido) y las 3 mejores
- *  se recalculan con su propio tiempo y su propio aire, para que lo que se propone sea lo que saldría al aplicarlo. */
+/** Evalúa meteo y luz de cada candidato en sus dos horarios. La logística
+ * se comprueba por separado al aplicar la hora con los ajustes actuales. */
+function departureCandidate(st) {
+  const tl = tlFor(st), total = tl.total;
+  const along = t => R.weatherAlong(S.samples,S.samples.map(q=>st+R.timeAt(S.track.points,t.t,q.d)),S.wx);
+  const wx = along(tl);
+  let range=R.paceRange(tl,S.pace.terrain,wx), slow=R.conservativeTimeline(tl,range), sa=along(slow);
+  const extra=R.paceRange(tl,S.pace.terrain,[...wx,...sa]);
+  if(extra.weatherExtra>range.weatherExtra){range=extra;slow=R.conservativeTimeline(tl,range);sa=along(slow);}
+  const verdict=R.planVerdict({start:st,end:st+slow.total,sun:sunTimes(st),central:wx,slow:sa,climbs:S.climbs||[],off:S.range?.[0]||0,fmt:hm});
+  const valid=!S.wxStale&&[...wx,...sa].every(w=>!w.outsideForecast && [w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite));
+  return {st,total,slow:slow.total,wx,w:wx[0],verdict,valid,score:R.departureScore(wx,darkMinutes(st,st+slow.total))};
+}
 function bestOfDay(day) {
-  const k = [day, S.id, S.start, S.tl.total, planTotal(), wxKeyNow(), S.stopsKey, JSON.stringify(S.pace)].join('|');
-  if (BOD.k === k && BOD.wx === S.wx) return BOD.v;
-  const first = Array.isArray(S.wx) ? S.wx[0] : S.wx;
-  const last = first?.hourly?.time?.length ? first.hourly.time[first.hourly.time.length - 1] * 1000 : 0;
-  const pre = [];
-  for (let st = Math.max(day, Math.ceil(Date.now() / 900000) * 900000); st < day + 86400000; st += 900000) {
-    if (st + planTotal() > last) break;
-    pre.push({ st, score: R.departureScore(R.weatherAlong(S.samples, etasFor(st), S.wx), darkMinutes(st, st + planTotal())) });
+  const k=[day,S.id,S.start,S.tl.total,planTotal(),wxKeyNow(),S.stopsKey,S.wxStale,JSON.stringify(S.pace)].join('|');
+  if(BOD.k===k&&BOD.wx===S.wx)return BOD.v;
+  const first=Array.isArray(S.wx)?S.wx[0]:S.wx, last=first?.hourly?.time?.at(-1)*1000;
+  let best=null, done=0;
+  if(S.wx&&S.wxKey===wxKeyNow()&&Number.isFinite(last)&&!S.wxStale){
+    const pre=[];
+    for(let st=Math.max(day,Math.ceil(Date.now()/900000)*900000);st<day+86400000&&st<=last;st+=900000)
+      pre.push({st,score:R.departureScore(R.weatherAlong(S.samples,etasFor(st),S.wx),darkMinutes(st,st+planTotal()))});
+    // La puntuación barata ordena las pruebas; nunca permite saltarse el veredicto.
+    // Si las primeras horas no son GO, seguimos buscando.
+    for(const c of pre.sort((a,b)=>a.score-b.score)){
+      const v=departureCandidate(c.st);
+      if(!v.valid||v.st+v.slow>last||v.verdict?.level!=='go')continue;
+      if(!best||v.score<best.score||(v.score===best.score&&v.st<best.st))best=v;
+      if(++done>=3)break;
+    }
   }
-  let best = null, done = 0;
-  for (const c of pre.sort((a, b) => a.score - b.score)) {
-    if (done >= 3) break;
-    const tl = S.wx && S.wxKey === wxKeyNow() ? tlFor(c.st) : S.tl, total = tl.total;
-    if (c.st + total > last) continue;   // con su propio viento no cabe en la previsión: se mira la siguiente
-    const wx = R.weatherAlong(S.samples, S.samples.map((q) => c.st + R.timeAt(S.track.points, tl.t, q.d)), S.wx);
-    const slow = R.paceRange(tl,S.pace.terrain,wx).slowTotalMs;
-    if (c.st + slow > last) continue;
-    done++;
-    const score = R.departureScore(wx, darkMinutes(c.st, c.st + slow));
-    if (!best || score < best.score || (score === best.score && c.st < best.st)) best = { st: c.st, score, w: wx[0], wx, total };
-  }
-  BOD = { k, wx: S.wx, v: best };
-  return best;
+  BOD={k,wx:S.wx,v:best};return best;
 }
 // ---------- Mejor día de los próximos 7 ----------
 // Una sola petición ligera (12 puntos, 8 días, pocas variables) por ruta; se guarda 45 min y se vuelve a calcular sola si cambia el ritmo.
@@ -870,14 +876,14 @@ const foldBtns = (act, what) => `<span class="foldbtns" role="group" aria-label=
 /** Estado de «Mejor hora»: la misma hora que recomienda el diálogo (`bestOfDay`), con la previsión ya cargada (sin red).
  *  Estados: loading · better (hay una hora mejor) · best (ya sales a la mejor) · out (la previsión no llega a ese día) · late (ese día ya no cabe) · error.
  *  Se guarda entera por clave para no recalcular 96 salidas en cada repintado; la clave incluye los puntos (sentido y tramo), el ritmo y la previsión. */
-let BHS = { k: '', v: null };
+let BHS = { k: '', wx: null, v: null };
 function bestHourState() {
   if (S.wxErr) return { s: 'error' };
   const first = Array.isArray(S.wx) ? S.wx[0] : S.wx;
   if (!first?.hourly?.time?.length || !S.samples || !S.tl) return { s: 'loading' };
   const times = first.hourly.time, last = times[times.length - 1] * 1000, day = startOfDay(S.start);
-  const k = [S.id, S.start, S.tl.total, planTotal(), wxKeyNow(), times.length, times[0], S.along ? 1 : 0].join('|');
-  if (BHS.k === k) return BHS.v;
+  const k = [S.id, S.start, S.tl.total, planTotal(), wxKeyNow(), times.length, times[0], S.along ? 1 : 0, S.wxStale].join('|');
+  if (BHS.k === k && BHS.wx === S.wx) return BHS.v;
   let v;
   try {
     if (day + planTotal() > last) v = { s: 'out' };
@@ -886,7 +892,8 @@ function bestHourState() {
       if (!best) v = { s: 'late' };
       else {
         const wA = S.along || R.weatherAlong(S.samples, etasFor(S.start), S.wx), dA = darkMinutes(S.start, S.start + planTotal());
-        if (Math.abs(best.st - S.start) < 900000 || R.departureScore(wA, dA) <= best.score + 0.01) v = { s: 'best' };
+        const current = departureCandidate(S.start);
+        if (current.valid && current.verdict?.level === 'go' && (Math.abs(best.st - S.start) < 900000 || R.departureScore(wA, dA) <= best.score + 0.01)) v = { s: 'best' };
         else {
           const wB = best.wx, dB = darkMinutes(best.st, best.st + best.total);
           const ds = S.samples.map((q) => q.d), A = R.windKm(ds, wA, S.track.distance), B = R.windKm(ds, wB, S.track.distance);
@@ -896,7 +903,7 @@ function bestHourState() {
       }
     }
   } catch { v = { s: 'error' }; }
-  BHS = { k, v }; return v;
+  BHS = { k, wx:S.wx, v }; return v;
 }
 function windBlock(day) {
   const cands = windCands(day);
@@ -904,7 +911,8 @@ function windBlock(day) {
   const baseSt = startOfDay(S.start) === day ? S.start : BEST.sel ?? null;
   const base = baseSt !== null ? windOfReal(baseSt) : null;
   // la hora que se destaca se elige con la tabla (aproximada) y sus cifras se rehacen con su propio tiempo y su propio aire
-  const pre = base ? R.windInsight([base, ...cands], base) : null;
+  const recommended = bestOfDay(day);
+  const pre = base && recommended ? R.windInsight([base,windOfReal(recommended.st)],base) : null;
   const ins = pre ? R.windInsight([base, windOfReal(pre.st)], base) : null;
   const minHead = Math.min(...cands.map((c) => c.head)), k1 = (m) => int(m / 1000);
   const top = ins ? `<div class="windins" role="note"><b>OPTIMIZACIÓN DE VIENTO</b><p>Si sales a las <span class="num">${hm(ins.st)}</span> en vez de a las <span class="num">${hm(base.st)}</span>, ${ins.saveKm >= 1 ? `te ahorras <span class="num">${k1(ins.saveKm * 1000)} km</span> de viento en contra` : `bajas <span class="num">${int(ins.savePenalty)} km/h</span> la media de viento de cara`}.</p><button class="btn small" data-act="best-apply" data-st="${ins.st}">Aplicar hora recomendada (${hm(ins.st)})</button></div>` : '';
@@ -924,9 +932,9 @@ function renderBest() {
     const first = Array.isArray(S.wx) ? S.wx[0] : S.wx, h = first.hourly;
     const hourAt = (k, ms) => R.interpHourly(h.time, h[k], ms);
     const sel = BEST.sel ?? best?.st ?? null;
-    body = `${best ? `<div class="tip"><small class="eyebrow">Recomendado</small>Para toda la salida, con luz, menos viento y menos lluvia: <b>a las ${hm(best.st)}</b>, ${int(best.w.temp)} °C y viento de ${int(best.w.wind)} km/h al salir.
+    body = `${best ? `<div class="tip"><small class="eyebrow">Recomendado</small>Según meteo y luz (comprueba la logística al aplicar): <b>a las ${hm(best.st)}</b>, ${int(best.w.temp)} °C y viento de ${int(best.w.wind)} km/h al salir.
         <br><button class="btn small" data-act="best-apply" data-st="${best.st}">Salir a las ${hm(best.st)}</button></div>`
-      : '<p class="warn">Ese día ya no da tiempo a hacer la ruta con la previsión disponible.</p>'}
+      : '<p class="warn">No hay una franja sin avisos con la previsión disponible.</p>'}
       ${wb.table}
       ${sel !== null ? `<p class="readout"><b>${hm(sel)}</b>: ${int(hourAt('temperature_2m', sel))} °C, viento ${int(hourAt('wind_speed_10m', sel))} km/h (rachas ${int(hourAt('wind_gusts_10m', sel))} km/h), lluvia ${int(hourAt('precipitation_probability', sel) ?? 0)} %</p>` : ''}
       ${dayChart(day, h, sel)}
@@ -1649,7 +1657,7 @@ function renderTop() {
       ${riskHtml()}`;
   const tabBtn = (id, label, extra, aria) => `<button type="button" role="tab" id="tt-${id}" class="${tab === id ? 'on' : ''}" data-toptab="${id}" aria-selected="${tab === id}" aria-controls="tp-${id}" tabindex="${tab === id ? 0 : -1}"${aria ? ` aria-label="${aria}"` : ''}>${label}${extra}</button>`;
   const bh = bestHourState();
-  const BH_TXT = { loading: ['…', 'calculando con la previsión'], best: [hm(S.start), 'Ya sales a la mejor hora'], out: ['—', 'La previsión aún no llega a ese día'], late: ['—', 'Ese día ya no da tiempo a hacerla con la previsión'], error: ['—', 'Sin previsión'] };
+  const BH_TXT = { loading: ['…', 'calculando con la previsión'], best: [hm(S.start), 'Ya sales a la mejor hora'], out: ['—', 'La previsión aún no llega a ese día'], late: ['—', 'Sin franja libre de avisos'], error: ['—', 'Sin previsión'] };
   const [bhMain, bhSub] = bh.s === 'better' ? [hm(bh.st), 'Alternativa según previsión'] : BH_TXT[bh.s];
   const besth = `<div class="besth" role="group" aria-label="Mejor hora de salida"><span class="bh-t"><span class="eyebrow">Mejor hora</span><b class="num">${bhMain}</b><small>${esc(bhSub)}</small></span><span class="bh-b"><button type="button" class="rb" data-act="best">Ver horas</button>${bh.s === 'better' ? `<button type="button" class="rb ap" data-act="best-apply" data-st="${bh.st}">Aplicar</button>` : ''}</span></div>`;
   const vbtn = (k, l) => `<button type="button" data-view="${k}" class="${S.view === k ? 'on' : ''}" aria-pressed="${S.view === k}">${l}</button>`;
@@ -3726,13 +3734,15 @@ function exportFIT(mode = FIT_VP, raceId = null) {
 function analyticsPlan(mode='central',source='guardado',raceId=null) {
   const tl=mode==='slow'?S.tlSlow:S.tl;
   if(!S.track||!tl)throw Error('Horario no disponible');
-  const baseline=R.timeline(S.track.points,{...paceOpts(),stopsPerHour:0,stopsMin:0,dwells:[]});
+  const baseline=R.timeline(S.track.points,R.paceTimeline(S.pace,[...dwellsNow(),...JSON.parse(S.stopsKey||'[]')],{...envFor(S.start),surfaces:surfSegs(),timeFactor:1}));
+  const baseWeather=S.wx&&S.wxKey===wxKeyNow()?R.weatherAlong(S.samples,S.samples.map(q=>S.start+R.timeAt(S.track.points,baseline.t,q.d)),S.wx):[];
+  const calibrationModel=!S.wxStale&&baseWeather.length&&baseWeather.every(w=>!w.outsideForecast&&[w.wind,w.windFrom,w.temp].every(Number.isFinite))?2:0;
   const weather=(mode==='slow'?S.alongSlow:S.alongCentral)||[];
   const valid=weather.filter(w=>Number.isFinite(w.rel?.head));
   const head=valid.length?valid.reduce((sum,w)=>sum+Math.max(0,w.rel.head),0)/valid.length:null;
   return freezePlan({routeId:S.id,name:S.name,start:S.start,mode,points:S.track.points,timeline:tl,baseline,pace:S.pace,surfaces:surfSegs(),hasEle:S.track.hasEle,
     stops:[...S.wps,...usedWaterNow().map(q=>({d:q.d,name:q.name||'Relleno'}))],
-    climbs:S.climbs.map(c=>({name:climbName(c)||'Subida '+climbNo(c),start:c.start,end:c.end})),raceId,source,head});
+    climbs:S.climbs.map(c=>({name:climbName(c)||'Subida '+climbNo(c),start:c.start,end:c.end})),raceId,source,head,calibrationModel});
 }
 async function keepAnalyticsPlan(mode,source,raceId=null,snapshot=null) {
   if(!analyticsUi)return false;
@@ -4120,7 +4130,8 @@ function timeRegistration(X) {
   if (X.head>15) return {reason:'Demasiado viento de cara para una comparación fiable.'};
   if (X.c.coverage<.9 || X.c.offFrac>.1) return {reason:'Debe reconocerse al menos el 90 % del recorrido y no más del 10 % fuera de ruta.'};
   if (X.c.warn?.length) return {reason:'Revisa los avisos de la comparación.'};
-  const sample=R.timeCalibrationSample(X.c,X.baselinePace,{comparable:true});
+  if (!X.calibrationPlan || !X.calibrationReport) return {reason:'Se necesita una referencia nueva con previsión completa para calibrar tiempo.'};
+  const sample=calibrationCandidate(X.calibrationReport,X.calibrationPlan,{comparable:true});
   if (!sample) return {reason:'Los tiempos de la actividad no permiten una calibración fiable.'};
   if (!X.comparable) return {reason:'Confirma que la bici, el ritmo y las condiciones son comparables.'};
   const saved=timeRows().some(r=>r.key===sample.key&&r.id===sample.id);
@@ -4152,13 +4163,13 @@ function cmpHtml() {
     <label class="check"><input type="checkbox" id="cmpcomparable" ${X.comparable?'checked':''}> Misma bici, ritmo y condiciones comparables; actividad sin ayudas externas</label>
     <label class="check"><input type="checkbox" id="cmpgroup" ${X.group ? 'checked' : ''}> Fue en grupo (ir a rueda cambia mucho el ritmo)</label>
     <div class="time-registration">
-      <p class="hint">Calibración del tiempo independiente del FTP. Se activa con 3 actividades comparables.</p>
+      <p class="hint">Calibración del tiempo independiente del FTP. Desde v38 requiere una referencia con previsión completa y 3 actividades comparables.</p>
       <p class="time-registration-state ${registration.saved?'ok':registration.reason?'muted':''}" role="status">${registration.saved?'Actividad registrada':registration.reason?esc(registration.reason):'Actividad lista para registrar'} · <span class="num">${R.timeCalibration(timeRows(),X.baselinePace).n}/3</span></p>
       <button type="button" class="btn small ${registration.sample&&!registration.saved?'primary':''}" data-act="time-cal-save" ${registration.saved?'disabled':''}>${registration.saved?'Registrada':'Registrar para calibrar tiempo'}</button>
     </div>
     ${blocked ? `<p class="hint">${X.group ? 'Al ser en grupo' : 'Con tanto viento de cara'}, esta salida no se guardará en tu historial para calibrar; sí puedes usarla ahora.</p>` : '<p class="hint">Se guardará en tu historial: con 2 o 3 salidas, la app te ofrecerá tu ritmo calibrado.</p>'}
     <div class="row"><button class="btn primary" data-act="cmp-apply">Usar este ritmo</button></div>
-    <p class="hint">El viento no entra en el cálculo del tiempo: una salida con mucho viento sale más lenta de lo que eres.</p></div>`;
+    <p class="hint">La comparación anterior es orientativa. Para calibrar tiempo se usa una referencia con meteorología y sin factor aprendido.</p></div>`;
 }
 async function readRide(file) {
   if(S.stage!=='plan'||!S.track) return;
@@ -4173,7 +4184,13 @@ async function readRide(file) {
     const sameDay = startOfDay(c.t0) === startOfDay(S.start);
     const a = (S.along || []).filter((w) => w.wind !== undefined);
     const head = sameDay && a.length ? a.reduce((x, w) => x + Math.max(0, w.rel.head), 0) / a.length : null;
-    S.cmp = { c, fit: R.fitPace(S.track.points, c.dA, c.dB, c.realMoving, S.pace, { surfaces: surfSegs() }), head, baselinePace: JSON.parse(JSON.stringify(S.pace)), comparable:false, name: file.name.replace(/\.(fit|gpx)$/i, ''), group: false };
+    // El comparador antiguo conserva su informe; para aprender utiliza el mismo
+    // motor y criterio que Analytics, solo con una referencia temporal comparable.
+    let calibrationPlan=null,calibrationReport=null;
+    if(sameDay&&Math.abs(c.t0-S.start)<=900000){
+      try{calibrationPlan=analyticsPlan();calibrationReport=analyzeRide(calibrationPlan,ride);}catch{}
+    }
+    S.cmp = { c, calibrationPlan, calibrationReport, fit: R.fitPace(S.track.points, c.dA, c.dB, c.realMoving, S.pace, { surfaces: surfSegs() }), head, baselinePace: JSON.parse(JSON.stringify(S.pace)), comparable:false, name: file.name.replace(/\.(fit|gpx)$/i, ''), group: false };
     const row = { id: S.id, name: S.name, at: c.t0, moving: c.realMoving, coverage: c.coverage };
     if (Number.isFinite(row.at) && Number.isFinite(row.moving) && row.moving >= 0 && c.coverage >= .8 && c.offFrac <= .3) {
       store.set(K_ANALYTICS, [row, ...hubAnalytics().filter(a => a.id !== row.id || a.at !== row.at)].sort((a,b) => b.at-a.at).slice(0,12));

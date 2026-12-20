@@ -183,7 +183,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const r=report,p=plan,rows=calRows(),sample=calibrationCandidate(r,p,{group,comparable}),saved=rows.some(x=>x.id===String(r.c.t0)&&x.key===keyOf(p.pace));
     const current=timeCalibration(rows,p.pace),next=sample&&!saved?timeCalibration([...rows,sample],p.pace):current;
     return `<p class="an-intro">Ajuste del tiempo de marcha del modelo. El plan histórico permanece intacto.</p><div class="an-results two">${metrics('Muestra válida',String(current.n))}${metrics('Factor actual',current.factor.toFixed(3))}</div>
-      <p class="hint">Mínimo 3 salidas comparables. Mediana de hasta 5. Se excluyen trayectos parciales, huecos, grupo, condiciones no comparables y referencias reconstruidas.</p>
+      <p class="hint">Mínimo 3 salidas comparables. Mediana de hasta 5. Se excluyen trayectos parciales, huecos, grupo, condiciones no comparables y referencias reconstruidas. Para aprender se requiere una referencia v38 o posterior con previsión completa y salida real a menos de 30 min de la prevista.</p>
       <label class="check"><input type="checkbox" id="an-comparable" ${comparable?'checked':''}> Misma bici, ritmo y condiciones comparables</label><label class="check"><input type="checkbox" id="an-group" ${group?'checked':''}> Actividad en grupo</label>
       <p class="hint">${saved?'Ya registrada para calibración.':sample?'Factor simulado tras registrar: '+next.factor.toFixed(3):'No elegible o pendiente de confirmar la comparabilidad.'}</p>
       ${saved?button('undo','Retirar esta salida de la calibración','block'):sample?button('cal-save','Confirmar registro para calibrar','primary block'):''}`;

@@ -433,3 +433,10 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 
 ## v37 · Versión de la aplicación visible
 - La cabecera de Inicio (también en la pantalla de preparación) y la cabecera del menú del plan muestran la versión del código JavaScript cargado, en monoespaciado discreto y sin añadir otra fila al dashboard. La caché sin conexión usa la misma numeración; debe incrementarse junto a APP_VERSION en cada nueva entrega.
+
+## v38 · Fiabilidad del pacing
+- El firme desconocido combina el reparto observado con la hipótesis de la disciplina, ponderada por la cobertura medida. Los tramos etiquetados y los porcentajes explícitos se respetan. Gravel y MTB suman hasta cinco puntos porcentuales al límite lento según la fracción sin etiqueta.
+- Mejor hora evalúa previsión y luz en el horario central y conservador de cada candidato. Solo recomienda franjas con veredicto meteorológico GO y datos completos, sin usar datos de respaldo. Busca más alternativas si las de menor puntuación tienen avisos. La logística se comprueba al aplicar la hora. Las tablas de comparación meteorológica siguen siendo orientativas.
+- Interpolación del viento por componentes en el motor y en el viento relativo de la previsión. Una dirección ausente no se convierte en norte y la previsión incompleta se indica en el veredicto.
+- Analytics congela una referencia con las mismas paradas y meteorología del plan, sin factor de tiempo aprendido. Solo compara marcha para el factor. Se excluyen referencias anteriores a v38, reconstruidas, sin previsión completa, con huecos o con hora real desplazada más de 30 min. Registrar desde Planner reutiliza la elegibilidad de Analytics cuando la salida coincide con la fecha y está a menos de 15 min de la hora planificada. Se mantiene la comparación orientativa anterior.
+- La clave de calibración del modelo está versionada. Los informes y muestras históricos se conservan, pero los factores v37 no se aplican. El nuevo factor comienza tras tres muestras válidas. Pendientes las pruebas en campo y la validación con Garmin físico.
