@@ -3,6 +3,7 @@
 import { readProjectBackup } from './logic.js';
 
 const TABLE='tactikvelo_sync_v1';
+const MEMBERS='tactikvelo_beta_members';
 export const CLOUD_MAX_BYTES=6*1024*1024; // margen para la serialización JSONB del servidor
 const uid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const cloudReady=c=>c?.enabled!==false&&typeof c?.url==='string'&&/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(c.url)&&typeof c.publishableKey==='string'&&/^sb_publishable_[A-Za-z0-9_.-]+$/.test(c.publishableKey);
@@ -131,18 +132,24 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
     if(config.pilot===true&&(s.routes.some(r=>r.id!=='tv-pilot-v48-example')||s.strategies.some(r=>r.id!=='tv-pilot-v48-example')||s.plans.length||s.reports.length||s.calibration.length))throw Error('Esta copia no es del piloto. No se transferirá ni modificará.');
     return s;
   };
+  async function checkBeta(bearer){
+    if(config.beta!==true)return;
+    const {data}=await request('/rest/v1/'+MEMBERS+'?select=owner&owner=eq.'+encodeURIComponent(session.id),{bearer});
+    if(!Array.isArray(data)||data.length!==1||data[0].owner!==session.id)throw Error('Esta cuenta no está autorizada para la beta privada de TactikVelo.');
+  }
   const condition=v=>'&revision=eq.'+v.revision+'&generation=eq.'+encodeURIComponent(v.generation);
   return {
     who,
     async sendCode(email){
       email=String(email).trim();
       if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Introduce un correo válido.');
-      await request('/auth/v1/otp',{method:'POST',body:{email,create_user:config.pilot!==true}});
+      await request('/auth/v1/otp',{method:'POST',body:{email,create_user:config.pilot!==true&&config.beta!==true}});
     },
     async verifyCode(email,code){
       code=String(code).trim();if(!/^\d{6,10}$/.test(code))throw Error('Introduce el código numérico completo recibido por correo.');
       const {data}=await request('/auth/v1/verify',{method:'POST',body:{email:String(email).trim(),token:code,type:'email'}});
-      return setSession(data);
+      const user=setSession(data);
+      try{await checkBeta(session.access);return user;}catch(e){persist(null);throw e;}
     },
     async renewSession(){await token(true);return who();},
     async logout(){
@@ -150,7 +157,8 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
       if(previous)try{await request('/auth/v1/logout?scope=local',{method:'POST',bearer:previous.access});}catch{/* siempre cerrar en este dispositivo */}
     },
     async peek(){
-      const bearer=await token(),{data}=await request(path()+'&select=revision,generation',{bearer});
+      const bearer=await token();await checkBeta(bearer);
+      const {data}=await request(path()+'&select=revision,generation',{bearer});
       if(!Array.isArray(data)||data.length>1)throw Error('Respuesta de nube no válida.');
       if(!data.length)return null;
       if(!validVersion(data[0]))throw Error('Revisión de nube no válida.');

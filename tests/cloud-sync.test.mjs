@@ -88,11 +88,13 @@ test('Auth por OTP, sesión, revisión optimista, revocación y separación de c
  assert.ok(sent.every(b=>!JSON.stringify(b).includes('refresh')));
 });
 
-test('La configuración de producción apunta exclusivamente al proyecto independiente y sigue desactivada',async()=>{
+test('La configuración de producción apunta exclusivamente al proyecto independiente y limita la beta a las cuentas autorizadas',async()=>{
  const {SUPABASE_SYNC}=await import('../config.js');
  assert.equal(SUPABASE_SYNC.url,'https://tmubzjoozqrkszrailbc.supabase.co');
  assert.match(SUPABASE_SYNC.publishableKey,/^sb_publishable_/);
- assert.equal(cloudReady(SUPABASE_SYNC),false);
+ assert.equal(cloudReady(SUPABASE_SYNC),true);
+ assert.equal(SUPABASE_SYNC.beta,true);
+ assert.notEqual(SUPABASE_SYNC.pilot,true);
 });
 
 test('piloto bloquea cuentas nuevas y copias ajenas antes de modificar la nube',async()=>{
@@ -112,4 +114,25 @@ test('piloto bloquea cuentas nuevas y copias ajenas antes de modificar la nube',
  assert.equal(requests.length,count);
  await assert.rejects(c.read(),/no es del piloto/);
  await assert.rejects(c.erase({revision:1,generation:id}),/no es del piloto/);
+});
+
+
+test('Beta privada: no registra usuarios y no autentica la sesión local sin membresía',async()=>{
+ const id='12345678-1234-1234-1234-123456789abc',config={url:'https://demo.supabase.co',publishableKey:'sb_publishable_fixture',beta:true};
+ const requests=[];let allowed=false;
+ const c=createCloudClient(config,{storage:null,fetcher:async(url,opts)=>{
+   const path=new URL(url).pathname,body=opts.body?JSON.parse(opts.body):null;requests.push({path,body});
+   if(path.endsWith('/otp'))return new Response('{}');
+   if(path.endsWith('/verify'))return new Response(JSON.stringify({user:{id,email:'fixture@example.test'},access_token:'access',refresh_token:'refresh',expires_in:3600}));
+   if(path.endsWith('/tactikvelo_beta_members'))return new Response(JSON.stringify(allowed?[{owner:id}]:[]));
+   if(path.endsWith('/tactikvelo_sync_v1'))return new Response('[]');
+   throw Error('unexpected');
+ }});
+ await c.sendCode('fixture@example.test');assert.equal(requests.at(-1).body.create_user,false);
+ await assert.rejects(c.verifyCode('fixture@example.test','01234567'),/no está autorizada/);
+ assert.equal(c.who(),null);
+ allowed=true;await c.verifyCode('fixture@example.test','01234567');assert.equal(c.who().id,id);
+ assert.equal(await c.peek(),null);
+ allowed=false;await assert.rejects(c.peek(),/no está autorizada/);
+ assert.ok(requests.filter(r=>r.path.endsWith('/tactikvelo_sync_v1')).length===1);
 });

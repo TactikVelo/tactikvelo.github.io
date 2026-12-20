@@ -244,19 +244,45 @@ try {
     assert.match(await race.locator('.race-delta').textContent(),/00:48/);
     assert.ok(await race.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     const studio=race.locator('.display-studio');
-    const {decodeDisplay}=await import('../display-studio.js');
+    const {decodeDisplay,displayTerrainAt}=await import('../display-studio.js');
     const {decodeRacePlan:decodeTV1}=await import('../race-plan.js');
     const baseCode=await race.locator('#race-code-text').inputValue();
     const p0=decodeTV1(baseCode);
+    const terrainControl=studio.locator('#studio-terrain-format');
+    const terrainLabels=race.locator('.studio-route-metrics b');
+    assert.equal(await terrainControl.isChecked(),false);
+    assert.deepEqual((await terrainLabels.allTextContents()).slice(1),['—','—']);
+    const legacy=await race.locator('#studio-code').inputValue();
+    await terrainControl.check();
+    assert.ok(await terrainControl.evaluate(el=>el===document.activeElement));
+    const withTerrain=await race.locator('#studio-code').inputValue();
+    assert.match(withTerrain,/^TD2/);
+    const expanded=decodeDisplay(withTerrain,p0);
+    const pos=Number(await race.locator('#race-pos').inputValue());
+    const expected=displayTerrainAt(expanded.terrain,pos);
+    assert.deepEqual((await terrainLabels.allTextContents()).slice(1),[expected.ascent.toLocaleString('es-ES'),String(expected.summits.length)]);
+    assert.equal(await race.locator('.studio-profile path').count(),expected.summits.length);
+    assert.ok(await race.locator('.studio-device').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await studio.locator('#studio-profile').uncheck();
+    assert.deepEqual(decodeDisplay(await race.locator('#studio-code').inputValue(),p0).terrain,expanded.terrain);
+    await studio.locator('#studio-profile').check();
+    await terrainControl.uncheck();
+    assert.equal(await race.locator('#studio-code').inputValue(),legacy);
+    assert.deepEqual((await terrainLabels.allTextContents()).slice(1),['—','—']);
+    assert.equal(await race.locator('#race-code-text').inputValue(),baseCode);
     await studio.locator('#studio-slot').selectOption('personal1');
     await studio.locator('[data-studio-field="0"]').selectOption('3');
-    await studio.locator('[data-studio-field="1"]').selectOption('5');
+    assert.equal(await studio.locator('[data-studio-field="1"] option[value="5"]').evaluate(el=>el.disabled),true);
+    await studio.locator('[data-studio-field="1"]').selectOption('7');
     await studio.locator('#studio-theme').selectOption('light');
     await studio.locator('#studio-profile').uncheck();
     const td1=decodeDisplay(await race.locator('#studio-code').inputValue(),p0);
-    assert.deepEqual(td1.fields,[3,5]);
+    assert.deepEqual(td1.fields,[3,7]);
     assert.equal(td1.theme,'light');
     assert.equal(td1.profile.length,0);
+    assert.match(await race.locator('.studio-effort').textContent(),/NP ACUMULADA.*VEL. MEDIA/);
+    assert.match(await race.locator('.studio-route-metrics').textContent(),/RESTANTE.*DESNIVEL.*SUBIDAS/);
+    assert.match(await race.locator('.race-target').textContent(),/OBJETIVO/);
     assert.equal(await race.locator('.studio-profile').count(),0);
     assert.ok(await race.locator('.studio-device.studio-light').isVisible());
     assert.match(await race.locator('.studio-extra').textContent(),/VELOCIDAD/);
@@ -300,8 +326,8 @@ try {
     const last=raceSlow.rows.at(-1), nearFinish=race.locator('#race-pos');
     await nearFinish.evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));},last.d-1);
     const clock=new Date(last.t*1000).toISOString().slice(11,19).replace(/^0/,'');
-    assert.ok((await race.locator('.race-next small').textContent()).includes(clock));
-    assert.equal(await race.locator('.race-next b').textContent(),'1 m');
+    assert.ok((await race.locator('.race-next b').textContent()).includes(clock));
+    assert.equal(await race.locator('.race-next small span').textContent(),'1 m');
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new Error('denegado');}},configurable:true}));
     await race.locator('[data-act="race-copy"]').click();
     await race.locator('#race-copy-status').waitFor();
@@ -844,7 +870,7 @@ try {
   // cuenta real. Comprobar consentimiento, transferencia y conflicto de edición.
   const cloudOrigin='https://tvtest.supabase.co', cloudCalls=[], cloudErrors=[];
   let cloudRow=null;
-  async function cloudPage(width){
+  async function cloudPage(width,{beta=false,allowed=true}={}){
     const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
     const p=await ctx.newPage();
     p.on('pageerror',e=>cloudErrors.push(e.message));
@@ -861,6 +887,7 @@ try {
       if(u.pathname==='/auth/v1/verify'){const email=req.postDataJSON().email;return reply(200,{user:{id:email==='other@example.test'?'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff':'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email},access_token:'access',refresh_token:'refresh',expires_in:3600});}
       if(u.pathname==='/auth/v1/token')return reply(200,{user:{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email:'fixture@example.test'},access_token:'access',refresh_token:'refresh2',expires_in:3600});
       if(u.pathname==='/auth/v1/logout')return reply(204);
+      if(u.pathname==='/rest/v1/tactikvelo_beta_members')return reply(200,allowed?[{owner:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'}]:[]);
       if(u.pathname!=='/rest/v1/tactikvelo_sync_v1'||req.headers().authorization!=='Bearer access')return reply(401,{});
       if(method==='GET')return reply(200,cloudRow?[u.searchParams.get('select')==='revision,generation'?{revision:cloudRow.revision,generation:cloudRow.generation}:cloudRow]:[]);
       if(method==='POST'){
@@ -873,7 +900,7 @@ try {
       else return reply(400,{});
       return reply(200,[{revision:cloudRow.revision,generation:cloudRow.generation}]);
     });
-    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',pilot:true};"}));
+    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',"+(beta?'beta:true':'pilot:true')+"};"}));
     await p.goto(origin);
     return {ctx,p};
   }
@@ -981,6 +1008,32 @@ try {
   assert.equal(cloudRow,null);
   assert.deepEqual(cloudErrors,[]);
   await ca.ctx.close();await cb.ctx.close();
+  // La beta no limita a la ruta de ejemplo y comprueba la lista del servidor.
+  const beta=await cloudPage(390,{beta:true});
+  await beta.p.locator('[data-act="example"]').click();
+  await beta.p.locator('[data-act="go"]').click();
+  await beta.p.locator('#homebtn').click();
+  await cloudLogin(beta.p);
+  assert.ok(await beta.p.getByText('Beta privada',{exact:true}).isVisible());
+  assert.equal(await beta.p.locator('[data-act="cloud-renew-test"]').count(),0);
+  await syncNow(beta.p);
+  assert.equal(cloudRow.snapshot.routes.length,1);
+  assert.notEqual(cloudRow.snapshot.routes[0].id,'tv-pilot-v48-example');
+  await beta.p.locator('[data-act="cloud-pause"]').click();
+  await beta.p.locator('[data-act="cloud-erase"]').click();
+  await beta.p.getByRole('status').filter({hasText:'Copia de nube eliminada.'}).waitFor();
+  await beta.ctx.close();
+  const denied=await cloudPage(320,{beta:true,allowed:false});
+  await openCloud(denied.p);
+  await denied.p.locator('#cloud-mail').fill('fixture@example.test');
+  await denied.p.locator('[data-act="cloud-code"]').click();
+  await denied.p.locator('#cloud-otp').fill('01234567');
+  await denied.p.locator('[data-act="cloud-verify"]').click();
+  await denied.p.getByRole('status').filter({hasText:'no está autorizada'}).waitFor();
+  assert.equal(await denied.p.locator('[data-act="cloud-sync"]').count(),0);
+  assert.equal(cloudRow,null);
+  await denied.ctx.close();
+  assert.deepEqual(cloudErrors,[]);
   console.log('Sincronización: consentimiento, transferencia y conflicto comprobados con servidor simulado.');
 
 } finally {

@@ -1,7 +1,7 @@
 # Sincronización privada opcional (v49)
 
 La biblioteca conserva su funcionamiento completamente local. El módulo de nube
-está desactivado (`SUPABASE_SYNC.enabled=false`) hasta verificar el acceso por correo. El proyecto y sus políticas ya se han comprobado.
+está habilitado en beta cerrada (`SUPABASE_SYNC.enabled=true, beta=true`). El proyecto y sus políticas ya se han comprobado.
 
 ## Estado de infraestructura
 
@@ -66,5 +66,12 @@ real exige validar RLS, autenticación, correo y configuración del proyecto.
 
 ## v49 · Recuperación segura
 - La recuperación de una copia remota eliminada o recreada no depende del texto de estado. Se confirma la versión remota observada; si cambia, se vuelve a pedir revisión. Los metadatos de la sincronización se mantienen hasta completar la nueva sincronización. Se prueba el cierre y reapertura del diálogo.
-- Configuración pública aún desactivada: falta confirmar SMTP propio y entrega a cuentas ajenas al equipo Supabase, y verificar la renovación real por separado. Tras el piloto se observaron cero copias en la tabla. El usuario confirmó la transferencia de la ruta de ejemplo.
+- Registro público no disponible: falta SMTP propio y entrega a cuentas ajenas al equipo Supabase. La beta cerrada permite solo las cuentas autorizadas. Tras el piloto se observaron cero copias en la tabla. El usuario confirmó la transferencia de la ruta de ejemplo.
 - Race Display: sin cambios de pantalla, protocolo ni código Connect IQ.
+
+## Beta cerrada (v49)
+- Acceso sin alta de cuentas desde la app (`create_user:false`); no es un registro público. El servidor aplica una política RLS restrictiva adicional para todos los accesos a la copia, junto con las políticas de propietario. La tabla `tactikvelo_beta_members` permite leer solo la propia membresía y no permite aprobarse a sí mismo.
+- Activación inicial: un administrador ha aprobado la única cuenta confirmada ya existente. Para ampliar, crear o invitar una cuenta de forma administrativa y aprobar su UUID en esa tabla; no se debe compartir el acceso administrativo al proyecto con los probadores. El correo integrado de Supabase puede impedir la entrega a destinatarios externos; cuando haya más probadores se configura SMTP propio antes de abrir el acceso.
+- No se ha modificado la opción global de altas de Supabase Auth; aunque alguien obtenga una cuenta por su API, no podrá utilizar la sincronización sin membresía. Se recomienda deshabilitar las altas públicas en el panel de autenticación.
+- El acceso sigue siendo opcional, con consentimiento explícito y exportación local. Antes de probar con rutas personales, exportar una copia privada y pausar la antigua página piloto.
+- Se conserva íntegra la versión de Race Display incorporada en main con el PR 32; la sincronización no modifica los formatos ni el firmware.

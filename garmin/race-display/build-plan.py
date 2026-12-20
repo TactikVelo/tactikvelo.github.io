@@ -62,27 +62,62 @@ def embed_plan(work, code):
 
 
 def validate_display(display, code):
-    """Validar TD1 y vincularlo con el mismo plan TV1."""
-    if not code or not re.fullmatch(r"TD1[A-Z0-9]{3}[0-6]{2}[DL][01][A-Z0-9]*", display) or not 13 <= len(display) <= 837:
-        raise ValueError("Configuración TD1 inválida; hace falta su plan TV1.")
+    """Verificar los mismos códigos de pantalla que el lector del dispositivo."""
+    if not code or not re.fullmatch(r"TD[12][A-Z0-9]{3}[0-7]{2}[DL][01][A-Z0-9]*", display) or not 13 <= len(display) <= 837:
+        raise ValueError("Configuración de pantalla inválida; hace falta su plan TV1.")
     if display[3:6] != code[-3:] or (display[6] != '0' and display[6] == display[7]):
-        raise ValueError("Configuración TD1 de otro plan o campos repetidos.")
+        raise ValueError("Configuración de otro plan o campos repetidos.")
     checksum = 0
     for char in display[:-3]:
         checksum = (checksum * 31 + ord(char)) % 46656
     if checksum != int(display[-3:], 36):
-        raise ValueError("Configuración TD1 dañada.")
-    start, end = (34 if display[9] == '1' else 10), len(display) - 3
-    if end < start or (end-start) % 5 or (end-start)//5 > 160:
-        raise ValueError("Longitud TD1 inválida.")
+        raise ValueError("Configuración de pantalla dañada.")
+    i, end = (34 if display[9] == '1' else 10), len(display) - 3
     distance = int(code[-ROW-CHECKSUM:-ROW-CHECKSUM+4], 36)
     last, seen = -1, set()
-    for i in range(start, end, 5):
+    while i < end and display[i] in ('F', 'W'):
+        if i+5 > end or len(seen) >= 160:
+            raise ValueError("Longitud incorrecta de los avisos.")
         kind, d = display[i], int(display[i+1:i+5], 36)
-        if kind not in ('F','W') or not last <= d < distance or (kind,d) in seen:
-            raise ValueError("Punto TD1 inválido.")
-        seen.add((kind,d))
+        if not last <= d < distance or (kind, d) in seen:
+            raise ValueError("Punto de pantalla inválido.")
+        seen.add((kind, d))
         last = d
+        i += 5
+    if display.startswith('TD2'):
+        if i+3 > end or display[i] not in ('A', 'B'):
+            raise ValueError("Falta terreno TD2.")
+        adaptive = display[i] == 'B'
+        n = int(display[i+1:i+3], 36) if adaptive else 24
+        i += 3 if adaptive else 1
+        if not 2 <= n <= 56 or i + n*(8 if adaptive else 4) + 3 > end:
+            raise ValueError("Longitud incorrecta de terreno TD2.")
+        last_d = last_gain = -1
+        for j in range(n):
+            if adaptive:
+                d = int(display[i:i+4], 36)
+                if d <= last_d or (j == 0 and d != 0) or (j == n-1 and d != distance):
+                    raise ValueError("Distancia TD2 inválida.")
+                i += 4
+                last_d = d
+            gain = int(display[i:i+4], 36)
+            if gain < last_gain or (j == 0 and gain != 0):
+                raise ValueError("Desnivel TD2 inválido.")
+            last_gain = gain
+            i += 4
+        count = int(display[i+1:i+3], 36)
+        if display[i] != 'C' or count > 160 or i+3+count*4 != end:
+            raise ValueError("Número de cimas TD2 inválido.")
+        i += 3
+        last = 0
+        for _ in range(count):
+            d = int(display[i:i+4], 36)
+            if not last < d <= distance:
+                raise ValueError("Cima TD2 inválida.")
+            last = d
+            i += 4
+    if i != end:
+        raise ValueError("Longitud de configuración inválida.")
     return display
 
 

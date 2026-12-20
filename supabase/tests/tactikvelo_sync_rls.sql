@@ -2,7 +2,9 @@
 begin;
 insert into auth.users(id,email) values
  ('d8213fb7-7c2d-4c0f-beb7-20159b7e0001','tv-sync-a@example.test'),
- ('d8213fb7-7c2d-4c0f-beb7-20159b7e0002','tv-sync-b@example.test');
+ ('d8213fb7-7c2d-4c0f-beb7-20159b7e0002','tv-sync-b@example.test'),
+ ('d8213fb7-7c2d-4c0f-beb7-20159b7e0003','tv-sync-c@example.test');
+insert into public.tactikvelo_beta_members(owner) values ('d8213fb7-7c2d-4c0f-beb7-20159b7e0001'), ('d8213fb7-7c2d-4c0f-beb7-20159b7e0002');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','d8213fb7-7c2d-4c0f-beb7-20159b7e0001',true);
 insert into public.tactikvelo_sync_v1(owner,revision,snapshot)
@@ -30,6 +32,23 @@ begin
   insert into public.tactikvelo_sync_v1(owner,revision,snapshot)
   values ('d8213fb7-7c2d-4c0f-beb7-20159b7e0001',1,'{"format":"tactikvelo-backup","version":1}');
   raise exception 'Cross-account insert';
+ exception when insufficient_privilege then null;
+ end;
+end $$;
+select set_config('request.jwt.claim.sub','d8213fb7-7c2d-4c0f-beb7-20159b7e0003',true);
+do $$
+begin
+ if (select count(*) from public.tactikvelo_beta_members) <> 0 then raise exception 'Unapproved member visible'; end if;
+ if (select count(*) from public.tactikvelo_sync_v1) <> 0 then raise exception 'Unapproved copy visible'; end if;
+ begin
+  insert into public.tactikvelo_beta_members(owner) values ('d8213fb7-7c2d-4c0f-beb7-20159b7e0003');
+  raise exception 'Self-approval unexpectedly allowed';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+  insert into public.tactikvelo_sync_v1(owner,revision,snapshot)
+  values ('d8213fb7-7c2d-4c0f-beb7-20159b7e0003',1,'{"format":"tactikvelo-backup","version":1}');
+  raise exception 'Unapproved insert unexpectedly allowed';
  exception when insufficient_privilege then null;
  end;
 end $$;

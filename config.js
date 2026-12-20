@@ -7,9 +7,10 @@ export const GARMIN_STORE_ID = null;
 
 // Proyecto independiente TactikVelo (UE). No utiliza la base de datos del club.
 // La clave es publicable, no administrativa. RLS, correo y transporte real comprobados.
-// Mantener enabled=false hasta validar la interfaz integrada y la renovación de sesión real.
+// Beta cerrada: solo cuentas autorizadas en tactikvelo_beta_members.
 export const SUPABASE_SYNC = Object.freeze({
   url: 'https://tmubzjoozqrkszrailbc.supabase.co',
   publishableKey: 'sb_publishable_QNgAauN2-w67v8iSaXlVqA_FpDupgBI',
-  enabled: false
+  enabled: true,
+  beta: true
 });
