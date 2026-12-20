@@ -80,7 +80,7 @@ export function fitPlanSchedule(points, central, slow, mode='central', indices=n
       points.at(-1).d <= 0) throw Error('Distancias del trayecto inválidas');
   if (indices && (indices[0] !== 0 || indices.at(-1) !== points.length-1 ||
       indices.some((k,i) => !Number.isInteger(k) || (i && k <= indices[i-1])))) throw Error('Simplificación del trayecto inválida');
-  const selected = indices ? indices.map(i => points[i]) : points;
+  let selected = indices ? indices.map(i => points[i]) : points;
   if (mode === 'off') return { points: selected, tSec: null, withTime: false };
   const tl = mode === 'slow' ? slow : central;
   if (!tl?.t || tl.t.length !== points.length) throw Error('Horario de referencia no disponible');
@@ -89,6 +89,25 @@ export function fitPlanSchedule(points, central, slow, mode='central', indices=n
   validateSchedule(tl.t, points.length);
   if (tl.total !== undefined && (!Number.isFinite(tl.total) || Math.abs(tl.total-tl.t.at(-1)) > 1)) {
     throw Error('La duración no coincide con el horario de referencia');
+  }
+  // Un FIT de navegación puede simplificar solo por geometría; uno con
+  // compañero virtual también conserva quiebros temporales (error <= 10 s).
+  if(indices){
+    const keep=new Set(indices), stack=indices.slice(1).map((b,i)=>[indices[i],b]);
+    const dw=tl.t.dw||[];
+    const moving=points.map(p=>timeAt(points,tl.t,p.d)-dw.reduce((sum,w)=>sum+(w.d<p.d?w.ms:0),0));
+    while(stack.length){
+      const [a,b]=stack.pop(),span=points[b].d-points[a].d;
+      if(span<=0||b-a<2)continue;
+      let worst=-1,error=10000;
+      for(let i=a+1;i<b;i++){
+        const f=(points[i].d-points[a].d)/span;
+        const err=Math.abs(moving[i]-moving[a]-(moving[b]-moving[a])*f);
+        if(err>error){error=err;worst=i;}
+      }
+      if(worst>=0){keep.add(worst);stack.push([a,worst],[worst,b]);}
+    }
+    selected=[...keep].sort((a,b)=>a-b).map(i=>points[i]);
   }
   const end = points.at(-1).d, byD = new Map(selected.map(p => [p.d,p])), stops = new Map();
   for (const w of tl.t.dw || []) {

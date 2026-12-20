@@ -8,7 +8,7 @@ function fixture(){
   const raw=Array.from({length:501},(_,i)=>({lat:41+i*.00018,lon:1,ele:200+i/5}));
   const track=R.buildTrack(raw),points=track.points,mid=points[250].d;
   const pace={profile:'mtb',intent:'z2',ftp:250,rider:72,bike:8},base=R.timeline(points,{mode:'speed',flatKmh:20}),tl=R.timeline(points,{mode:'speed',flatKmh:20,dwells:[{d:mid,min:2}]});
-  const args={calibrationModel:2,routeId:'r',name:'MTB',start,mode:'central',points,timeline:tl,baseline:base,pace,surfaces:[{d0:0,d1:mid,cls:'pista'},{d0:mid,d1:track.distance,cls:'sendero'}],stops:[{d:mid,name:'Fuente'}],climbs:[{name:'Subida',start:mid,end:track.distance}]};
+  const args={calibrationModel:3,routeId:'r',name:'MTB',start,mode:'central',points,timeline:tl,baseline:base,pace,surfaces:[{d0:0,d1:mid,cls:'pista'},{d0:mid,d1:track.distance,cls:'sendero'}],stops:[{d:mid,name:'Fuente'}],climbs:[{name:'Subida',start:mid,end:track.distance}]};
   const plan=freezePlan(args);
   function ride({ratio=1,stop=180,limit=points.length,gap=false}={}){
     const rows=[];

@@ -125,7 +125,7 @@ try {
     await compare.locator('#cmpcomparable').waitFor();
     assert.equal(await top.locator('[data-view="completa"]').getAttribute('aria-pressed'),'true');
     // El archivo histórico se puede consultar, pero sin previsión congelada
-    // de su salida no puede modificar la calibración del modelo v38.
+    // de su salida no puede modificar la calibración del modelo v40.
     assert.match(await compare.locator('.time-registration-state').textContent(),/previsión completa/);
     await compare.locator('#cmpcomparable').check();
     await compare.locator('[data-act="time-cal-save"]').click();
