@@ -983,7 +983,7 @@ try {
   // cuenta real. Comprobar consentimiento, transferencia y conflicto de edición.
   const cloudOrigin='https://tvtest.supabase.co', cloudCalls=[], cloudErrors=[];
   let cloudRow=null;
-  async function cloudPage(width,{beta=false,allowed=true}={}){
+  async function cloudPage(width,{beta=false,allowed=true,publicRegistration=false}={}){
     const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
     const p=await ctx.newPage();
     p.on('pageerror',e=>cloudErrors.push(e.message));
@@ -996,7 +996,7 @@ try {
       const reply=(status,data)=>r.fulfill({status,headers,contentType:'application/json',...(data===undefined?{}:{body:JSON.stringify(data)})});
       if(method==='OPTIONS')return reply(204);
       cloudCalls.push(method+' '+u.pathname);
-      if(u.pathname==='/auth/v1/otp'){assert.equal(req.postDataJSON().create_user,false);return reply(200,{});}
+      if(u.pathname==='/auth/v1/otp'){assert.equal(req.postDataJSON().create_user,publicRegistration);return reply(200,{});}
       if(u.pathname==='/auth/v1/verify'){const email=req.postDataJSON().email;return reply(200,{user:{id:email==='other@example.test'?'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff':'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email},access_token:'access',refresh_token:'refresh',expires_in:3600});}
       if(u.pathname==='/auth/v1/token')return reply(200,{user:{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email:'fixture@example.test'},access_token:'access',refresh_token:'refresh2',expires_in:3600});
       if(u.pathname==='/auth/v1/logout')return reply(204);
@@ -1018,7 +1018,7 @@ try {
       if(method==='DELETE'){if(!cloudRow||u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation)return reply(200,[]);const removed=cloudRow;cloudRow=null;return reply(200,[{revision:removed.revision,generation:removed.generation}]);}
       return reply(400,{});
     });
-    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',"+(beta?'beta:true':'pilot:true')+"};"}));
+    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',"+(publicRegistration?'beta:false':beta?'beta:true':'pilot:true')+"};"}));
     await p.goto(origin);
     return {ctx,p};
   }
@@ -1082,20 +1082,18 @@ try {
   // transmitir los recorridos de la cuenta anterior.
   await cb.p.locator('[data-act="cloud-logout"]').click();
   await cb.p.getByText('Sesión cerrada.',{exact:false}).waitFor();
+  const beforeOther=cloudCalls.filter(x=>x.includes('/rest/')).length;
   await cb.p.locator('#cloud-mail').fill('other@example.test');
   await cb.p.locator('[data-act="cloud-code"]').click();
   await cb.p.locator('#cloud-otp').fill('123456');
   await cb.p.locator('[data-act="cloud-verify"]').click();
-  await cb.p.getByText('Sesión iniciada.',{exact:false}).waitFor();
-  const beforeOther=cloudCalls.filter(x=>x.includes('/rest/')).length;
-  await cb.p.locator('[data-act="cloud-sync"]').click();
-  await cb.p.getByRole('status').filter({hasText:'asociada a otra cuenta'}).waitFor();
+  await cb.p.getByRole('status').filter({hasText:'Esta biblioteca pertenece a otra cuenta'}).waitFor();
+  assert.equal(await cb.p.locator('[data-act="cloud-sync"]').count(),0);
+  assert.equal(await cb.p.locator('[data-act="cloud-logout"]').count(),0);
   assert.equal(cloudCalls.filter(x=>x.includes('/rest/')).length,beforeOther);
   assert.equal((await stored())[0].name,'Edición móvil');
   assert.equal(cloudRow.revision,2);
   // Volver a la cuenta original mantiene el vínculo y permite continuar.
-  await cb.p.locator('[data-act="cloud-logout"]').click();
-  await cb.p.getByText('Sesión cerrada.',{exact:false}).waitFor();
   await cb.p.locator('#cloud-mail').fill('fixture@example.test');
   await cb.p.locator('[data-act="cloud-code"]').click();
   await cb.p.locator('#cloud-otp').fill('123456');
@@ -1172,6 +1170,19 @@ try {
   assert.equal(await denied.p.locator('[data-act="cloud-sync"]').count(),0);
   assert.equal(cloudRow,null);
   await denied.ctx.close();
+  // El registro público se puede iniciar directamente desde Inicio y no consulta la lista beta.
+  const publicUser=await cloudPage(390,{publicRegistration:true});
+  const betaChecks=cloudCalls.filter(x=>x.includes('tactikvelo_beta_members')).length;
+  await publicUser.p.getByRole('button',{name:/Entrar o crear cuenta/}).click();
+  await publicUser.p.locator('#cloud-mail').fill('other@example.test');
+  await publicUser.p.locator('[data-act="cloud-code"]').click();
+  await publicUser.p.locator('#cloud-otp').fill('01234567');
+  await publicUser.p.locator('[data-act="cloud-verify"]').click();
+  await publicUser.p.getByRole('status').filter({hasText:'Sesión iniciada.'}).waitFor();
+  assert.ok(await publicUser.p.getByRole('button',{name:'Activar sincronización'}).isVisible());
+  assert.equal(cloudCalls.filter(x=>x.includes('tactikvelo_beta_members')).length,betaChecks);
+  assert.equal(cloudRow,null);
+  await publicUser.ctx.close();
   assert.deepEqual(cloudErrors,[]);
   console.log('Sincronización: consentimiento, transferencia y conflicto comprobados con servidor simulado.');
 
