@@ -511,3 +511,8 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Inicio abre el último plan completo cuando está disponible; «Cambiar» muestra las rutas guardadas. Sección Garmin con preparación y prueba en casa separadas, y accesos al simulador web, demo y seguimiento móvil.
 - La guía de prueba permite elegir Mi plan o Demo y calcular la duración a 10×, 30×, 60× y 120×. Los valores se aplican manualmente en Connect IQ. Volver desde los códigos conserva la selección de la prueba; no envía datos ni modifica el campo.
 - Preparación distingue las dos casillas, conserva personalización, copia real y respaldo manual. FIT permanece en Llevar y compartir. Se mantienen los protocolos TV1 y TD1/TD2 de la web v56; TD3 es un formato del campo v50, no un nuevo exportador en esta entrega.
+
+## v58 · Transferencia Garmin clara
+- TV1 lleva la estrategia y TD1/TD2 son alternativas de personalización en la segunda casilla. TD2 añade desnivel positivo estimado y subidas restantes; TD1 permite compatibilidad con versiones anteriores o rutas sin altimetría. Se explica TD3 (demo), sin generar un tercer código para rutas.
+- TD2 y perfil activos por defecto; selector de terreno junto al código. Se conserva la elección explícita TD1. Restablecer recupera los valores predeterminados.
+- Desde Cambiar → planes guardados, «Códigos Garmin» accede directamente al plan, sin el menú intermedio. Se conserva el acceso a la guía de simulación v57 y a más opciones de la ruta; no se modifica el firmware.
