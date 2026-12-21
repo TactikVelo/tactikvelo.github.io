@@ -24,7 +24,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v76';
+const APP_VERSION = 'v77';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -4252,7 +4252,7 @@ function mealSummary() {
   const first=result.tomas[0];
   return `<details class="planner-detail" data-sec="meal-alerts" ${isOpen('meal-alerts') ? 'open' : ''}>
     <summary><b>Avisos de comida</b><small class="planner-note">${first ? 'Primera toma a las '+hm(S.start+first.ms) : 'Sin tomas previstas'}</small><span>Detalles</span></summary>
-    <div class="work-controls"><p>${esc(text)}</p>
+    <div class="work-controls"><p>${esc(text)}</p><p class="hint">Avisos sin pulsaciones. La comida y la bebida del plan son previsiones.</p>
       ${c.enabled && result.reason ? `<p role="status">${esc(result.reason)}</p>` : ''}
       <button class="btn small" type="button" data-act="work-settings">Por kJ o tiempo</button>
     </div></details>`;

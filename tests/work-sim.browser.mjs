@@ -87,15 +87,13 @@ try {
     await el('alert').click();
     assert.equal(await now(),810);
     assert.match(await label(),/COMIDA 1\/3 AHORA.*IZQUIERDA/);
-    assert.match(await txt('count'),/^0\/3/,'Un aviso no confirma la toma');
-    await el('confirm').click();
-    assert.match(await txt('count'),/^1\/3/);
+    assert.match(await txt('count'),/^1\/3 avisos emitidos/);
+    assert.equal(await el('confirm').count(),0);
+    assert.match(await sim.locator('.sim-fuel li').first().textContent(),/Aviso emitido/);
     await seek(700);
     assert.match(await txt('count'),/^0\/3/);
     await seek(810);
     assert.match(await txt('count'),/^1\/3/);
-    await el('confirm').click();
-    assert.match(await txt('count'),/^0\/3/);
     await el('alert').click();
     assert.equal(await now(),1410,'Se respeta el mínimo aun si se alcanza antes el trabajo');
     await seek(1260);

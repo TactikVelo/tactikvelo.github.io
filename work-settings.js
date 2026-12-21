@@ -51,14 +51,15 @@ export function workForm(c,terrain,total,hasClimb,hasFood) {
         <div class="wk-fields">${field('firstMin','Primera · min')}${field('everyMin','Cada · min')}</div>
       </div>
       <output class="wk-preview" aria-live="polite"></output>
+      <p>En carrera, los avisos avanzan automáticamente. No requieren confirmación ni acreditan lo que hayas comido o bebido.</p>
       <p>${hasFood?'Se mantienen las cantidades, las tomas manuales y las paradas fijas.':'Sin tomas previstas. Puedes guardar tu preferencia para cuando prepares la comida.'}</p>
     </fieldset>
     <fieldset><legend>Objetivo de trabajo</legend>
       <div class="wk-fields">${field('budget','Total · kJ','Automático')}${hasClimb?field('reserve','Última subida · kJ','Automático'):''}</div>
       <p>La reserva forma parte del total. Deja los campos vacíos para usar la estimación de la ruta.</p>
     </fieldset>
-    <label class="wk-check"><input name="live" type="checkbox" ${c.live?'checked':''}>Usar Race Display v53 en Garmin</label>
-    <p>Activa solo con v53 compatible. Incluye la curva en el código de pantalla. Con avisos dinámicos, la comida pasa del FIT vinculado al campo de datos. Para versiones anteriores, déjalo desactivado.</p>
+    <label class="wk-check"><input name="live" type="checkbox" ${c.live?'checked':''}>Usar avisos automáticos en Garmin</label>
+    <p>Activa con Race Display v53 o posterior compatible. Incluye la curva en el código de pantalla. Con avisos dinámicos, la comida pasa del FIT vinculado al campo de datos. Para versiones anteriores, déjalo desactivado.</p>
     <label class="wk-check"><input type="checkbox" name="remember">Recordar avisos y versión del Garmin para nuevas rutas de ${sport} en este dispositivo</label>
     <button class="btn primary block" type="submit">Aplicar a esta ruta</button>
   </form>`;

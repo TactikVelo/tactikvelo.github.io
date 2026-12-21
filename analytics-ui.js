@@ -242,7 +242,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     return `<div class="an-pair">
       <section class="an-card"><h3>Paradas estimadas</h3>
       <div class="an-results two">${metrics('Previstas',clock(r.plannedStop))}${metrics('Detectadas',clock(r.stopped),'',tone(diff))}</div>
-      <p class="hint">El GPS permite estimar la duración. Puedes anotar el motivo y las recargas en cada parada.</p>
+      <p class="hint">El GPS permite estimar la duración. Los avisos de comida y agua no acreditan ingestas. Puedes anotar el motivo y las recargas en cada parada después de la salida.</p>
       ${list||'<p class="hint">Sin paradas previstas ni detectadas.</p>'}
       <p class="hint" role="status" id="an-note-status"></p></section>
       <section class="an-card"><h3>Impacto en el tiempo</h3>
