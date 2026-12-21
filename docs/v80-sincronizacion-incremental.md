@@ -1,0 +1,12 @@
+# v80 · Subida incremental de la biblioteca
+## Qué cambia
+La fase 1 (v79) evita descargar una copia cuando su revisión confirmada no ha cambiado. La fase 2 envía solo los registros cuyo hash semántico difiere de esa revisión. La pareja ruta+estrategia se sustituye como una unidad lógica; planes, informes y calibraciones tienen claves independientes. La calibración usa la tupla [key,id], no una concatenación. El borrado se representa como retirada de la clave sin registro que añadir.
+El cliente usa el nuevo RPC únicamente si el servidor tiene el guard v79, hay revisión y generación confirmadas, no hay conflicto/recuperación y el delta ocupa menos del 90 % de la instantánea. Primera copia, revisión distinta, conflicto, copia demasiado pequeña o delta demasiado grande: protocolo v2 completo. No se repite una escritura ambigua tras timeout o error de red. Solo un rechazo explícito de delta sin aplicar o un RPC no instalado permite reintentar con v2, sujeto a la misma revisión CAS.
+La base sigue almacenando una instantánea JSONB por cuenta: reduce el tráfico de **subida**, no el espacio en disco ni necesariamente el trabajo de PostgreSQL. Un cambio dentro de una ruta todavía transmite esa ruta completa. Una prueba sintética con rutas de tamaño distinto verifica un delta inferior al 10 % de la instantánea; no es una medición de facturación ni garantía para todas las bibliotecas.
+
+## Servidor, pruebas y despliegue
+- Migración registrada en Supabase: `supabase/migrations/20261221174638_tactikvelo_sync_delta_v3.sql`. SECURITY INVOKER, RLS intacta, identidad auth.uid(), bloqueo de fila y revisión/generación; se mantiene RPC v2. El SQL en docs es el candidato histórico.
+- Ensayo `supabase/tests/tactikvelo_sync_delta_v3.sql`: dos cuentas ficticias, ROLLBACK, probado antes y después de instalar el RPC. Verifica edición y retirada, conservación de filas, calibraciones por tupla, referencias huérfanas, duplicados, revisiones antiguas, aislamiento por RLS y compatibilidad v2. Tras rollback: cero cuentas ficticias, una copia real conservada; RPC v3 instalado, ejecutable por authenticated y no por anon.
+- CI inicial: 420 pruebas y pruebas de navegador, Planner y simulador correctas. CI final de activación en curso.
+- Configuración activa `incrementalSync: 'v1'`. Puede deshabilitarse sin retirar v2.
+- Falta medir capacidad real bajo concurrencia y tráfico facturado; no se han realizado pruebas masivas contra producción.

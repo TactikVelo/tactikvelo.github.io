@@ -5,6 +5,7 @@ import { readProjectBackup } from './logic.js';
 const TABLE='tactikvelo_sync_v1';
 const MEMBERS='tactikvelo_beta_members';
 const WRITE_RPC='/rest/v1/rpc/tactikvelo_sync_write_v2';
+const DELTA_RPC='/rest/v1/rpc/tactikvelo_sync_delta_v3';
 export const CLOUD_MAX_MIB=48;
 export const CLOUD_MAX_BYTES=CLOUD_MAX_MIB*1024*1024; // margen para la serialización JSONB del servidor (64 MiB)
 const uid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -109,6 +110,40 @@ export function knownCloudMerge(previous,available,before,{blocked=false}={}){
   return {snapshot,conflicts:[],localManifest:local,remoteManifest:base,manifest:local};
 }
 
+// Only called for a confirmed, unchanged remote revision. Hashes are the same
+// hashes already used by the three-way merger. Remove+upsert is atomic.
+export function makeCloudDelta({snapshot,remoteManifest,manifest}){
+  if(!snapshot||!remoteManifest||!manifest||!Number.isSafeInteger(snapshot.created))return null;
+  const groups=Object.fromEntries(['routes','strategies','plans','reports','calibration'].map(k=>[k,{remove:[],upsert:[]}]));
+  const rows=entries(snapshot);
+  const keys=new Set([...Object.keys(remoteManifest),...Object.keys(manifest)]);
+  for(const key of keys){
+    if(remoteManifest[key]===manifest[key])continue;
+    const value=rows.get(key),kind=key.slice(0,2);
+    if(Object.hasOwn(manifest,key)!==!!value)return null;
+    if(kind==='r:'){
+      const id=key.slice(2);
+      if(!id||value&&(value.route.id!==id||value.strategy&&value.strategy.id!==id))return null;
+      for(const field of ['routes','strategies'])groups[field].remove.push([id]);
+      if(value){groups.routes.upsert.push(value.route);if(value.strategy)groups.strategies.upsert.push(value.strategy);}
+    }else if(kind==='p:'||kind==='a:'){
+      const id=key.slice(2),field=kind==='p:'?'plans':'reports';
+      if(!id||value&&value.id!==id)return null;
+      groups[field].remove.push([id]);if(value)groups[field].upsert.push(value);
+    }else if(kind==='c:'){
+      let id;try{id=JSON.parse(key.slice(2));}catch{return null;}
+      if(!Array.isArray(id)||id.length!==2||id.some(v=>typeof v!=='string')||value&&(id[0]!==value.key||id[1]!==value.id))return null;
+      groups.calibration.remove.push(id);if(value)groups.calibration.upsert.push(value);
+    }else return null;
+  }
+  if(!Object.values(groups).some(g=>g.remove.length))return null;
+  const patch={created:snapshot.created,groups};
+  // Keep the existing transport when the incremental envelope is not smaller.
+  if(cloudUsage(patch).bytes>=cloudUsage(snapshot).bytes*0.9)return null;
+  return patch;
+}
+
+class CloudDeltaUnsupported extends Error{}
 export class CloudChanged extends Error{constructor(){super('La copia ha cambiado en otro dispositivo. Vuelve a sincronizar.');this.name='CloudChanged';}}
 export class CloudAuth extends Error{constructor(){super('La sesión ha caducado. Identifícate de nuevo.');this.name='CloudAuth';}}
 /** REST sin SDK ni dependencias de red adicionales. Solo se admite la clave pública. */
@@ -132,14 +167,19 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
     if(bearer)headers.Authorization='Bearer '+bearer;
     if(prefer)headers.Prefer=prefer;
     let res;
-    try{res=await fetcher(config.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout((path.startsWith('/rest/v1/'+TABLE)||path===WRITE_RPC)?120000:20000)});}
+    try{res=await fetcher(config.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout((path.startsWith('/rest/v1/'+TABLE)||path===WRITE_RPC||path===DELTA_RPC)?120000:20000)});}
     catch{throw Error('No se pudo conectar con la nube. Tus datos locales siguen disponibles.');}
     if(!res.ok&&!accepted.includes(res.status)){
       if((res.status===401&&bearer)||(path.startsWith('/auth/v1/token')&&[400,401].includes(res.status))){persist(null);throw new CloudAuth();}
       if(res.status===429)throw Error('Demasiadas solicitudes. Espera antes de volver a intentarlo.');
+      if(path===DELTA_RPC&&(res.status===400||res.status===404)){
+        let detail;try{detail=await res.json();}catch{/* error response without details */}
+        // Only a definitive rejection before mutation permits full fallback.
+        if(detail?.code==='22023'&&detail.message==='TV_DELTA_REQUIRES_FULL'||res.status===404&&detail?.code==='PGRST202')throw new CloudDeltaUnsupported();
+      }
       if(res.status===404)throw Error('La nube aún no está configurada en el servidor.');
       if(res.status===400&&!bearer){if(path==='/auth/v1/otp')throw Error('No se pudo enviar el código. Comprueba el correo o inténtalo más tarde.');throw Error('El correo o código no es válido, o ha caducado.');}
-      if(res.status>=500&&path===WRITE_RPC){
+      if(res.status>=500&&(path===WRITE_RPC||path===DELTA_RPC)){
         let code;try{code=(await res.json())?.code;}catch{/* no body */}
         if(code==='57014'||res.status===504)throw Error('El servidor agotó el tiempo de guardado. Tus rutas locales siguen disponibles. Vuelve a sincronizar para comprobar la copia antes de reintentar.');
       }
@@ -210,11 +250,17 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
       const row=data[0];if(!validVersion(row))throw Error('Revisión de nube no válida.');
       return {...row,snapshot:pilotSnapshot(checkedBackup(row.snapshot))};
     },
-    async write(expected,snapshot){
+    async write(expected,snapshot,{incremental=null}={}){
       const body=pilotSnapshot(checkedBackup(snapshot)),bearer=await token(),revision=(expected?.revision||0)+1;
       if((expected!==null&&!validVersion(expected))||revision>2147483647)throw Error('Revisión de nube no válida.');
       await checkBeta(bearer);
-      const result=await request(WRITE_RPC,{method:'POST',body:{expected_revision:expected?.revision??null,expected_generation:expected?.generation??null,new_snapshot:body},bearer,accepted:[409]});
+      let result;
+      const patch=config.incrementalSync==='v1'&&config.revisionGuard&&expected&&incremental?makeCloudDelta({...incremental,snapshot:body}):null;
+      if(patch){
+        try{result=await request(DELTA_RPC,{method:'POST',body:{expected_revision:expected.revision,expected_generation:expected.generation,delta:patch},bearer,accepted:[409]});}
+        catch(e){if(!(e instanceof CloudDeltaUnsupported))throw e;}
+      }
+      if(!result)result=await request(WRITE_RPC,{method:'POST',body:{expected_revision:expected?.revision??null,expected_generation:expected?.generation??null,new_snapshot:body},bearer,accepted:[409]});
       if(result.status===409||!Array.isArray(result.data)||result.data.length!==1||result.data[0].revision!==revision||!validVersion(result.data[0])||(expected&&result.data[0].generation!==expected.generation))throw new CloudChanged();
       return version(result.data[0]);
     },

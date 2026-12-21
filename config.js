@@ -14,5 +14,7 @@ export const SUPABASE_SYNC = Object.freeze({
   enabled: true,
   beta: false,
   // Guard de revisiones instalado y verificado en Supabase (20261221172940).
-  revisionGuard: 'v1'
+  revisionGuard: 'v1',
+  // RPC v3 instalado y verificado en Supabase (20261221174638).
+  incrementalSync: 'v1'
 });
