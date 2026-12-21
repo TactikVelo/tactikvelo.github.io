@@ -63,7 +63,7 @@ def embed_plan(work, code):
 
 def validate_display(display, code):
     """Verificar los mismos códigos de pantalla que el lector del dispositivo."""
-    if not code or not 13 <= len(display) <= 837 or not re.fullmatch(r"TD[123][A-Z0-9]{3}[0-7]{2}[DL][01][A-Z0-9]*", display):
+    if not code or not 13 <= len(display) <= 837 or not re.fullmatch(r"TD[123][A-Z0-9]{3}[0-8]{2}[DL][01][A-Z0-9]*", display):
         raise ValueError("Configuración de pantalla inválida; hace falta su plan TV1.")
     if display[3:6] != code[-3:] or (display[6] != '0' and display[6] == display[7]):
         raise ValueError("Configuración de otro plan o campos repetidos.")
@@ -76,6 +76,11 @@ def validate_display(display, code):
     distance = int(code[-ROW-CHECKSUM:-ROW-CHECKSUM+4], 36)
     last, seen = -1, set()
     version = display[:3]
+    if i < end and display[i] == 'M':
+        band = display[i+1:i+4]
+        if version == 'TD3' or i+4 > end or len(set(band)) != 3 or any(c not in '01234567' for c in band):
+            raise ValueError('Banda de mapa inválida.')
+        i += 4
     kinds = ('F', 'D', 'R') if version == 'TD3' else ('F', 'W')
     while i < end and display[i] in kinds:
         if i+5 > end or len(seen) >= 160:

@@ -112,6 +112,16 @@ function displayStudioTD1(logger as Test.Logger) as Boolean {
     Test.assert(settings.nextCue(15,3001.0)==null);
     Test.assertEqual(10000,settings.nextCue(32,1000.0));
     Test.assert(!settings.load("TD1ABC12D0123",p));
+    Test.assert(settings.load("TD1X7712D0M013KEH",p));
+    Test.assertEqual(3,settings.mapFields[2]);
+    Test.assert(!settings.load("TD1X7712D0M033KG7",p));
+    Test.assert(settings.load("TD1X7780D06YJ",p));
+    Test.assertEqual(8,settings.fields[0]);
+    Test.assertEqual(2,settings.mapFields[2]);
+    Test.assert(settings.load("TD1X7708D0M013GTS",p));
+    Test.assertEqual(8,settings.fields[1]);
+    Test.assertEqual(3,settings.mapFields[2]);
+    Test.assert(!settings.load("TD1X7790D0TY2",p));
     return true;
 }
 
@@ -492,5 +502,32 @@ function racePendingRows(logger as Test.Logger) as Boolean {
     Test.assert(RaceView.fitsBand(420,85) && RaceView.fitsBand(240,70));
     Test.assert(!RaceView.fitsBand(200,100) && !RaceView.fitsBand(420,45));
     Test.assert(!RaceView.fitsBand(420,600) && !RaceView.fitsBand(220,280));
+    return true;
+}
+
+(:test)
+function mapWorkKj(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    v.onTimerStart();
+    Test.assertEqual("--",v.fieldValue(8));
+    v.samplePower(500,0);
+    Test.assert(!v.workValid);
+    v.samplePower(500,1000);
+    v.samplePower(500,1000);
+    v.samplePower(500,2000);
+    Test.assertEqual("TOTAL kJ",v.fieldLabel(8));
+    Test.assertEqual("1",v.fieldValue(8));
+    Test.assertEqual(1.0,v.workKj);
+    v.samplePower(null,3000);
+    v.samplePower(500,4000);
+    Test.assertEqual("kJ PARC.",v.fieldLabel(8));
+    Test.assert(v.npIncomplete);
+    v.onTimerPause();
+    v.onTimerResume();
+    v.samplePower(500,6000);
+    Test.assertEqual(1.0,v.workKj);
+    v.onTimerReset();
+    Test.assertEqual("--",v.fieldValue(8));
+    Test.assert(!v.workValid);
     return true;
 }

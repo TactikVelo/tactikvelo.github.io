@@ -47,6 +47,12 @@ try {
     assert.ok(await sim.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Anchura '+width);
     await skip.selectOption('1000');
     assert.equal(await seconds(),300);
+    const work=sim.locator('.sim-work');
+    const before=await work.textContent();
+    assert.match(before,/· [1-9][0-9]* kJ/);
+    await skip.selectOption('1500');
+    await skip.selectOption('1000');
+    assert.equal(await work.textContent(),before);
     assert.match(await sim.locator('.sim-km').innerText(),/Parada/);
     await skip.selectOption('1500');
     assert.equal(await seconds(),460);

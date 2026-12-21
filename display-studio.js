@@ -1,19 +1,25 @@
 // Display Studio: visual preferences and route-bound visual reminders, independent of TV1/FIT.
 import { raceChecksum } from './race-plan.js';
 import { pointAt } from './lib/track.js';
-export const DISPLAY_FIELDS = ['Ocultar','Pulso (FC)','Cadencia','Velocidad','Altitud','Dist. restante','Tiempo transcurr.','Tiempo restante est.'];
+export const DISPLAY_FIELDS = ['Ocultar','Pulso (FC)','Cadencia','Velocidad','Altitud','Dist. restante','Tiempo transcurr.','Tiempo restante est.','Trabajo acumulado (kJ)'];
+export const MAP_FIELDS=['Desfase','Potencia 3 s','Dist. restante','Trabajo (kJ)','Pulso (FC)','Cadencia','Velocidad','Altitud'];
+export function mapSlots(prefs){
+  const m=prefs?.mapFields;
+  return Array.isArray(m)&&m.length===3&&new Set(m).size===3&&m.every(x=>Number.isInteger(x)&&x>=0&&x<MAP_FIELDS.length)?[...m]:[0,1,2];
+}
 export const DISPLAY_PRESETS = {
   race:{fields:[0,0],profile:true,theme:'dark'},
   mtb:{fields:[0,4],profile:true,theme:'dark'},
   road:{fields:[3,2],profile:true,theme:'light'},
   endurance:{fields:[6,0],profile:true,theme:'dark'}
 };
-export function normalizeDisplay(value) {
+export function normalizeDisplay(value, preserveLegacy=false) {
   const valid = x => Number.isInteger(x)&&x>=0&&x<DISPLAY_FIELDS.length;
   const a=valid(value?.fields?.[0])?value.fields[0]:1;
   let b=valid(value?.fields?.[1])?value.fields[1]:2;
   if(a && a===b)b=0;
-  return {fields:[a,b],profile:value?.profile!==false,theme:value?.theme==='light'?'light':'dark'};
+  const mapFields=mapSlots(value);
+  return {...(mapFields.join('')==='012'?{}:{mapFields}),fields:[a,b].map(x=>!preserveLegacy&&x===5?0:x),profile:value?.profile!==false,theme:value?.theme==='light'?'light':'dark'};
 }
 export function displayProfile(points, hasEle) {
   if(!hasEle||points.length<2)return [];
@@ -31,11 +37,12 @@ export function displayCues(cues,distance) {
     .map(c=>[c.type+c.d,c])).values()].sort((a,b)=>a.d-b.d||a.type.localeCompare(b.type));
 }
 export function encodeDisplay(plan,prefs,profile,cues) {
-  const p=normalizeDisplay(prefs), nums=p.profile&&profile.length===24?profile:[];
+  const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length===24?profile:[];
   const ordered=displayCues(cues,plan.distance);
   if(ordered.length>160)throw Error('Demasiados puntos para Display Studio (máximo 160). Reduce los avisos o divide el recorrido.');
   if(!/^[A-Z0-9]{3}$/.test(plan.id)||nums.some(n=>!Number.isInteger(n)||n<0||n>35))throw Error('Datos de pantalla inválidos');
-  const body='TD1'+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+ordered.map(c=>c.type+enc(c.d,4)).join('');
+  const body='TD1'+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+(p.mapFields?'M'+p.mapFields.join(''):'')+ordered.map(c=>c.type+enc(c.d,4)).join('');
+  if(body.length+3>837)throw Error('La pantalla supera el límite de 837 caracteres. Reduce los avisos o restablece la banda.');
   return body+raceChecksum(body);
 }
 // TD2 B: conserva salida y meta; añade donde más error causa la interpolación.
@@ -82,13 +89,21 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain){
   const peaks='C'+enc(summits.length,2)+summits.map(x=>enc(x,4)).join('');
   const knots=ascentKnots(terrain,plan.distance,Math.floor((837-old.length-peaks.length-3)/8));
   const body='TD2'+old.slice(3,-3)+'B'+enc(knots.length,2)+knots.map(p=>enc(p.d,4)+enc(p.gain,4)).join('')+peaks;
+  if(body.length+3>837)throw Error('La pantalla supera el límite de 837 caracteres. Reduce los avisos o restablece la banda.');
   return body+raceChecksum(body);
 }
 export function decodeDisplay(code,plan) {
-  if(typeof code!=='string'||!/^TD[12][A-Z0-9]{3}[0-7]{2}[DL][01][A-Z0-9]*$/.test(code)||code.length>837||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
+  if(typeof code!=='string'||!/^TD[12][A-Z0-9]{3}[0-8]{2}[DL][01][A-Z0-9]*$/.test(code)||code.length>837||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
   const fields=[+code[6],+code[7]];
   if(fields[0]&&fields[0]===fields[1])throw Error('Campos repetidos');
-  const start=code[9]==='1'?34:10, end=code.length-3;
+  const profileEnd=code[9]==='1'?34:10, end=code.length-3;
+  let start=profileEnd,mapFields;
+  if(start<end&&code[start]==='M'){
+    const band=code.slice(start+1,start+4);
+    if(start+4>end||!/^[0-7]{3}$/.test(band)||new Set(band).size!==3)throw Error('Banda de mapa inválida');
+    mapFields=[...band].map(Number);
+    start+=4;
+  }
   let cueEnd=end,terrain;
   if(code.startsWith('TD2')){
     let i=start;
@@ -114,14 +129,14 @@ export function decodeDisplay(code,plan) {
     terrain={samples,gain:samples.at(-1).gain,summits};
   }
   if(cueEnd<start||(cueEnd-start)%5||(cueEnd-start)/5>160)throw Error('Longitud de configuración inválida');
-  const profile=start===34?[...code.slice(10,34)].map(x=>parseInt(x,36)):[];
+  const profile=profileEnd===34?[...code.slice(10,34)].map(x=>parseInt(x,36)):[];
   const cues=[];
   for(let i=start;i<cueEnd;i+=5){
     const type=code[i],d=parseInt(code.slice(i+1,i+5),36);
     if(!['F','W'].includes(type)||d>=plan.distance||d<(cues.at(-1)?.d??0)||cues.some(c=>c.d===d&&c.type===type))throw Error('Punto de pantalla inválido');
     cues.push({type,d});
   }
-  return {fields,theme:code[8]==='D'?'dark':'light',profile,cues,...(terrain?{terrain}:{})};
+  return {fields,...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(terrain?{terrain}:{})};
 }
 export function nextDisplayCue(cues,type,d) {
   return cues.find(c=>c.type===type&&c.d>=d)??null;

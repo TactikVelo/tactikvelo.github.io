@@ -403,7 +403,7 @@ class DeviceRaceView extends RaceView {
         var s=fieldValue(id);
         if(id==3 && speedNow!=null){s=decimal(speedNow*3.6);}
         var text=fieldLabel(id)+" "+s;
-        if(widthOf(dc,lab,text)>199){text=(id==7?"REST. ":"T. ")+s;}
+        if(widthOf(dc,lab,text)>199){text=(id==8?(npIncomplete?"PARC. kJ ":"kJ "):id==7?"REST. ":"T. ")+s;}
         centerText(dc,cx,452+extra,lab,text,ink);
     }
     function terrainPanel(dc as Graphics.Dc,r as RacePlan,done as Boolean,extra as Number) as Void {

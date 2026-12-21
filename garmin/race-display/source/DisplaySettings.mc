@@ -3,6 +3,7 @@ import Toybox.Math;
 
 // TD1 y TD2 usan W para agua. TD3 separa bebida (D) y recarga (R).
 class DisplaySettings {
+    var mapFields as Array<Number> = [0,1,2];
     var fields as Array<Number> = [0,0];
     var dark as Boolean = true;
     var splitWater as Boolean = false;
@@ -27,11 +28,20 @@ class DisplaySettings {
             else{return false;}
             if(i<n-3){sum=(sum*31+c)%46656;}
         }
-        if(value(chars,n-3,3)!=sum || chars[6]>7 || chars[7]>7 ||
+        if(value(chars,n-3,3)!=sum || chars[6]>8 || chars[7]>8 ||
             (chars[6]!=0 && chars[6]==chars[7]) || (chars[8]!=13 && chars[8]!=21) || chars[9]>1){return false;}
         var start=chars[9]==1?34:10;
         var end=n-3;
         if(end<start){return false;}
+        var profileEnd=start;
+        var band=[0,1,2] as Array<Number>;
+        if(start<end && chars[start]==22){
+            if(td3 || start+4>end){return false;}
+            band=[chars[start+1],chars[start+2],chars[start+3]];
+            if(band[0]>7 || band[1]>7 || band[2]>7 || band[0]==band[1] ||
+               band[1]==band[2] || band[0]==band[2]){return false;}
+            start+=4;
+        }
         var cueEnd=start;
         // TD2 exige terreno A o B. TD3 permite omitirlo y solo admite B.
         while(cueEnd<end){
@@ -77,7 +87,7 @@ class DisplaySettings {
             }
         }
         var p=[] as Array<Number>;
-        for(var j=10;j<start;j++){p.add(chars[j]);}
+        for(var j=10;j<profileEnd;j++){p.add(chars[j]);}
         var decoded=[] as Array<Array<Number>>;
         var last=-1;var lastF=-1;var lastW=-1;var lastD=-1;var lastR=-1;
         for(var k=start;k<cueEnd;k+=5){
@@ -90,7 +100,7 @@ class DisplaySettings {
             else{return false;}
             decoded.add([typ,d]);last=d;
         }
-        splitWater=td3;
+        mapFields=band;splitWater=td3;
         fields=[chars[6],chars[7]];dark=chars[8]==13;profile=p;cues=decoded;ascent=asc;knots=positions;summits=tops;
         return true;
     }

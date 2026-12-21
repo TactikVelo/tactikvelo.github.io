@@ -44,6 +44,7 @@ function shell(hasRoute) {
         ${hasRoute?`<label class="sim-keyframe"><span>Ir a un punto</span><select data-sim-stop></select></label>`:''}
         <button type="button" data-sim-turn hidden>Ir al siguiente cruce</button>
         <div class="sim-length"></div>
+        <div class="sim-work"></div>
         <div class="sim-tabs" role="group" aria-label="Escenario de prueba">${buttons('scene',[[1,'Adelantado'],[0,'En tiempo'],[2,'Retrasado']])}</div>
         <div class="sim-tabs" role="group" aria-label="Aspecto de prueba">${buttons('theme',[['light','Día'],['dark','Noche']])}</div>
         <p class="sim-hint"></p>
@@ -125,6 +126,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     range.max=field.duration;
     range.value=second;
     range.setAttribute('aria-valuetext',clock(second)+' de '+clock(field.duration));
+    get('.sim-work').textContent='Trabajo simulado · '+state.workKj+' kJ';
     get('.sim-now').textContent=clock(second);
     get('.sim-end').textContent=clock(field.duration);
     get('.sim-km').textContent=start ? 'Salida' : state.finished ? 'Meta' :

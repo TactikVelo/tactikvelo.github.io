@@ -1,4 +1,6 @@
-# TactikVelo Race Display v51 · Garmin
+# TactikVelo Race Display v52.1 · Garmin
+
+**[Banda personalizable y trabajo acumulado en kJ](CAMBIOS-v52.md)**
 
 **[Guía de navegación MTB, capturas y pruebas de la v51](CAMBIOS-v51.md)**
 

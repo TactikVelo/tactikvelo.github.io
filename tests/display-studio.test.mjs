@@ -44,9 +44,10 @@ test('Python comprueba TD1 y las dos variantes de TD2 junto a TV1', {skip:spawnS
   const run=()=>spawnSync('python3',[cli,'--code',a,'--display',b,'--check-only'],{encoding:'utf8'});
   writeFileSync(b,text);assert.equal(run().status,0);
   writeFileSync(b,text.slice(0,-1));assert.equal(run().status,2);
-  for(const valid of [originalTD2+raceChecksum(originalTD2),adaptiveTD2]){
+  for(const valid of [originalTD2+raceChecksum(originalTD2),adaptiveTD2,'TD1X7780D06YJ','TD1X7708D0M013GTS']){
     writeFileSync(b,valid);assert.equal(run().status,0);
   }
+  writeFileSync(b,'TD1X7790D0TY2');assert.equal(run().status,2);
   const bad=adaptiveTD2.slice(0,-3).replace('04S8','04V0');
   writeFileSync(b,bad+raceChecksum(bad));assert.equal(run().status,2);
 });
@@ -105,4 +106,34 @@ test('TD2 sigue leyendo el formato inicial y valida distancias y ganancias con c
   for(const bad of [body.replace('B04','B03'),body.replace('04S8','04V0'),body.replace('0FFK005K','0FFK0000'),body.replace('C0104V0','C0204V004V0'),body.replace('C0104V0','C01ZZZZ')]){
     assert.throws(()=>decodeDisplay(bad+raceChecksum(bad),plan));
   }
+});
+
+test('Banda configurable y migración del campo redundante sin romper TD1',()=>{
+  assert.deepEqual(normalizeDisplay({fields:[5,3]}).fields,[0,3]);
+  const prefs={fields:[2,3],mapFields:[0,1,3]};
+  for(const heights of [[],profile]){
+    const td=encodeDisplay(plan,prefs,heights,[{type:'F',d:300}]);
+    const d=decodeDisplay(td,plan);
+    assert.deepEqual(d.mapFields,prefs.mapFields);
+    assert.deepEqual(d.profile,heights);
+    assert.equal(d.cues[0].d,300);
+    for(const bad of ['M003','M018','M01']){
+      const body=td.slice(0,-3).replace('M013',bad);
+      assert.throws(()=>decodeDisplay(body+raceChecksum(body),plan));
+    }
+  }
+  assert.equal(encodeDisplay(plan,{mapFields:[0,1,2]},[],[]),encodeDisplay(plan,{},[],[]));
+});
+
+test('Race Original admite kJ a ambos lados y mantiene independiente la banda',()=>{
+  for(const fields of [[8,3],[2,8]]){
+    const prefs={fields,theme:'light',profile:true};
+    const display=decodeDisplay(encodeDisplay(plan,prefs,profile,marks),plan);
+    assert.deepEqual(display.fields,fields);
+    assert.deepEqual(display.profile,profile);
+    assert.equal(display.mapFields,undefined);
+    assert.equal(display.theme,'light');
+  }
+  assert.deepEqual(normalizeDisplay({fields:[8,8]}).fields,[8,0]);
+  assert.throws(()=>decodeDisplay('TD1X7790D0TY2',plan));
 });
