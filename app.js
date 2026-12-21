@@ -24,7 +24,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v75';
+const APP_VERSION = 'v76';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -135,6 +135,7 @@ const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   snow: 'M7 14a4 4 0 1 1 1-7.9A5 5 0 0 1 18 8a3.5 3.5 0 0 1-1 6M8 18h.01M12 18h.01M16 18h.01M10 21h.01M14 21h.01',
   storm: 'M7 14a4 4 0 1 1 1-7.9A5 5 0 0 1 18 8a3.5 3.5 0 0 1-1 6M13 12l-3 5h4l-3 5',
   cup: 'M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h2a2 2 0 0 1 0 4h-2M8 3v2M11 3v2',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 7 0 0 1 16 0',
   people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5.2a3 3 0 0 1 0 5.6M18 14a6 6 0 0 1 3 6',
   camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
   plus: 'M12 5v14M5 12h14',
@@ -1139,7 +1140,6 @@ function renderHome() {
   const history = hubAnalytics().filter(a => rec.some(r => r.id === a.id)).slice(0, 3);
   main.innerHTML = `<div class="welcome hub">
     <div class="hub-toolbar"><h2 id="welcome-title">Tu ruta. Tu estrategia.</h2><button class="btn small" data-act="recent">${ic('hist')} Mis rutas</button></div>
-    ${cloudConfigured()?`<button class="btn block cloud-entry" data-act="cloud-open"><span>${cloudClient().who()?"Mi cuenta":"Entrar o crear cuenta"}</span><small>${esc(SYNC.auto?"SINCRONIZADA":"PRIVADA")}</small></button>`:'' }
     ${lastRoute ? `<section class="welcome-resume hub-hero" aria-label="Última ruta">
       <div class="hub-copy"><div class="welcome-resume-head"><span class="eyebrow">${ready ? 'Último plan guardado' : 'En preparación'}</span><button type="button" class="welcome-dismiss" data-act="forget" aria-label="Ocultar última ruta" title="Ocultar última ruta">${ic('close')}</button></div>
       <b class="welcome-route-name">${esc(lastRoute.name)}</b>
@@ -1880,6 +1880,7 @@ async function importBackup(file){
   }catch(e){toast('No se pudo recuperar la copia: '+e.message,true);}
 }
 function showRecent(){
+  dialog.removeAttribute('aria-label');
   libraryShare=null;
   const openIds=[...dialog.querySelectorAll('.library-tools[open] [data-act="lib-favorite"]')].map(b=>b.dataset.id);
   const backupOpen=!!dialog.querySelector('.library-backup[open]');
@@ -1895,7 +1896,7 @@ function showRecent(){
 // ---------- Sincronización privada opcional ----------
 // Solo en Inicio, con sesión y consentimiento explícito; nunca durante la salida.
 const CLOUD_CONFIG=typeof appConfig!=='undefined'?appConfig.SUPABASE_SYNC:null;
-const SYNC={client:null,auto:false,busy:false,applying:false,mail:'',sent:false,message:'',error:false,conflict:null,remote:null,recovery:null,last:null,timer:null,usage:null,measure:0,failures:0,retryAt:0};
+const SYNC={client:null,auto:false,busy:false,pending:'',fromLibrary:false,applying:false,mail:'',sent:false,message:'',error:false,conflict:null,remote:null,recovery:null,last:null,timer:null,usage:null,measure:0,failures:0,retryAt:0};
 function cloudClient(){
   if(!SYNC.client)SYNC.client=createCloudClient(CLOUD_CONFIG);
   return SYNC.client;
@@ -1905,17 +1906,48 @@ function cloudConsent(on,account=null){
   SYNC.auto=on;
   try{const id=account||SYNC.client?.who()?.id;if(id){if(on)sessionStorage.setItem('tv-cloud-auto-'+id,'1');else sessionStorage.removeItem('tv-cloud-auto-'+id);}}catch{/* solo en memoria */}
 }
+// El estado de la cabecera indica el modo de sincronización, no garantiza que la copia esté al día.
+function accountState(user){
+  if(SYNC.busy)return {key:'busy',label:SYNC.pending||'Sincronizando…'};
+  if(SYNC.error||SYNC.conflict||SYNC.recovery)return {key:'review',label:'Revisar'};
+  if(!user)return {key:'guest',label:''};
+  return SYNC.auto?{key:'auto',label:'Automática en Inicio'}:{key:'paused',label:'En pausa'};
+}
+function accountTitle(user){
+  if(user)return 'Mi cuenta';
+  return CLOUD_CONFIG.beta||CLOUD_CONFIG.pilot?'Entrar':'Entrar o crear cuenta';
+}
+function accountAvatar(user){
+  const words=String(user?.email||'').split('@')[0].match(/[\p{L}\p{N}]+/gu)||[];
+  const initials=words.slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase();
+  return `<span class="account-avatar" aria-hidden="true">${esc(initials)||ic('user')}</span>`;
+}
+function refreshAccount(){
+  const button=document.getElementById('accountbtn');
+  if(!button||!cloudConfigured())return;
+  const user=cloudClient().who(),state=accountState(user);
+  const title=accountTitle(user);
+  const label=title+' · Sincronización'+(state.label?' · '+state.label:'');
+  button.title=label;
+  button.setAttribute('aria-label',label);
+  button.dataset.state=state.key;
+  button.innerHTML=`${accountAvatar(user)}<span class="account-label">${user?'Mi cuenta':'Entrar'}${state.label?`<small>${state.label}</small>`:''}</span>`;
+  button.hidden=false;
+}
 function cloudLibraryEntry(){
-  return cloudConfigured()?'<button class="btn block cloud-entry" data-act="cloud-open"><span>Sincronizar dispositivos</span><small>'+esc(SYNC.auto?'ACTIVA':SYNC.last?'EN PAUSA':'CLOUD')+'</small></button>':
-    '<p class="hint cloud-pending">Sincronización privada · '+(CLOUD_CONFIG?.enabled===false?'piloto de sincronización en validación':'pendiente de activar')+'.</p>';
+  if(!cloudConfigured())return '<p class="hint cloud-pending">Sincronización privada · '+(CLOUD_CONFIG?.enabled===false?'piloto de sincronización en validación':'pendiente de activar')+'.</p>';
+  const state=accountState(cloudClient().who());
+  return `<button class="btn block cloud-entry" data-act="cloud-open"><span>Sincronizar dispositivos</span><small>${esc(state.label||'Entrar')}</small></button>`;
 }
 function cloudUsageHtml(){
   const u=SYNC.usage;
   if(!u)return '<p class="hint">Espacio local para sincronizar: calculando…</p>';
   if(u.unavailable)return '<p class="hint">No se pudo calcular el tamaño de la biblioteca local.</p>';
   const used=u.mib.toLocaleString('es-ES',{maximumFractionDigits:2});
-  const message=u.overLimit?'La biblioteca supera el límite. Tus rutas siguen en este dispositivo; exporta una copia.':u.nearLimit?'Te acercas al límite de sincronización. Guarda una copia privada.':'Este cálculo corresponde a tu biblioteca local, no al espacio total de la nube.';
-  return `<div class="cloud-account"><span class="eyebrow">Espacio para sincronizar</span><b>${used} / ${CLOUD_MAX_MIB} MiB</b><progress aria-label="Espacio de sincronización utilizado" max="1" value="${Math.min(1,u.fraction)}" style="width:100%"></progress><small class="${u.nearLimit?'bad':''}">${message}</small></div>`;
+  const message=u.overLimit?'Superas el límite. Las rutas siguen en este dispositivo. Exporta una copia local.':'Te acercas al límite. Guarda una copia local.';
+  return `<div class="cloud-usage"><span>Biblioteca local</span><b>${used} / ${CLOUD_MAX_MIB} MiB</b></div>
+    <progress aria-label="Espacio de sincronización utilizado" max="1" value="${Math.min(1,u.fraction)}"></progress>
+    ${u.nearLimit?`<small class="bad">${message}</small>`:''}`;
 }
 async function cloudMeasure(){
   const token=++SYNC.measure,owner=SYNC.client?.who()?.id;
@@ -1935,26 +1967,60 @@ async function cloudMeasure(){
 }
 function showCloud(){
   const user=cloudClient().who(),disabled=SYNC.busy?'disabled':'';
-  dialog.innerHTML=`<div class="dlg cloud-dlg"><h3>Mi cuenta y sincronización <button class="linkbtn" data-act="recent" ${disabled}>Volver</button></h3>
+  const title=accountTitle(user);
+  const back=SYNC.fromLibrary
+    ?`<button class="linkbtn small" data-act="recent" ${disabled}>Volver</button>`
+    :`<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button>`;
+  const message=SYNC.busy?accountState(user).label:SYNC.message;
+  const privacyOpen=dialog.open&&dialog.querySelector('.cloud-dlg .cloud-info[open]');
+  dialog.innerHTML=`<div class="dlg cloud-dlg">
+    <h3><span>${accountAvatar(user)}${title}</span>${back}</h3>
     ${CLOUD_CONFIG?.pilot===true?'<p class="warn">PILOTO · Utiliza solamente la ruta de ejemplo. No se permiten bibliotecas personales.</p>':''}
     ${CLOUD_CONFIG?.beta===true?'<p class="hint"><b>Beta privada</b> · Solo cuentas autorizadas. No hay registro público desde TactikVelo.</p>':''}
-    ${!user&&CLOUD_CONFIG?.beta!==true?'<p class="hint"><b>Entra o crea tu cuenta</b> con tu correo y el código de un solo uso. Puedes seguir utilizando la app sin cuenta.</p>':''}
-    <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta, no con otros usuarios. Usa un perfil de navegador propio: cerrar sesión conserva los datos locales. <a href="privacy.html" target="_blank" rel="noopener">Política de privacidad</a>.</p>
-    ${!user?`<label class="cloud-field">Correo electrónico<input id="cloud-mail" type="email" autocomplete="email" value="${esc(SYNC.mail)}" ${disabled}></label><button class="btn block" data-act="cloud-code" ${disabled}>Enviar código</button>
-    ${SYNC.sent?`<label class="cloud-field">Código de acceso<input id="cloud-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" ${disabled}></label><button class="btn primary block" data-act="cloud-verify" ${disabled}>Acceder</button>`:''}`:
-    `<div class="cloud-account"><span class="eyebrow">Cuenta privada</span><b>${esc(user.email||'Sesión activa')}</b><small>${SYNC.auto?'Automática cuando estás en Inicio':'Pausada. La biblioteca local sigue disponible.'}</small></div>
-    <div class="cloud-capacity">${cloudUsageHtml()}</div>
-    ${SYNC.last?`<p class="hint">Última sincronización: <span class="num">${esc(new Date(SYNC.last).toLocaleString('es-ES'))}</span></p>`:''}
-    ${SYNC.recovery?`<p class="warn">La copia de nube fue eliminada o recreada. Tus rutas locales se conservan. Puedes volver a combinar las bibliotecas explícitamente.</p>`:''}
-    ${SYNC.conflict?`<div class="cloud-conflict"><b>Versiones incompatibles · ${SYNC.conflict.items.length}</b><p>No se ha sustituido ningún dato. Elige únicamente qué versión conservar en los registros en conflicto.</p><ul>${SYNC.conflict.items.slice(0,8).map(x=>`<li>${esc(x.name)}${x.deletedLocal||x.deletedCloud?' · eliminación frente a edición':''}</li>`).join('')}</ul><div class="library-actions"><button class="btn small" data-act="cloud-local" ${disabled}>Priorizar este equipo</button><button class="btn small" data-act="cloud-remote" ${disabled}>Priorizar nube</button></div><button class="btn block" data-act="cloud-download" ${disabled}>Descargar copia nube</button><button class="btn block" data-act="backup-export" ${disabled}>Descargar copia local</button></div>`:
+    ${!user?`${!SYNC.sent?'<p class="hint">Te enviaremos un código de un solo uso. Puedes seguir usando TactikVelo sin cuenta.</p>':''}
+      <label class="cloud-field">Correo electrónico<input id="cloud-mail" type="email" autocomplete="email" autocapitalize="none" value="${esc(SYNC.mail)}" ${disabled}></label>
+      ${SYNC.sent?`<label class="cloud-field">Código de acceso<input id="cloud-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" ${disabled}></label>
+      <button class="btn primary block" data-act="cloud-verify" ${disabled}>Acceder</button>`:''}
+      <button class="${SYNC.sent?'linkbtn small':'btn primary block'}" data-act="cloud-code" ${disabled}>${SYNC.sent?'Reenviar código':'Enviar código'}</button>`:
+    `<div class="cloud-account"><b>${esc(user.email||'Sesión activa')}</b>
+      <div class="cloud-mode">${ic('refresh')} Sincronización <strong>${SYNC.auto?'Automática en Inicio':'En pausa'}</strong></div>
+      ${SYNC.last?`<small>Última sincronización · <span class="num">${esc(new Date(SYNC.last).toLocaleString('es-ES'))}</span></small>`:''}</div>
+    ${S.track?`<p class="hint">La sincronización se hace desde Inicio. Podrás retomar el plan después.</p>
+      <button class="btn primary block" data-act="cloud-home" ${disabled}>Guardar y volver a Inicio</button>`:
+    SYNC.conflict?`<div class="cloud-conflict"><b>Versiones incompatibles · ${SYNC.conflict.items.length}</b><p>No se ha sustituido ningún dato. Elige únicamente qué versión conservar en los registros en conflicto.</p><ul>${SYNC.conflict.items.slice(0,8).map(x=>`<li>${esc(x.name)}${x.deletedLocal||x.deletedCloud?' · eliminación frente a edición':''}</li>`).join('')}</ul><div class="library-actions"><button class="btn small" data-act="cloud-local" ${disabled}>Priorizar este equipo</button><button class="btn small" data-act="cloud-remote" ${disabled}>Priorizar nube</button></div><button class="btn block" data-act="cloud-download" ${disabled}>Descargar copia nube</button><button class="btn block" data-act="backup-export" ${disabled}>Descargar copia local</button></div>`:
     `<button class="btn primary block" data-act="cloud-sync" ${disabled}>${SYNC.recovery?'Recuperar copia de nube':SYNC.auto?'Sincronizar ahora':'Activar sincronización'}</button>`}
     ${CLOUD_CONFIG?.pilot===true?`<button class="btn block" data-act="cloud-renew-test" ${disabled}>Comprobar renovación de sesión</button>`:''}
-    ${SYNC.auto?`<button class="btn block" data-act="cloud-pause" ${disabled}>Pausar sincronización</button>`:''}<div class="library-actions"><button class="btn small" data-act="cloud-logout" ${disabled}>Cerrar sesión</button><button class="btn small" data-act="cloud-erase" ${disabled}>Eliminar copia nube</button></div><details class="library-backup"><summary>Mis datos y privacidad</summary><p class="hint">Descarga una copia local. Para eliminar también la cuenta, solicita la baja por correo.</p><button class="btn block" data-act="backup-export" ${disabled}>Descargar copia local</button><a href="privacy.html#es" target="_blank" rel="noopener">Privacidad y solicitud de eliminación de cuenta</a></details>`}
-    <p role="status" class="${SYNC.error?'warn':'hint'}">${esc(SYNC.busy?'Sincronizando…':SYNC.message)}</p>
-    <p class="hint">No se sincronizan credenciales, preferencias globales de este dispositivo ni ubicación en directo.</p></div>`;
+    ${SYNC.auto?`<button class="btn block" data-act="cloud-pause" ${disabled}>Pausar sincronización</button>`:''}`}
+    <p role="status" class="${SYNC.error?'warn':'hint'}">${esc(message)}</p>
+    ${user?`<div class="cloud-capacity">${cloudUsageHtml()}</div>`:''}
+    <details class="cloud-info" ${privacyOpen?'open':''}><summary>Qué se sincroniza</summary>
+      <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta.</p>
+      <p class="hint">Las credenciales, las preferencias del dispositivo y la ubicación en directo quedan fuera de la sincronización. Usa un perfil de navegador propio. Al cerrar sesión, los datos locales se conservan.</p>
+      <p class="hint">Capacidad de sincronización: ${CLOUD_MAX_MIB} MB por biblioteca.</p>
+    </details>
+    <div class="cloud-footer"><a href="privacy.html" target="_blank" rel="noopener">Política de privacidad</a>
+      ${user?`<button class="linkbtn small" data-act="cloud-logout" ${disabled}>Cerrar sesión</button>`:''}</div>
+    ${user?`<details class="cloud-manage"><summary>Mis datos y privacidad</summary>
+      <button class="btn block small" data-act="backup-export" ${disabled}>Descargar copia local</button>
+      <p class="hint">Si eliminas la copia en la nube, conservarás las rutas de este dispositivo.</p>
+      <button class="btn danger small block" data-act="cloud-erase" ${disabled}>Eliminar copia de la nube</button>
+      <a href="privacy.html#es" target="_blank" rel="noopener">Privacidad y solicitud de eliminación de cuenta</a>
+    </details>`:''}
+  </div>`;
+  dialog.setAttribute('aria-label',title);
   if(!dialog.open)dialog.showModal();
 }
-function cloudRefresh(){if(dialog.open&&dialog.querySelector('.cloud-dlg'))showCloud();else if(dialog.open&&dialog.querySelector('.library-dlg'))showRecent();}
+function cloudRefresh(){
+  refreshAccount();
+  if(dialog.open&&dialog.querySelector('.cloud-dlg'))showCloud();
+  else if(dialog.open&&dialog.querySelector('.library-dlg'))showRecent();
+}
+dialog.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.isComposing||!['cloud-mail','cloud-otp'].includes(e.target.id))return;
+  e.preventDefault();
+  dialog.querySelector(e.target.id==='cloud-mail'?'[data-act="cloud-code"]':'[data-act="cloud-verify"]')?.click();
+});
+dialog.addEventListener('close',()=>{if(!dialog.open)dialog.removeAttribute('aria-label');});
 async function cloudCapture(){
   if(!LIB_READY||LIB_UNSAVED)throw Error('No se ha podido confirmar toda la biblioteca local. Exporta una copia privada antes de sincronizar.');
   while(LIB_PENDING.size)await Promise.all([...LIB_PENDING]);
@@ -2032,10 +2098,24 @@ async function cloudCycle({prefer=null,manual=false,restore=null}={}){
   finally{SYNC.busy=false;cloudRefresh();if(dialog.open&&dialog.querySelector('.cloud-capacity'))void cloudMeasure();}
 }
 async function cloudAction(act){
-  if(!cloudConfigured()||SYNC.busy)return;
-  const c=cloudClient();SYNC.error=false;
-  if(act==='cloud-open'){if(!SYNC.error&&!SYNC.conflict&&!SYNC.recovery)SYNC.message='';SYNC.usage=null;showCloud();if(c.who())void cloudMeasure();return;}
-  if(act==='cloud-pause'){cloudConsent(false);SYNC.message='Sincronización pausada.';return showCloud();}
+  if(!cloudConfigured())return;
+  if(act==='cloud-open'){
+    SYNC.fromLibrary=dialog.open&&!!dialog.querySelector('.library-dlg');
+    if(!SYNC.error&&!SYNC.conflict&&!SYNC.recovery)SYNC.message='';
+    SYNC.usage=null;
+    showCloud();
+    if(cloudClient().who())void cloudMeasure();
+    return;
+  }
+  if(SYNC.busy)return;
+  if(act==='cloud-home'){
+    // Mantener el panel abierto. Solo Inicio puede aplicar una copia a la biblioteca.
+    returnHome();
+    if(!S.track){cloudRefresh();void cloudMeasure();}
+    return;
+  }
+  const c=cloudClient();
+  if(act==='cloud-pause'){cloudConsent(false);SYNC.error=false;SYNC.message='Sincronización pausada.';return cloudRefresh();}
   if(act==='cloud-download'&&SYNC.remote){saveBlob('TactikVelo-copia-nube.json',new Blob([JSON.stringify(SYNC.remote)],{type:'application/json'}));return;}
   if(act==='cloud-sync'){
     if(!SYNC.auto&&!confirm('¿Consientes expresamente sincronizar las rutas, estrategias e informes locales con esta cuenta privada, incluidas las ubicaciones y los datos de actividad o de salud que hayas incorporado? La sincronización es opcional: puedes seguir usando la biblioteca local, pausar o eliminar la copia de nube. La biblioteca local quedará vinculada a esta cuenta; para otra cuenta usa otro perfil de navegador.'))return;
@@ -2049,25 +2129,34 @@ async function cloudAction(act){
     if(confirm('¿Conservar esa versión en los registros en conflicto? Las demás versiones incompatibles no se conservarán en la sincronización. Descarga las copias antes si las necesitas.'))return cloudCycle({manual:true,prefer,restore:SYNC.recovery});
     return;
   }
+  if(act==='cloud-erase'&&!confirm('¿Eliminar la copia privada de la nube? Tus datos locales no se borran. Pausa también la sincronización en otros dispositivos para evitar que vuelvan a subirla.'))return;
   const email=document.getElementById('cloud-mail')?.value?.trim(),otp=document.getElementById('cloud-otp')?.value;
-  SYNC.busy=true;cloudRefresh();
+  SYNC.pending=act==='cloud-code'?'Enviando código…':act==='cloud-verify'?'Verificando código…':'Procesando…';
+  SYNC.busy=true;SYNC.error=false;cloudRefresh();
   try{
-    if(act==='cloud-code'){SYNC.mail=email;await c.sendCode(email);SYNC.sent=true;SYNC.message='Revisa tu correo e introduce el código.';}
-    else if(act==='cloud-verify'){const user=await c.verifyCode(email,otp);try{const bound=await routeDB.get('syncmeta','__local_cloud_owner__');if(bound&&bound.owner!==user.id)throw Error('Esta biblioteca pertenece a otra cuenta. Usa otro perfil de navegador. No se ha transferido ningún dato.');}catch(e){await c.logout();throw e;}cloudConsent(false);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.sent=false;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.message='Sesión iniciada. Activa la sincronización si quieres transferir la biblioteca local.';}
+    if(act==='cloud-code'){if(email!==SYNC.mail)SYNC.sent=false;SYNC.mail=email;await c.sendCode(email);SYNC.sent=true;SYNC.message='Revisa tu correo e introduce el código.';}
+    else if(act==='cloud-verify'){const user=await c.verifyCode(email,otp);try{const bound=await routeDB.get('syncmeta','__local_cloud_owner__');if(bound&&bound.owner!==user.id)throw Error('Esta biblioteca pertenece a otra cuenta. Usa otro perfil de navegador. No se ha transferido ningún dato.');}catch(e){await c.logout();throw e;}cloudConsent(false);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.sent=false;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.message='Sesión iniciada. La sincronización es opcional.';}
     else if(act==='cloud-renew-test'&&CLOUD_CONFIG?.pilot===true){await c.renewSession();await c.peek();SYNC.message='Renovación de sesión validada.';}
     else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.mail='';SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.measure++;SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
     else if(act==='cloud-erase'){
-      if(!confirm('¿Eliminar la copia privada de la nube? Tus datos locales no se borran. Pausa también la sincronización en otros dispositivos para evitar que vuelvan a subirla.'))return;
       cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row);if(user)await routeDB.remove('syncmeta',user.id);
       SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.message='Copia de nube eliminada. Biblioteca local conservada.';
     }
   }catch(e){SYNC.error=true;SYNC.message=e.message;}
-  finally{SYNC.busy=false;if(!S.track&&(act==='cloud-verify'||act==='cloud-logout'))renderHome();cloudRefresh();if(act==='cloud-verify'&&c.who())void cloudMeasure();}
+  finally{
+    SYNC.busy=false;SYNC.pending='';cloudRefresh();
+    if(act==='cloud-verify'&&c.who()&&dialog.open)void cloudMeasure();
+    if(dialog.open&&dialog.querySelector('.cloud-dlg')&&(act==='cloud-code'||act==='cloud-verify')){
+      const successfulLogin=act==='cloud-verify'&&!SYNC.error;
+      dialog.querySelector(SYNC.sent?'#cloud-otp':successfulLogin?'button.primary':'#cloud-mail')?.focus();
+    }
+  }
 }
 function cloudBoot(){
   if(!cloudConfigured())return;
   const c=cloudClient(),user=c.who();
   try{SYNC.auto=!!user&&sessionStorage.getItem('tv-cloud-auto-'+user.id)==='1';}catch{/* sin persistencia */}
+  refreshAccount();
   const check=()=>{if(SYNC.auto&&LIB_READY&&!S.track&&!dialog.open&&document.visibilityState==='visible')void cloudCycle();};
   SYNC.timer=setInterval(check,60000);
   window.addEventListener('online',check);
@@ -6831,7 +6920,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const act = b.dataset.act;
-  if(SYNC.applying){toast('Guardando cambios sincronizados…');return;}
+  if(SYNC.applying&&act!=='cloud-open'&&act!=='close'){toast('Guardando cambios sincronizados…');return;}
   if(act.startsWith('cloud-')){void cloudAction(act).catch(e=>{SYNC.error=true;SYNC.message=e.message;cloudRefresh();});return;}
   if (b.closest('#menu') && act !== 'goto') closeMenu();
   if (act === 'work-settings') return workSettings();
