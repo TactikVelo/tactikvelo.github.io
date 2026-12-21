@@ -96,17 +96,40 @@ export async function completeReport(result){
     const req=store.get(result.id);
     req.onsuccess=()=>{
       const saved=req.result;
-      if(!saved||saved.planId!==result.planId||saved.splits||
+      if(!saved||saved.planId!==result.planId||(saved.splits&&saved.work)||
+          (Number.isFinite(saved.watts)&&(!Number.isFinite(result.watts)||Math.abs(saved.watts-result.watts)>.001))||
           !['at','elapsed','reference','moving','stopped','plannedStop','unknown','distance'].every(k=>Math.abs(saved[k]-result[k])<.01)){
         reason=Error('El registro no coincide con el informe original o ya se ha completado.');
         tx.abort();return;
       }
-      const {splits,graph,ranges,sections,session}=result;
-      if(!splits?.length){
+      const {splits,graph,ranges,sections,session,work}=result;
+      if(!saved.splits&&!splits?.length){
         reason=Error('No hay suficientes datos continuos para añadir parciales.');
         tx.abort();return;
       }
-      store.put({...saved,splits,graph,ranges,sections,...(session?{session}:{})});
+      // En v61+ ya existen parciales y curva. Añadir solo los nuevos
+      // campos tras comprobar que corresponden a los mismos intervalos.
+      const fields=saved.splits?['splits','graph','sections','surfaceRows']:['surfaceRows'];
+      const extra={};
+      for(const field of fields){
+        const prev=saved[field],next=result[field];
+        if(!prev.length&&field==='surfaceRows')continue;
+        if(prev.length!==next.length||prev.some((r,i)=>{
+          const q=next[i];
+          return r.gap!==q.gap||r.cls!==q.cls||['start','end','d','distance','plan','real','watts']
+            .some(k=>Number.isFinite(r[k])&&(!Number.isFinite(q[k])||Math.abs(r[k]-q[k])>.01));
+        })){
+          reason=Error('Los tramos no coinciden con el informe original.');
+          tx.abort();return;
+        }
+        extra[field]=prev.map((r,i)=>{
+          const q=next[i];
+          if(field!=='graph')return {...r,work:q.work};
+          return 'planKj' in q?{...r,planKj:q.planKj,realKj:q.realKj}:r;
+        });
+      }
+      const details=saved.splits?{}:{splits,graph,ranges,sections,...(session?{session}:{})};
+      store.put({...saved,...details,...extra,work});
     };
   });
 }

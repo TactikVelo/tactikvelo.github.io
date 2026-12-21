@@ -36,20 +36,56 @@ export function displayCues(cues,distance) {
     .map(c=>({...c,d:Math.round(c.d)})).filter(c=>c.d>=0&&c.d<distance)
     .map(c=>[c.type+c.d,c])).values()].sort((a,b)=>a.d-b.d||a.type.localeCompare(b.type));
 }
-export function encodeDisplay(plan,prefs,profile,cues) {
-  const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length===24?profile:[];
-  const ordered=displayCues(cues,plan.distance);
-  if(ordered.length>160)throw Error('Demasiados puntos para Display Studio (máximo 160). Reduce los avisos o divide el recorrido.');
-  if(!/^[A-Z0-9]{3}$/.test(plan.id)||nums.some(n=>!Number.isInteger(n)||n<0||n>35))throw Error('Datos de pantalla inválidos');
-  const body='TD1'+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+(p.mapFields?'M'+p.mapFields.join(''):'')+ordered.map(c=>c.type+enc(c.d,4)).join('');
-  if(body.length+3>837)throw Error('La pantalla supera el límite de 837 caracteres. Reduce los avisos o restablece la banda.');
-  return body+raceChecksum(body);
+// K1 opcional (v53): modo, ajustes, número de nudos y pares de metros y kJ.
+// La misma tabla fija el orden, la anchura en base 36 y los límites en ambos sentidos.
+const WORK_MODES=['off','kj','time'];
+const WORK_FIELDS=[
+  ['firstKj',3,1,3000],['everyKj',3,1,3000],
+  ['firstMin',2,1,180],['everyMin',2,1,180],['backupMin',2,1,180],
+  ['count',2,0,160],['budget',4,0,99999]
+];
+const WORK_LIMIT=40, DISPLAY_LIMIT=837;
+function validateWork(work){
+  if(!WORK_MODES.includes(work.mode)||(work.mode==='off'&&work.count!==0)||
+    WORK_FIELDS.some(([key,,min,max])=>!Number.isInteger(work[key])||work[key]<min||work[key]>max))
+    throw Error('Ajustes de trabajo o avisos inválidos');
 }
-// TD2 B: conserva salida y meta; añade donde más error causa la interpolación.
-// Los umbrales se aplican al ascenso del Planner, no a las 24 alturas del dibujo.
-function ascentKnots(terrain,distance,capacity){
-  const limit=Math.min(56,capacity);
-  if(limit<2)throw Error('TD2 supera la longitud admitida. Desactiva el terreno para usar TD1.');
+function workPoints(samples,distance){
+  if(!Array.isArray(samples)||samples.length<2||samples[0]?.d!==0||samples[0]?.kj!==0||
+    !Number.isInteger(distance)||distance<=0||distance>=36**4||Math.round(samples.at(-1)?.d)!==distance)
+    throw Error('La curva de trabajo debe ir de la salida a la meta del plan');
+  const points=[{d:0,kj:0}];
+  for(let i=1;i<samples.length;i++){
+    const sample=samples[i],prev=samples[i-1];
+    if(!Number.isFinite(sample?.d)||!Number.isFinite(sample.kj)||sample.d<=prev.d||
+      sample.kj<prev.kj||Math.round(sample.kj)>=36**4)throw Error('Curva de trabajo inválida');
+    const d=Math.round(sample.d),kj=Math.round(sample.kj);
+    // Dos muestras del recorrido pueden redondearse al mismo metro.
+    if(d===0)continue;
+    if(d===points.at(-1).d)points.at(-1).kj=kj;
+    else points.push({d,kj});
+  }
+  return points;
+}
+function readWork(code,start,end,distance){
+  if(code[start+1]!=='1')throw Error('Versión de trabajo desconocida');
+  let i=start+3;
+  const read=width=>{
+    if(i+width>end)throw Error('Configuración de trabajo incompleta');
+    const value=parseInt(code.slice(i,i+width),36);
+    i+=width;
+    return value;
+  };
+  const work={mode:WORK_MODES[code[start+2]]};
+  for(const [key,width] of WORK_FIELDS)work[key]=read(width);
+  validateWork(work);
+  const count=read(2);
+  if(count<2||count>WORK_LIMIT)throw Error('Longitud de la curva de trabajo inválida');
+  work.samples=workPoints(Array.from({length:count},()=>({d:read(4),kj:read(4)})),distance);
+  return {work,next:i};
+}
+// TD2 B usa el ascenso del Planner, independiente de las 24 alturas del dibujo.
+function ascentPoints(terrain,distance){
   const points=[{d:0,gain:0}];
   for(const sample of terrain.samples){
     const d=Math.round(sample.d),gain=Math.round(sample.gain);
@@ -61,48 +97,93 @@ function ascentKnots(terrain,distance,capacity){
   const total=Math.round(terrain.gain);
   if(!Number.isFinite(total)||total<points.at(-1).gain||total>=36**4||distance<=0||distance>=36**4)throw Error('Desnivel fuera de rango');
   points.push({d:distance,gain:total});
-  function segment(a,b){
-    const start=points[a], end=points[b], slope=(end.gain-start.gain)/(end.d-start.d);
+  return points;
+}
+
+// Cada curva conserva sus dos extremos. Repartimos el resto del espacio entre
+// ambas según el mayor error de interpolación respecto a su tolerancia.
+function encodeCurves(curves,capacity){
+  function segment({points,key},a,b){
+    const start=points[a], end=points[b], slope=(end[key]-start[key])/(end.d-start.d);
     let error=0,split=a;
     for(let i=a+1;i<b;i++){
-      const deviation=Math.abs(points[i].gain-start.gain-(points[i].d-start.d)*slope);
+      const deviation=Math.abs(points[i][key]-start[key]-(points[i].d-start.d)*slope);
       if(deviation>error){error=deviation;split=i;}
     }
     return {a,b,error,split};
   }
-  const segments=[segment(0,points.length-1)];
-  while(segments.length+1<limit){
-    let index=0;
-    for(let j=1;j<segments.length;j++)if(segments[j].error>segments[index].error)index=j;
-    const {a,b,error,split}=segments[index];
-    if(error<=2)break;
-    segments.splice(index,1,segment(a,split),segment(split,b));
+  for(const curve of curves)curve.segments=[segment(curve,0,curve.points.length-1)];
+  for(let used=2*curves.length;used<capacity;used++){
+    let worst=1,selected,index;
+    for(const curve of curves){
+      if(curve.segments.length+1>=curve.limit)continue;
+      for(let j=0;j<curve.segments.length;j++){
+        const score=curve.segments[j].error/curve.tolerance;
+        if(score>worst){worst=score;selected=curve;index=j;}
+      }
+    }
+    if(!selected)break;
+    const {a,b,split}=selected.segments[index];
+    selected.segments.splice(index,1,segment(selected,a,split),segment(selected,split,b));
   }
-  return [points[0],...segments.map(s=>points[s.b])];
+  const encoded={};
+  for(const {points,key,segments} of curves){
+    const knots=[points[0],...segments.map(s=>points[s.b])];
+    encoded[key]=enc(knots.length,2)+knots.map(p=>enc(p.d,4)+enc(p[key],4)).join('');
+  }
+  return encoded;
 }
 
-export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain){
-  if(!terrain)return encodeDisplay(plan,prefs,profile,cues);
-  const old=encodeDisplay(plan,prefs,profile,cues);
-  const summits=[...new Set(terrain.summits.map(Math.round))].filter(d=>d>0&&d<=plan.distance);
-  if(summits.length>160)throw Error('Demasiadas cimas para TD2. Desactiva el terreno para usar TD1.');
-  const peaks='C'+enc(summits.length,2)+summits.map(x=>enc(x,4)).join('');
-  const knots=ascentKnots(terrain,plan.distance,Math.floor((837-old.length-peaks.length-3)/8));
-  const body='TD2'+old.slice(3,-3)+'B'+enc(knots.length,2)+knots.map(p=>enc(p.d,4)+enc(p.gain,4)).join('')+peaks;
-  if(body.length+3>837)throw Error('La pantalla supera el límite de 837 caracteres. Reduce los avisos o restablece la banda.');
+export function encodeDisplay(plan,prefs,profile,cues,work=null){
+  return encodeTerrainDisplay(plan,prefs,profile,cues,null,work);
+}
+export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null){
+  const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length===24?profile:[];
+  const ordered=displayCues(cues,plan.distance);
+  if(ordered.length>160)throw Error('Demasiados puntos para Display Studio (máximo 160). Reduce los avisos o divide el recorrido.');
+  if(!/^[A-Z0-9]{3}$/.test(plan.id)||nums.some(n=>!Number.isInteger(n)||n<0||n>35))throw Error('Datos de pantalla inválidos');
+  const header=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+(p.mapFields?'M'+p.mapFields.join(''):'');
+  const marks=ordered.map(c=>c.type+enc(c.d,4)).join('');
+  const curves=[];
+  let settings='',peaks='';
+  if(work!==null){
+    validateWork(work);
+    settings='K1'+WORK_MODES.indexOf(work.mode)+WORK_FIELDS.map(([key,width])=>enc(work[key],width)).join('');
+    curves.push({key:'kj',points:workPoints(work.samples,plan.distance),limit:WORK_LIMIT,tolerance:0.5});
+  }
+  if(terrain){
+    const summits=[...new Set(terrain.summits.map(Math.round))].filter(d=>d>0&&d<=plan.distance);
+    if(summits.length>160)throw Error('Demasiadas cimas para TD2. Desactiva el terreno para usar TD1.');
+    peaks='C'+enc(summits.length,2)+summits.map(x=>enc(x,4)).join('');
+    curves.push({key:'gain',points:ascentPoints(terrain,plan.distance),limit:56,tolerance:2});
+  }
+  // Reservar perfil, banda, avisos, cimas, cabeceras, contadores y checksum.
+  const fixed=header.length+settings.length+marks.length+peaks.length+(terrain?1:0)+2*curves.length+3;
+  if(fixed+16*curves.length>DISPLAY_LIMIT){
+    if(work)throw Error('El trabajo y los avisos superan la longitud de 837 caracteres. Reduce los avisos o divide el recorrido.');
+    if(terrain)throw Error('TD2 supera la longitud admitida. Desactiva el terreno para usar TD1.');
+    throw Error('La pantalla supera el límite de 837 caracteres. Reduce los avisos o restablece la banda.');
+  }
+  const knots=encodeCurves(curves,Math.floor((DISPLAY_LIMIT-fixed)/8));
+  const body=header+(work?settings+knots.kj:'')+marks+(terrain?'B'+knots.gain+peaks:'');
   return body+raceChecksum(body);
 }
 export function decodeDisplay(code,plan) {
-  if(typeof code!=='string'||!/^TD[12][A-Z0-9]{3}[0-8]{2}[DL][01][A-Z0-9]*$/.test(code)||code.length>837||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
+  if(typeof code!=='string'||!/^TD[12][A-Z0-9]{3}[0-8]{2}[DL][01][A-Z0-9]*$/.test(code)||code.length>DISPLAY_LIMIT||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
   const fields=[+code[6],+code[7]];
   if(fields[0]&&fields[0]===fields[1])throw Error('Campos repetidos');
   const profileEnd=code[9]==='1'?34:10, end=code.length-3;
-  let start=profileEnd,mapFields;
+  let start=profileEnd,mapFields,work;
   if(start<end&&code[start]==='M'){
     const band=code.slice(start+1,start+4);
     if(start+4>end||!/^[0-7]{3}$/.test(band)||new Set(band).size!==3)throw Error('Banda de mapa inválida');
     mapFields=[...band].map(Number);
     start+=4;
+  }
+  if(start<end&&code[start]==='K'){
+    const parsed=readWork(code,start,end,plan.distance);
+    work=parsed.work;
+    start=parsed.next;
   }
   let cueEnd=end,terrain;
   if(code.startsWith('TD2')){
@@ -136,7 +217,7 @@ export function decodeDisplay(code,plan) {
     if(!['F','W'].includes(type)||d>=plan.distance||d<(cues.at(-1)?.d??0)||cues.some(c=>c.d===d&&c.type===type))throw Error('Punto de pantalla inválido');
     cues.push({type,d});
   }
-  return {fields,...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(terrain?{terrain}:{})};
+  return {fields,...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(work?{work}:{}),...(terrain?{terrain}:{})};
 }
 export function nextDisplayCue(cues,type,d) {
   return cues.find(c=>c.type===type&&c.d>=d)??null;

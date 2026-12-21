@@ -44,6 +44,47 @@
 }
 .sim-route .sim-keyframe select { min-width:0; flex:1; text-overflow:ellipsis; }
 .sim-route .sim-keyframe span { flex:none; }
+.sim-energy, .sim-fuel { display:grid; gap:7px; min-width:0; }
+.sim-energy {
+  padding:10px;
+  background:var(--card);
+  color:var(--navy);
+  border:1px solid var(--line);
+  border-radius:2px;
+}
+.sim-energy .sim-heading {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:4px;
+  font:700 .8rem/1.3 var(--mono);
+}
+.sim-energy strong {
+  font:790 1rem/1.15 var(--font-display);
+  font-stretch:85%;
+}
+.sim-energy dl {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  margin:0;
+  padding:7px 0;
+  border-block:1px solid var(--line);
+  text-align:center;
+}
+.sim-energy dl div+div { border-left:1px solid var(--line); }
+.sim-energy dt { font:680 .83rem/1.2 var(--font-display); color:var(--muted); font-stretch:80%; }
+.sim-energy dd { margin:3px 0 0; font:760 1.12rem/1.2 var(--mono); letter-spacing:-.05em; }
+.sim-energy p, .sim-log { margin:0; color:var(--muted); font:550 .8rem/1.4 var(--font); }
+.sim-energy [data-sim-watts] { flex:1; min-width:0; width:0; margin:0; min-height:44px; font:710 .9rem var(--mono); }
+.sim-fuel { border-top:1px solid var(--line); padding-top:9px; }
+.sim-fuel [data-sim-next] { color:var(--navy); font-weight:690; overflow-wrap:anywhere; }
+.sim-food-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+#race-simulator .sim-food-actions button:not(:disabled) { background:var(--navy); color:#fff; }
+#race-simulator .sim-food-actions button:disabled { color:var(--muted); background:var(--card-2); cursor:default; }
+.sim-log summary { padding:6px 0; cursor:pointer; font-weight:680; }
+.sim-log ol { margin:5px 0 0; padding-left:1.55em; }
+.sim-log li { padding:3px 0; }
 @media(max-width:760px) {
   #race-simulator.sim-route { width:min(100vw,520px); }
   .sim-route .sim-body {
@@ -63,4 +104,9 @@
 @media(max-width:365px) {
   .sim-route .sim-body { padding-inline:9px; }
   .sim-route .sim-keyframe { font-size:.8rem; }
+  .sim-energy { padding:8px; }
+  .sim-energy dt { font-size:.77rem; }
+  .sim-energy dd { font-size:1rem; }
+  .sim-energy .sim-heading { font-size:.73rem; }
+  .sim-energy strong { font-size:.9rem; }
 }

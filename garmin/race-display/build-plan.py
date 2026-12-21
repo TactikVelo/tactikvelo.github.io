@@ -61,6 +61,32 @@ def embed_plan(work, code):
     source.write_text(view.replace(reader, '"' + code + '"'), encoding='utf-8')
 
 
+def validate_work(display, i, end, distance):
+    """Verificar K1 de TD1/TD2 y devolver el inicio de los avisos."""
+    if i+23 > end or display[i:i+2] != 'K1':
+        raise ValueError('Cabecera del trabajo K1 inválida.')
+    mode = int(display[i+2], 36)
+    first, every = (int(display[i+n:i+n+3], 36) for n in (3, 6))
+    times = [int(display[i+n:i+n+2], 36) for n in (9, 11, 13)]
+    count, budget = int(display[i+15:i+17], 36), int(display[i+17:i+21], 36)
+    size = int(display[i+21:i+23], 36)
+    i += 23
+    if (mode > 2 or not 1 <= first <= 3000 or not 1 <= every <= 3000 or
+            not all(1 <= t <= 180 for t in times) or count > 160 or (mode == 0 and count) or
+            budget > 99999 or not 2 <= size <= 40 or i+size*8 > end):
+        raise ValueError('Estrategia de trabajo o ingestas K1 inválida.')
+    previous, last_kj = -1, 0
+    for j in range(size):
+        d, kj = int(display[i:i+4], 36), int(display[i+4:i+8], 36)
+        if d <= previous or kj < last_kj or (j == 0 and (d or kj)):
+            raise ValueError('Curva de trabajo K1 inválida.')
+        previous, last_kj = d, kj
+        i += 8
+    if previous != distance:
+        raise ValueError('La curva K1 no termina en la meta del plan.')
+    return i
+
+
 def validate_display(display, code):
     """Verificar los mismos códigos de pantalla que el lector del dispositivo."""
     if not code or not 13 <= len(display) <= 837 or not re.fullmatch(r"TD[123][A-Z0-9]{3}[0-8]{2}[DL][01][A-Z0-9]*", display):
@@ -81,6 +107,8 @@ def validate_display(display, code):
         if version == 'TD3' or i+4 > end or len(set(band)) != 3 or any(c not in '01234567' for c in band):
             raise ValueError('Banda de mapa inválida.')
         i += 4
+    if version != 'TD3' and i < end and display[i] == 'K':
+        i = validate_work(display, i, end, distance)
     kinds = ('F', 'D', 'R') if version == 'TD3' else ('F', 'W')
     while i < end and display[i] in kinds:
         if i+5 > end or len(seen) >= 160:

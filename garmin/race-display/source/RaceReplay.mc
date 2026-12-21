@@ -18,6 +18,8 @@ class RaceReplay {
     var waterUntil as Number = -1;
     var drinkUntil as Number = -1;
     var refillUntil as Number = -1;
+    var priorKj as Float = 0.0;
+    var fractionJ as Float = 0.0;
 
     function initialize(kind as Number, situation as Number, rate as Number) {
         mode=kind;
@@ -52,6 +54,23 @@ class RaceReplay {
         return Math.floor((nominal*pct+50)/100.0).toNumber();
     }
 
+    // Con K1, los vatios ficticios siguen la pendiente local de la curva.
+    // El trabajo mostrado sigue pasando por la integración de muestras.
+    private function workWatts(spec as WorkPlan,a as Array<Number>,b as Array<Number>) as Number {
+        var start=arrivals[segment]+a[2];
+        var length=arrivals[segment+1]-start;
+        var planned=b[1]-a[1]-a[2];
+        if(length<=0 || planned<=0){return 0;}
+        if(second==start){priorKj=spec.plannedKj(a[0].toFloat());}
+        var portion=(second+1-start).toFloat()/length;
+        var expected=spec.plannedKj(a[0]+portion*(b[0]-a[0]));
+        var scale=scenario==1?1.06:scenario==2?0.94:1.0;
+        var joules=(expected-priorKj)*1000.0*length/planned*scale+fractionJ;
+        var power=Math.floor(joules+0.5).toNumber();
+        fractionJ=joules-power;priorKj=expected;
+        return power;
+    }
+
     function tick(v as RaceView, now as Number) as Void {
         var prior=lastTick;
         lastTick=now;
@@ -74,18 +93,26 @@ class RaceReplay {
         if(target<0){target=0;}
         if(target<second || target==0){
             segment=0;second=0;cueIndex=0;foodUntil=-1;waterUntil=-1;
-            drinkUntil=-1;refillUntil=-1;
+            drinkUntil=-1;refillUntil=-1;priorKj=0.0;fractionJ=0.0;
             v.resetMeasures();
         }
         v.started=true;v.verified=true;v.hasClock=true;
         var rows=route.rows;
         var last=rows.size()-1;
+        var spec=v.studio.work;
         while(second<target){
             while(segment<last && second>=arrivals[segment+1]){segment++;}
             var r=rows[segment];
-            var power=(second<arrivals[segment]+r[2])?0:watts(r[3],second);
+            var stopped=second<arrivals[segment]+r[2];
+            var power=stopped?0:spec!=null && segment<last?
+                workWatts(spec,r,rows[segment+1]):watts(r[3],second);
             second++;
             v.samplePower(power,second*1000);
+            if(spec!=null && spec.mode!=0 && second<duration){
+                var moving=second>=arrivals[segment]+r[2] &&
+                    !(segment<last && second==arrivals[segment+1] && rows[segment+1][2]>0);
+                v.intake.advance(spec,stopped?0:1000,v.workKj,moving,3*speed*1000);
+            }
         }
         while(segment<last && second>=arrivals[segment+1]){segment++;}
         var a=rows[segment];
@@ -122,7 +149,7 @@ class RaceReplay {
         while(cueIndex<cues.size() && cues[cueIndex][1]<=v.progress){
             var kind=cues[cueIndex][0];
             var until=second+3*speed;
-            if(kind==15){foodUntil=until;}
+            if(kind==15 && !v.studio.liveFood()){foodUntil=until;}
             else if(kind==13){drinkUntil=until;}
             else if(kind==27){refillUntil=until;}
             else if(kind==32){waterUntil=until;}

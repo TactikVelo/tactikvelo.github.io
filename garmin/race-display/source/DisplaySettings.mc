@@ -1,8 +1,36 @@
 import Toybox.Lang;
 import Toybox.Math;
 
+// Bloque K1 opcional. Los nudos compactos guardan [metros, kJ, ...].
+// A igual distancia, el trabajo previsto es independiente del tiempo real.
+class WorkPlan {
+    var mode as Number = 0;
+    var firstKj as Number = 0;
+    var everyKj as Number = 0;
+    var firstMin as Number = 0;
+    var everyMin as Number = 0;
+    var backupMin as Number = 0;
+    var count as Number = 0;
+    var budget as Number = 0;
+    var points as Array<Number> = [];
+
+    function plannedKj(d as Float) as Float {
+        var last=points.size()-2;
+        if(d<=0){return 0.0;}
+        if(d>=points[last]){return points[last+1].toFloat();}
+        var i=0, hi=last;
+        while(hi-i>2){
+            var mid=((i+hi)/4)*2;
+            if(points[mid]<=d){i=mid;}else{hi=mid;}
+        }
+        var fraction=(d-points[i])/(points[i+2]-points[i]);
+        return points[i+1]+fraction*(points[i+3]-points[i+1]);
+    }
+}
+
 // TD1 y TD2 usan W para agua. TD3 separa bebida (D) y recarga (R).
 class DisplaySettings {
+    var work as WorkPlan?;
     var mapFields as Array<Number> = [0,1,2];
     var fields as Array<Number> = [0,0];
     var dark as Boolean = true;
@@ -41,6 +69,13 @@ class DisplaySettings {
             if(band[0]>7 || band[1]>7 || band[2]>7 || band[0]==band[1] ||
                band[1]==band[2] || band[0]==band[2]){return false;}
             start+=4;
+        }
+        var strategy=null as WorkPlan?;
+        if(start<end && chars[start]==20){
+            if(td3){return false;}
+            strategy=readWork(chars,start,end,route.distance);
+            if(strategy==null){return false;}
+            start+=23+4*strategy.points.size();
         }
         var cueEnd=start;
         // TD2 exige terreno A o B. TD3 permite omitirlo y solo admite B.
@@ -100,9 +135,42 @@ class DisplaySettings {
             else{return false;}
             decoded.add([typ,d]);last=d;
         }
-        mapFields=band;splitWater=td3;
+        work=strategy;mapFields=band;splitWater=td3;
         fields=[chars[6],chars[7]];dark=chars[8]==13;profile=p;cues=decoded;ascent=asc;knots=positions;summits=tops;
         return true;
+    }
+    // Leer en un objeto temporal. Un TD dañado nunca sustituye parte
+    // de una estrategia válida y un TD antiguo elimina K al cargarlo.
+    private function readWork(chars as Array<Number>,i as Number,end as Number,distance as Number) as WorkPlan? {
+        if(i+23>end || chars[i+1]!=1){return null;}
+        var spec=new WorkPlan();
+        spec.mode=chars[i+2];
+        spec.firstKj=value(chars,i+3,3);
+        spec.everyKj=value(chars,i+6,3);
+        spec.firstMin=value(chars,i+9,2);
+        spec.everyMin=value(chars,i+11,2);
+        spec.backupMin=value(chars,i+13,2);
+        spec.count=value(chars,i+15,2);
+        spec.budget=value(chars,i+17,4);
+        var size=value(chars,i+21,2);
+        i+=23;
+        if(spec.mode>2 || spec.firstKj<1 || spec.firstKj>3000 || spec.everyKj<1 || spec.everyKj>3000 ||
+           spec.firstMin<1 || spec.firstMin>180 || spec.everyMin<1 || spec.everyMin>180 ||
+           spec.backupMin<1 || spec.backupMin>180 || spec.count>160 || (spec.mode==0 && spec.count!=0) ||
+           spec.budget>99999 || size<2 || size>40 || i+8*size>end){return null;}
+        var previous=-1, lastKj=0;
+        for(var j=0;j<size;j++){
+            var d=value(chars,i,4), kj=value(chars,i+4,4);
+            if(d<=previous || kj<lastKj || (j==0 && (d!=0 || kj!=0))){return null;}
+            spec.points.add(d);spec.points.add(kj);
+            previous=d;lastKj=kj;i+=8;
+        }
+        if(previous!=distance){return null;}
+        return spec;
+    }
+    function liveFood() as Boolean {
+        var spec=work;
+        return spec!=null && spec.mode!=0;
     }
     function ascentRemaining(d as Float, distance as Number) as Number? {
         var last=ascent.size()-1;

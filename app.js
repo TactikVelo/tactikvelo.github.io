@@ -1,5 +1,8 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
+import { workCurve, workAt, workPlanHtml } from './work-plan.js';
+import { scheduleFuel } from './work-fuel.js';
+import { strategyFor, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
 import { savedRace, storeRace, removeRace, courseStops } from './race-event.js';
 import { openRaceMobile } from './race-mobile.js';
 import { showRaceSimulator } from './race-simulator.js';
@@ -20,7 +23,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v62';
+const APP_VERSION = 'v63';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -234,7 +237,7 @@ function saveRouteRecord(row){
 function saveLast() {
   if(S.raceView)return true;
   if(!S.id)return;
-  const plan = { id: S.id, exp: S.exp, start: S.start, pace: S.pace, eleSrc: S.eleSrc, stage: S.stage, range: S.range, rangeArchive:S.rangeArchive, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
+  const plan = { id: S.id, exp: S.exp, workKj: routeWork()?.total ?? null, start: S.start, pace: S.pace, eleSrc: S.eleSrc, stage: S.stage, range: S.range, rangeArchive:S.rangeArchive, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
     gph: S.gph, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, zoomOn: S.zoomOn, zoomW: S.zoomW, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames, cutoffs:S.cutoffs, arrivalGoal:S.arrivalGoal, exported:S.exported, summary: S.track && S.tl ? { total: S.tl.total, gain: S.track.hasEle ? S.track.gain : null } : null };
   const last=store.get(K_LAST,null);
   if(last?.id&&last.id!==S.id&&!store.get(K_ROUTE_PLAN(last.id),null))store.set(K_ROUTE_PLAN(last.id),last);
@@ -540,6 +543,8 @@ function briefingHtml() {
   };
   return `<section class="briefing" aria-label="Inventario de salida"><div class="briefing-head"><h3>Inventario de salida</h3><span class="num" data-briefing-progress>${rows.filter(r=>st.done[r.id]).length}/${rows.length}</span></div>
     ${briefingTotalsHtml(inv)}
+    ${workSummary()}
+    ${S.climbs.length?'<b>Última subida</b>'+climbWork(S.climbs.at(-1)):''}
     ${group('bici','En la bici')}
     ${inv.pockets.map(pk=>group(pk.key,pk.label)).join('')}
     ${group('recarga','Sobres de recarga')}
@@ -1105,14 +1110,13 @@ function renderHome() {
     ${lastRoute ? `<section class="welcome-resume hub-hero" aria-label="Última ruta">
       <div class="hub-copy"><div class="welcome-resume-head"><span class="eyebrow">${ready ? 'Último plan guardado' : 'En preparación'}</span><button type="button" class="welcome-dismiss" data-act="forget" aria-label="Ocultar última ruta" title="Ocultar última ruta">${ic('close')}</button></div>
       <b class="welcome-route-name">${esc(lastRoute.name)}</b>
-      <p class="hub-meta">${last.start ? esc(dayShort(last.start)) + ' · ' + hm(last.start) : 'Sin fecha guardada'}</p>
+      <p class="hub-meta">${last.start ? esc(dayShort(last.start)) + ' · ' + hm(last.start) : 'Sin fecha guardada'}${Number.isFinite(last.workKj)?' · '+int(last.workKj)+' kJ':''}</p>
       <dl class="hub-stats"><div><dt>Distancia</dt><dd class="welcome-distance">${track ? km(track.distance) + ' km' : '—'}</dd></div><div><dt>Desnivel</dt><dd>${track?.hasEle ? '+' + int(track.gain) + ' m' : '—'}</dd></div><div><dt>Duración est.</dt><dd>${Number.isFinite(last.summary?.total) ? clockDuration(last.summary.total) + ' h' : '—'}</dd></div></dl>${hubProfile(track)}</div>${hubMap(track)}</section>` : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h3>De la ruta al resultado.</h3><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div>${hubMap(null)}</section>`}
     <nav class="hub-modules" aria-label="Módulos de TactikVelo">
       ${hubModule('Antes','Planner',lastRoute ? 'Continuar estrategia' : 'Cargar GPX / FIT',lastRoute ? 'resume' : 'file','map',true)}
       ${hubModule('Durante','Race Display','Garmin · Simulador · Mapa','hub-race','watch')}
       ${hubModule('Después','Analytics','Comparar actividad','hub-analytics','hist')}
     </nav>
-    <input type="file" id="file" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>
     ${lastRoute ? `<button class="welcome-upload" data-act="file">${ic('up')}<b>Nueva ruta · GPX / FIT</b>${ic('chevronright')}</button>` : ''}
     <section class="hub-history" id="analytics-home-history"><h3>Últimas salidas</h3>${history.length ? history.map(a => `<button class="hub-record" data-act="hub-open" data-module="analytics" data-id="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(dayShort(a.at))} · Tramo reconocido ${int(a.coverage * 100)} %</small></span><span class="hub-record-time"><small>En movimiento</small><b>${clockDuration(a.moving)} h</b></span>${ic('chevronright')}</button>`).join('') : '<p class="muted hub-empty">Importa una actividad en Analytics para ver aquí tus últimas salidas.</p>'}</section>
     ${CLOUD_CONFIG?.pilot===true?`<p class="warn">PILOTO ${APP_VERSION} · Solo utiliza la ruta de ejemplo; no importes archivos personales.</p>`:''}
@@ -1133,12 +1137,24 @@ async function refreshAnalyticsHome() {
 // Race Display trabaja sobre la estrategia elegida sin sustituir el último Planner.
 const RD_PIN='tv-race-pinned-v1';
 let raceLoad=0, raceWriteError='';
+function eventWork(tl) {
+  const work=routeWork(tl), c=workConfig();
+  const schedule=S.feeding?foodSchedule(tl):null;
+  const strategy={...c,enabled:!!schedule?.dynamic,mode:schedule?.dynamic?schedule.mode:c.mode};
+  const lastClimb=S.climbs.at(-1), last=lastClimb?{start:lastClimb.start,end:lastClimb.end}:null;
+  const protection=work && last ? c.reserve || workAt(work,last.end)-workAt(work,last.start) : 0;
+  const meals=(schedule?.tomas||[]).filter(f=>f.items.some(it=>it.food?.kind!=='bebida')).map(f=>({
+    d:f.d,ms:schedule.dynamic?f.ms:R.timeAt(S.track.points,tl.t,f.d),kj:workAt(work,f.d),label:tomaLabel(f)
+  }));
+  return {work,strategy,last,protection,meals,foodCount:strategy.enabled?schedule.count:0,
+    timingNotice:c.enabled&&schedule?schedule.reason:''};
+}
 function eventRoute(snap) {
   const track=S.track;
   const climbs=S.climbs.map(c=>({end:c.end,name:climbName(c)||'Subida '+climbNo(c)}));
   const water=[...usedWaterNow(),...(S.feeding?picksNow():[])];
   const stops=courseStops(track.distance,climbs,S.wps,water,snap.plan.rows);
-  return { name:S.name,start:S.start,timeline:{t:snap.timeline.t,dw:snap.timeline.t.dw||[],total:snap.timeline.total},
+  return { ...eventWork(snap.timeline),id:S.id,name:S.name,start:S.start,timeline:{t:snap.timeline.t,dw:snap.timeline.t.dw||[],total:snap.timeline.total},
     points:track.points,hasEle:track.hasEle,gain:track.gain,distance:track.distance,
     minEle:track.minEle,maxEle:track.maxEle,stops,surface:surfSegs(),reversed:S.reversed };
 }
@@ -1211,7 +1227,7 @@ async function hubChoose(module, choose=false) {
       const p=recentPlan(r.id), complete=p?.stage==='plan', direct=isRace&&complete;
       const active=direct&&raceSnapshot?.routeId===r.id?raceSnapshot.route:null;
       const title=direct?'Códigos Garmin':isRace?'Completar en Planner':'Abrir';
-      return `<li><div><b>${esc(active?.name||r.name)}</b><small class="muted">${active?esc(raceDate(active.start)):complete?'Plan guardado':'En preparación'}${r.id===pinned&&isRace?' · Fijada':''}</small></div>
+      return `<li><div><b>${esc(active?.name||r.name)}</b><small class="muted">${active?esc(raceDate(active.start)):complete?'Plan guardado':'En preparación'}${Number.isFinite(active?.work?.total??p?.workKj)?' · '+int(active?.work?.total??p.workKj)+' kJ':''}${r.id===pinned&&isRace?' · Fijada':''}</small></div>
         <button class="btn small ${direct?'primary':''}" data-act="hub-open" data-module="${module}" data-codes="${direct?'1':'0'}" data-id="${esc(r.id)}">${title}</button>
         ${direct?`<div class="race-pick"><button class="linkbtn" data-act="rd-pick" data-id="${esc(r.id)}">${r.id===pinned?'Ver estrategia fijada':'Fijar para la carrera'}</button></div>`:''}</li>`;
     }).join('')}</ul>`:'<p class="muted">Carga una ruta en Planner y guarda tu estrategia.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
@@ -1309,6 +1325,7 @@ function showRaceActions(regenerate=false) {
       <div class="rd-map" aria-label="Mapa del recorrido"></div>
       <span class="rd-no-map" hidden>Se muestra el trazado sin mapa base.</span>
       ${eventProfile(route)}
+      ${route.work?`<p class="hint num">${int(route.work.total)} kJ previstos${route.foodCount?' · '+cadenceText(route.strategy):''}</p>`:''}
     </section>
     <section class="rd-launch" aria-label="Acciones de carrera">
       <button class="rd-tile rd-main" data-act="race-open"><span><em>Connect IQ</em><b>Preparar el Garmin</b><small>Copia los códigos del plan y la pantalla.</small></span>
@@ -1377,6 +1394,7 @@ function showEventFit(){
   eventPanel(`<div class="dlg rd-detail fit-dlg">${raceHeading('Trayecto FIT')}
     <b>${esc(route.name)} · TV${plan.id}</b>${eventStats(route,plan)}
     <p>Este archivo lleva el recorrido al GPS. Abre el FIT con Garmin Connect y envía el trayecto al Edge.</p>
+    ${workTransferHtml(raceSnapshot)}
     ${courseNotice(fit)}
     ${fit.cut?`<p class="warn">Se incluyen los primeros ${fit.n} avisos. Quedan fuera ${fit.cut}.</p>`:''}
     <button class="btn primary block" data-act="race-fit">Descargar FIT · TV${plan.id}</button>
@@ -1385,12 +1403,13 @@ function showEventFit(){
 }
 function eventBook(){
   const {route,plan}=raceSnapshot;
-  const rows=[{name:'Salida',d:0},...route.stops,{name:'Meta',d:plan.distance}];
+  const meals=(route.meals||[]).map((m,i)=>({name:`Toma ${i+1} · ${m.label}`,d:m.d,kind:'meal'}));
+  const rows=[{name:'Salida',d:0},...[...route.stops,...meals].sort((a,b)=>a.d-b.d),{name:'Meta',d:plan.distance}];
   eventPanel(`<div class="dlg rd-detail">${raceHeading('Rutómetro')}
     <b>${esc(route.name)} · ${hm(route.start)}</b>
     <p class="hint">Tiempo desde la salida. Toca un punto para verlo en el mapa.</p>
-    ${rows.map(row=>`<button class="rd-row" data-act="rd-point" data-d="${row.d}">${ic(row.kind==='climb'?'peak':row.kind==='water'?'drop':'flag')}
-      <span>${esc(row.name)}<small>${km(row.d)} km</small></span><b>${raceClock(raceReference(plan,Math.round(row.d)).t)}</b></button>`).join('')}</div>`);
+    ${rows.map(row=>`<button class="rd-row" data-act="rd-point" data-d="${row.d}">${ic(row.kind==='meal'?'fork':row.kind==='climb'?'peak':row.kind==='water'?'drop':'flag')}
+      <span>${esc(row.name)}<small>${km(row.d)} km${workLabel(route.work,row.d)}</small></span><b>${raceClock(raceReference(plan,Math.round(row.d)).t)}</b></button>`).join('')}</div>`);
 }
 function compareEvent(mode=raceSnapshot.plan.mode){
   const {plan,route}=raceSnapshot;
@@ -1402,10 +1421,10 @@ function compareEvent(mode=raceSnapshot.plan.mode){
     const {turns}=plannerCoursePoints(exportData().wps,S.track.distance,next.id);
     const turnsChanged=JSON.stringify(previousTurns)!==JSON.stringify(turns);
     const box=document.createElement('dialog');
-    const line=(t,p,start)=>`<div><b>${t} · TV${p.id}</b><strong>${raceClock(p.total)}</strong>${km(p.distance)} km<br>${esc(raceDate(start))}</div>`;
+    const line=(t,p,start,effort)=>`<div><b>${t} · TV${p.id}</b><strong>${raceClock(p.total)}</strong>${km(p.distance)} km${workLabel(effort.work,p.distance)}<br>${effort.meals?effort.meals.length+' tomas · ':''}${esc(raceDate(start))}</div>`;
     box.className='rd-diff';
     box.innerHTML=`<div class="dlg"><h3>Comparar versiones</h3><b>${esc(route.name)}</b>
-      <div class="rd-compare">${line('Guardada',plan,route.start)}${line('Planner',next,S.start)}</div>
+      <div class="rd-compare">${line('Guardada',plan,route.start,route)}${line('Planner',next,S.start,eventWork(tl))}</div>
       ${plan.mode!==mode?'<p>La propuesta usa el plan '+(mode==='slow'?'conservador':'central')+' de Planner.</p>':''}
       ${route.reversed!==S.reversed?'<p class="warn">Ha cambiado el sentido del recorrido.</p>':''}
       ${turnsChanged?'<p class="warn">Han cambiado los giros del trayecto. Si aceptas los cambios, vuelve a enviar el FIT y actívalo en el Edge.</p>':''}
@@ -1547,6 +1566,8 @@ function openRoute(name, points, settings = null, {preserveStart=false,raceView=
     const cached=store.get(K_SURF,{})?.[surfKey()];
     if(Array.isArray(cached?.segs))S.surf=cached;
   }
+  S.newWorkRoute=S.firstWorkChoice=!settings;
+  if (S.newWorkRoute) applyWorkPreference();
   saveRecent(id, name, pts, S.dem);
   fitted = false;
   build();
@@ -1563,7 +1584,7 @@ function libraryListHtml(){
   });
   const count=`<p class="hint library-count">${list.length===plans.length?plans.length:list.length+' de '+plans.length} ${plans.length===1?'ruta guardada':'rutas guardadas'}</p>`+
     (LIB_LOADING?'<p class="hint" role="status">Cargando biblioteca local…</p>':!LIB_READY||LIB_UNSAVED?'<p class="warn">No se ha podido confirmar toda la biblioteca local. Exporta una copia antes de cerrar.</p>':'');
-  return count+(list.length?`<ul class="mini-list recent-list">${list.map(r=>`<li><div class="recent-info"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}${r.favorite?' · Favorita':''}${r.status?' · '+esc(r.status):''}</small></div>
+  return count+(list.length?`<ul class="mini-list recent-list">${list.map(r=>`<li><div class="recent-info"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}${Number.isFinite(recentPlan(r.id)?.workKj)?' · '+int(recentPlan(r.id).workKj)+' kJ':''}${r.favorite?' · Favorita':''}${r.status?' · '+esc(r.status):''}</small></div>
     <button class="btn small recent-open" data-act="open-rec" data-id="${esc(r.id)}">Abrir</button><button class="iconbtn recent-remove" data-act="del-rec" data-id="${esc(r.id)}" aria-label="Quitar ${esc(r.name)}" title="Quitar ruta">${ic('close')}</button>
     <details class="library-tools"><summary>Opciones</summary><div class="library-actions"><button class="btn small" data-act="lib-favorite" data-id="${esc(r.id)}" aria-pressed="${!!r.favorite}">${r.favorite?'Favorita':'Marcar favorita'}</button><button class="btn small" data-act="lib-duplicate" data-id="${esc(r.id)}">Duplicar</button><button class="btn small" data-act="lib-rename" data-id="${esc(r.id)}">Renombrar</button><select data-lib-status="${esc(r.id)}" aria-label="Estado de la ruta">${[['pendiente','Pendiente'],['competicion','Competición'],['realizada','Realizada']].map(([k,l])=>`<option value="${k}" ${(r.status||'pendiente')===k?'selected':''}>${l}</option>`).join('')}</select></div></details></li>`).join('')}</ul>` : '<p class="muted">'+(plans.length?'No hay rutas que coincidan.':'Aún no has planificado ninguna ruta en este dispositivo.')+'</p>');
 }
@@ -2269,7 +2290,7 @@ function deadlineCompact(){
   return `<button class="btn block deadline-compact" data-act="deadlines"><span>Horarios objetivo · ${rows.length}</span><b class="num ${min<0?'bad':'ok'}">${analyticsDelta(min)}</b></button>`;
 }
 function fitStamp(mode){
-  return fingerprint([S.id,S.name,S.start,mode,S.pace,S.exp,S.wps,S.fuel,S.gph,S.every,S.feeding,S.cutoffs,S.arrivalGoal,
+  return fingerprint([S.id,S.name,S.start,mode,R.migratePace(S.pace),S.exp,S.wps,S.fuel,S.gph,S.every,S.feeding,S.cutoffs,S.arrivalGoal,
     S.track.points.map(p=>[p.lat,p.lon,p.d,p.es]),Array.from((mode==='slow'?S.tlSlow:S.tl)?.t||[]),exportData().wps]);
 }
 function fitStatusHtml(){
@@ -2331,6 +2352,12 @@ function renderTop() {
   const panelRuta = `
       ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
       ${gridRuta}
+      ${workSummary()}
+      ${workDetails()}
+      <details class="fact"><summary><b>¿Cómo se calculan los kJ?</b></summary>
+        <p>En Planner estimamos la potencia y el tiempo de cada tramo según tu ritmo, el perfil, el firme y el viento disponible. En el Garmin, el potenciómetro mide lo que pedaleas. Un minuto a 300 W suma 18 kJ.</p>
+        <p>El pulso te ayuda a interpretar el esfuerzo. En una bajada a 0 W puede seguir alto mientras los kJ se mantienen. Si se pierde la señal de potencia, se muestra el trabajo parcial.</p>
+      </details>
       ${confidenceHtml()}
       ${deadlineCompact()}
       ${withPlan(routeStopsHtml)}
@@ -3201,9 +3228,9 @@ function cursorInfoHtml(d, compact = false) {
   if (compact) {
     const kind = (k) => (k === 'cara' ? 'de cara' : k === 'favor' ? 'a favor' : k === 'poco' ? 'poco viento' : 'lateral');
     const wx = w && w.wind !== undefined ? ` · ${int(w.temp)} °C · viento ${int(w.wind)} km/h ${compass(w.windFrom)}, ${kind(w.rel.kind)} · rachas ${int(w.gust)}` : '';
-    return `<b>${km(d)} km, ${hm(at(d))}</b> · ${int(p.es)} m · ${pct(g)}${wx}`;
+    return `<b>${km(d)} km, ${hm(at(d))}</b> · ${int(p.es)} m · ${pct(g)}${workLabel(routeWork(),d)}${wx}`;
   }
-  let txt = `<b>${km(d)} km, ${hm(at(d))}</b> · Elevación: <b>${int(p.es)} m</b><br>Pendiente: ${pct(g)}`;
+  let txt = `<b>${km(d)} km, ${hm(at(d))}</b> · Elevación: <b>${int(p.es)} m</b><br>Pendiente: ${pct(g)}${workLabel(routeWork(),d)}`;
   if (w && w.wind !== undefined) {
     txt += ` · Temperatura: ${int(w.temp)} °C${w.feels !== null && w.feels !== undefined ? ` (sensación ${int(w.feels)} °C)` : ''}`;
     const comp = Math.abs(w.rel.head) >= 0.5 ? ` (${int(Math.abs(w.rel.head))} km/h de componente)` : '';
@@ -3416,7 +3443,7 @@ function climbCard() {
       <div class="cc-ttl">${climbName(c) ? `<b class="ccname">${esc(climbName(c))}</b>` : ''}<b>${what} ${k ? `de ${R.catLabel(k).toLowerCase()}` : 'sin categoría'}</b><small>km ${km(c.start)} → ${km(c.end)}</small></div>
       <button class="chipbtn" data-act="climb-rename" data-i="${i}">${climbName(c) ? 'Cambiar nombre' : 'Ponerle nombre'}</button></div>
     <div class="cc-stats"><div><b>${km(c.length)}<small> km</small></b><span>Longitud</span></div><div><b>${pct(c.avg)}</b><span>Pendiente media</span></div><div><b>${int(c.gain)}<small> m</small></b><span>Desnivel</span></div><div><b>${int(c.top)}<small> m</small></b><span>Altitud de la cima</span></div></div>
-    <p class="cc-when">Pasas de <b>${hm(at(c.start))}</b> a <b>${hm(at(c.end))}</b> (${dur(at(c.end) - at(c.start))})</p>${wind ? `<p class="cc-wind">${wind}</p>` : ''}
+    ${climbWork(c)}<p class="cc-when">Pasas de <b>${hm(at(c.start))}</b> a <b>${hm(at(c.end))}</b> (${dur(at(c.end) - at(c.start))})</p>${wind ? `<p class="cc-wind">${wind}</p>` : ''}
     <div class="cc-hard">${hard.join('')}</div>
     ${inWalls.length ? `<div class="wallband"><b>Muros (más del 12 %)</b>${inWalls.map((m) => `<span>km ${km(m.start)} · ${nf1.format(m.avg * 100)} % · ${int(Math.round(m.length / 10) * 10)} m</span>`).join('')}</div>` : ''}
     <svg class="climbsvg" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ticks.join('')}${bars}${kms}</svg>
@@ -3659,7 +3686,87 @@ function drinkOptions() {
 }
 const cafMax = () => 3 * S.pace.rider;
 /** Tomas: las tuyas (si has tocado alguna) o el plan automático con tu despensa. */
-function feeding() { return withPlan(() => feedingPlan()); }
+function workConfig() { return strategyFor(S.fuel?.strategy); }
+function workKey() { return 'tv-work-profile-'+S.pace.terrain; }
+function applyWorkPreference() {
+  const saved=store.get(workKey(),null);
+  if (saved) fuel().strategy=workPreference(saved);
+  else if (S.fuel) delete S.fuel.strategy;
+}
+function workSettings() {
+  const id=S.id, original=workConfig();
+  const base=S.feeding?withPlan(feedingPlan):[], total=routeWork()?.total;
+  if (!S.fuel?.strategy && S.firstWorkChoice) {
+    // Dejar margen antes de la meta. Solo es una propuesta para el formulario.
+    original.enabled=true;
+    if(base.length && total) {
+      const interval=Math.min(3000,Math.max(1,Math.floor(total/(base.length+1))));
+      original.firstKj=original.everyKj=interval;
+    }
+  }
+  dialog.innerHTML=workForm(original,S.pace.terrain,total,!!S.climbs.length,base.length);
+  bindWorkForm(dialog.querySelector('#wk-form'),original,(config,remember)=>{
+    if (S.id!==id || S.raceView || SYNC.applying) return;
+    fuel().strategy=config;
+    const ok=!remember || store.set(workKey(),workPreference(config));
+    dialog.close();
+    update();
+    toast(ok?'Estrategia actualizada en Planner. Las versiones fijadas se conservan.':'Aplicada a la ruta. No se pudo guardar la preferencia.',!ok);
+  }, config=>{
+    if (!config.enabled || !base.length) return '';
+    const scenario=(label,tl)=>{
+      const result=foodSchedule(tl,config,base);
+      if(!result.dynamic) return label+' · '+result.reason;
+      const first=result.tomas[0];
+      return `${label} · ${result.count} tomas. Primera en el km ${km(first.d)} a los ${Math.round(first.ms/60000)} min${workLabel(routeWork(tl),first.d)}. ${result.reason}`;
+    };
+    return [scenario('Central',S.tl),S.tlSlow?scenario('Conservador',S.tlSlow):''].filter(Boolean).join('\n');
+  });
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
+}
+const routeWorkCache=new WeakMap();
+function routeWork(tl=S.tl) {
+  if (!tl || !S.track) return null;
+  if (!routeWorkCache.has(tl)) routeWorkCache.set(tl,workCurve(S.track.points,tl));
+  return routeWorkCache.get(tl);
+}
+function workLabel(curve,d) {
+  const n=workAt(curve,d);
+  return n===null?'':' · '+int(n)+' kJ';
+}
+function climbWork(c) {
+  const curve=routeWork();
+  if (!curve || !c) return '';
+  const a=workAt(curve,c.start), b=workAt(curve,c.end);
+  return `<p class="hint">Entrada ${int(a)} kJ · <b>Subida +${int(b-a)} kJ</b> · Cima ${int(b)} kJ · Hasta meta ${int(curve.total-b)} kJ</p>`;
+}
+function workSummary() {
+  const curve=routeWork(), config=workConfig();
+  return `<div class="wk-summary"><div><b>${curve?int(curve.total)+' kJ previstos':'Trabajo y avisos'}</b>
+    <p>${config.budget?'Objetivo '+config.budget+' kJ · ':''}${S.feeding?cadenceText(config):'Configurar estrategia'}</p></div>
+    <button class="btn small" type="button" data-act="work-settings">Ajustar kJ y avisos</button></div>`;
+}
+function workDetails() {
+  return workPlanHtml({points:S.track.points,tl:S.tl,slow:S.tlSlow,pace:S.pace,climbs:S.climbs,config:workConfig(),
+    options:{...envFor(S.start),surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain}});
+}
+function mealSummary() {
+  const c=workConfig(), result=foodSchedule();
+  const text=result.dynamic?cadenceText(c):'Horario del plan';
+  return `<div class="wk-summary"><div><b>Avisos de comida</b><p>${text}</p>
+    ${c.enabled&&result.reason?`<p role="status">${esc(result.reason)}</p>`:''}</div>
+    <button class="btn small" type="button" data-act="work-settings">Por kJ o tiempo</button></div>`;
+}
+// Generar una sola cesta según la previsión de avituallamiento. Para preparar
+// cada escenario, repartir esa misma cesta sobre su línea de tiempo.
+function foodSchedule(tl=null,settings=workConfig(),tomas=withPlan(feedingPlan)) {
+  const F=fuel();
+  const config={...settings,manual:!!F.tomas,fixed:S.feedMode==='manual',hourOn:!!F.hourOn};
+  if (tomas.some(t=>!t.items.some(it=>it.food?.kind!=='bebida'))) config.fixed=true;
+  return scheduleFuel({points:S.track.points,tl:tl||(!planContext&&S.tlSlow)||S.tl,tomas,config,terrain:S.pace.terrain});
+}
+function feeding() { return foodSchedule().tomas; }
 function feedingPlan() {
   if (officialOnly()) return [];
   const F = fuel(), byId = foodsById(), P = S.track.points, T = S.tl.total;
@@ -4001,7 +4108,7 @@ function hojaRutaHtml(tomas) {
   const row = (r) => {
     const { ttl, det, edit } = hrText(r), kindTxt = KIND_SHORT;
     const meteo = '';
-    return `<li class="hr-row hr-${r.kind}"><button type="button" class="hr-b" data-act="hr-go" data-d="${Math.round(r.d)}"><span class="hr-km num">KM ${km(r.d)} <i>//</i> ${hm(at(r.d))}</span><b class="hr-t">${ttl}</b>${det ? `<small class="hr-d">${det}</small>` : ''}${meteo}</button>${edit !== null && edit !== undefined ? `<button type="button" class="hr-edit" data-act="toma-open" data-i="${edit}">Cambiar</button>` : ''}</li>`;
+    return `<li class="hr-row hr-${r.kind}"><button type="button" class="hr-b" data-act="hr-go" data-d="${Math.round(r.d)}"><span class="hr-km num">KM ${km(r.d)} <i>//</i> ${hm(at(r.d))}${workLabel(routeWork(),r.d)}</span><b class="hr-t">${ttl}</b>${det ? `<small class="hr-d">${det}</small>` : ''}${meteo}</button>${edit !== null && edit !== undefined ? `<button type="button" class="hr-edit" data-act="toma-open" data-i="${edit}">Cambiar</button>` : ''}</li>`;
   };
   const lis = R.hojaRutaHours(rows, tot.hours).map((g) => {
     const sc = Math.max(g.target, g.hc) || 1, pf = Math.round((g.food / sc) * 100), pd = Math.round((g.drink / sc) * 100), pt = Math.round((g.target / sc) * 100);
@@ -4129,6 +4236,7 @@ function fuelHtmlPlan(tomas) {
   return `
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
     ${conservativeNote()}
+    ${mealSummary()}
     <div class="fuelbar">${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'TactikVelo'}</button>` : ''}${fbSt}</div>
     ${planHtml}
     ${FA('hidratos', 'Hidratos por hora', true, !planOn, `${S.gph} g/h`, 'Ajustes del plan')}
@@ -4150,9 +4258,10 @@ function fuelHtmlPlan(tomas) {
 
     ${hourHtml}
     ${repartoFA}
+    ${workConfig().enabled?'<p class="hint">El reparto base define el inventario. Los avisos por kJ o minutos ajustan las horas cuando caben todas las tomas.</p>':''}
     ${hpUse ? '<p class="hint">Con tu hora tipo no se usa el reparto automático.</p>' : `    <div class="seg narrow"><button data-feedmode="smart" class="${S.feedMode === 'smart' ? 'on' : ''}">Inteligente</button><button data-feedmode="manual" class="${S.feedMode === 'manual' ? 'on' : ''}">Cada X min</button></div>
     <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`}
-    ${hpUse ? '' : `<details class="more"><summary>Cómo hace el plan</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.feedMode === 'smart' && S.fuelCad ? S.fuelCad : S.every} minutos${S.feedMode === 'smart' ? (S.fuelCad && S.fuelCad !== S.every ? ` (ajustado a lo que llevas, para repartir unidades enteras; tú tienes puesto ${S.every})` : '') + '. Cada toma va donde mejor sienta: rodando en llano o en una bajada suave, y unos 5 a 30 minutos antes de un puerto largo, para llegar con energía. Se mueve (hasta unos 20 minutos) para no caer en una bajada rápida ni en una rampa dura, y los huecos quedan parejos' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; si marcas pastillas de sales, las reparte para llegar a tu objetivo de sodio (o, sin objetivo, una cada hora con calor y cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>`}
+    ${hpUse ? '' : `<details class="more"><summary>Cómo se prepara el inventario</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.feedMode === 'smart' && S.fuelCad ? S.fuelCad : S.every} minutos${S.feedMode === 'smart' ? (S.fuelCad && S.fuelCad !== S.every ? ` (ajustado a lo que llevas, para repartir unidades enteras; tú tienes puesto ${S.every})` : '') + '. Cada toma va donde mejor sienta: rodando en llano o en una bajada suave, y unos 5 a 30 minutos antes de un puerto largo, para llegar con energía. Se mueve (hasta unos 20 minutos) para no caer en una bajada rápida ni en una rampa dura, y los huecos quedan parejos' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; si marcas pastillas de sales, las reparte para llegar a tu objetivo de sodio (o, sin objetivo, una cada hora con calor y cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>`}
     ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
     ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Actualiza la estrategia en la portada para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
@@ -4399,7 +4508,7 @@ function exportWalls() {
   return [...wr.rows, ...wr.inner.values()].sort((x, y) => x.d - y.d);
 }
 /** Los avisos del .gpx y del .fit: cada uno con su coordenada, su km (`d`) y su icono de Garmin (`ty`). */
-function exportData() {
+function exportData(schedule=null, omitMeals=false) {
   const name = S.exp.name.trim() || S.name.slice(0, 15).trim() || 'Ruta';
   const P = S.track.points, wps = [], usedF = usedFountains();
   const pt = (d) => R.pointAt(P, d);
@@ -4410,9 +4519,10 @@ function exportData() {
   });
   if (S.exp.climbs) S.climbs.forEach((c, i) => { const p = pt(c.start), nm = climbName(c); wps.push({ lat: p.lat, lon: p.lon, d: c.start, ty: CAT_ICON[catOf(c)] || 'summit', name: nm ? R.garminName(nm) : `Subida ${i + 1}`, desc: `${nm ? `${nm} - ` : ''}${km(c.length)} km al ${pct(c.avg)}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ''), sym: 'Summit' }); });
   if (S.exp.tomas && S.feeding) {
-    feeding().forEach((f) => {
+    (schedule?.tomas ?? feeding()).forEach((f) => {
       const p = pt(f.d), onlyDrink = f.items.length && f.items.every((it) => it.food?.kind === 'bebida');
-      const desc = `${hm(at(f.d))} · ${f.items.map((it) => `${it.n > 1 ? `${it.n}x ` : ''}${it.food?.name || ''}`).join(' + ')} · ${Math.round(f.grams)} g`.replace(/·/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
+      if (omitMeals && !onlyDrink) return;
+      const desc = `${hm(schedule?.dynamic ? S.start+f.ms : at(f.d))} · ${f.items.map((it) => `${it.n > 1 ? `${it.n}x ` : ''}${it.food?.name || ''}`).join(' + ')} · ${Math.round(f.grams)} g`.replace(/·/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
       wps.push({ lat: p.lat, lon: p.lon, d: f.d, ty: onlyDrink ? 'water' : 'food', name: tomaLabel(f), desc, sym: onlyDrink ? 'Drinking Water' : 'Food' });
     });
     for (const x of picksNow()) { const p = pt(x.d); wps.push({ lat: p.lat, lon: p.lon, d: x.d, ty: 'water', name: 'Coger bidón', desc: hm(S.start + x.ms), sym: 'Drinking Water' }); }
@@ -4432,8 +4542,9 @@ function exportGPX() {
   return { text: R.toGPX(name, P, wps, S.exp.times ? { startMs: S.start, t: tt } : {}), file: `${base}.gpx` };
 }
 /** Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
-function exportFIT(mode = FIT_VP, raceId = null) {
-  const { name, wps, base } = exportData();
+function exportFIT(mode = FIT_VP, raceId = null, work = null) {
+  const meals=S.feeding && workConfig().enabled ? foodSchedule(mode==='slow'?S.tlSlow:S.tl) : null;
+  const { name, wps, base } = exportData(meals, !!(raceId && work?.count));
   // El piloto conserva el trazado completo para que la simplificación geométrica no descarte cambios de ritmo.
   const {cps, turns, omitted} = plannerCoursePoints(wps, S.track.distance, raceId);
   const schedule = fitPlanSchedule(S.track.points, S.tl, S.tlSlow, mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
@@ -4559,19 +4670,28 @@ function racePreviewHtml(plan, d, delta) {
   </div>`;
 }
 function currentDisplayData(plan){
+  const tl=plan.mode==='slow'?S.tlSlow:S.tl, config=workConfig();
+  const schedule=S.feeding?foodSchedule(tl):null;
+  const curve=config.live?routeWork(tl):null;
+  const dynamic=!!(curve && S.exp.tomas && schedule?.dynamic);
+  const last=S.climbs.at(-1);
+  const added=curve && last ? Math.max(0,config.reserve-(workAt(curve,last.end)-workAt(curve,last.start))) : 0;
+  const budget=config.budget || (added?Math.round(curve.total+added):0);
+  const work=curve?{...config,budget,mode:dynamic?schedule.mode:'off',count:dynamic?schedule.count:0,samples:curve.samples}:null;
   const cues=S.feeding?[
-    ...feeding().filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
+    ...schedule.tomas.filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
     ...usedWaterNow().map(q=>({type:'W',d:q.d})),
     ...picksNow().map(q=>({type:'W',d:q.d}))
   ]:[];
-  return {profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(cues,plan.distance),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
+  return {profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:{}),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
 }
 function prepareStudioTransfer(){
   const {plan,displayData,useTerrain}=raceSnapshot;
   try{
-    const code=useTerrain?encodeTerrainDisplay(plan,displayPrefs,displayData.profile,displayData.cues,displayData.terrain):encodeDisplay(plan,displayPrefs,displayData.profile,displayData.cues);
+    const code=useTerrain?encodeTerrainDisplay(plan,displayPrefs,displayData.profile,displayData.cues,displayData.terrain,displayData.work):encodeDisplay(plan,displayPrefs,displayData.profile,displayData.cues,displayData.work);
     if(raceSnapshot.transfer?.code && raceSnapshot.transfer.code!==code && raceSnapshot.checks)raceSnapshot.checks[1]=false;
-    raceSnapshot.transfer={code,decoded:decodeDisplay(code,plan)};
+    const decoded=decodeDisplay(code,plan);
+    raceSnapshot.transfer={code,decoded};
     if(!raceSnapshot.route)persistEvent(raceSnapshot);
   }catch(e){
     raceSnapshot.transfer={error:e.message};
@@ -4592,7 +4712,7 @@ function studioCodeHtml(){
   if(!code)return `<p class="warn">${esc(error)} El código TV1 sigue disponible.</p>`;
   const format=code.slice(0,3);
   const prefs=raceSnapshot.transfer.decoded;
-  const notice=prefs?.fields?.includes(8)
+  const notice=prefs?.work?'':prefs?.fields?.includes(8)
     ? 'El total de kJ en Race Original requiere Race Display v52.1. Si usas una versión anterior, elige otro campo.'
     : prefs?.mapFields?'La banda personalizada requiere Race Display v52. Para v51 selecciona Banda clásica.':'';
   return `${notice?`<p class="warn">${notice}</p>`:''}<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
@@ -4640,8 +4760,8 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
   const id = plan ? 'TV'+esc(plan.id) : 'TVxxx';
   return `<section class="garmin-field" aria-label="Pantalla TactikVelo">
     <div class="garmin-heading">
-      <img class="garmin-device-photo" src="icons/race-display-v50.png" alt="Vista de referencia Race Display v50 en carrera" width="420" height="600">
-      <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4><small>Vista de referencia v50</small>
+      <img class="garmin-device-photo" src="icons/race-display-v53.png" alt="Vista de referencia Simulación de Race Display v53 con trabajo y toma en carrera" width="420" height="600">
+      <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4><small>Simulación de la v53</small>
         <p class="race-guide-state">${storeUrl ? 'Instálala en un dispositivo compatible para consultar el desfase y los controles.' : '<b>Beta.</b> La ficha pública no está enlazada. Si ya tienes la beta instalada, puedes configurar los códigos compatibles.'}</p>
       </div>
     </div>
@@ -4707,6 +4827,8 @@ function fitNextStep(file, result = 'download') {
 }
 
 async function transferRaceFit(snap, share) {
+  if (snap.displayData?.work?.count && !snap.transfer?.code)
+    return toast('Falta el código dinámico. Revisa la configuración antes de enviar este FIT.',true);
   let result = 'download';
   if (share) {
     result = await shareFit(snap.files);
@@ -4734,7 +4856,7 @@ function prepareRacePair(mode, regenerate=false) {
   if(!regenerate && pairedSnapshot?.routeId===S.id && pairedSnapshot.plan.mode===mode)return pairedSnapshot;
   const tl=mode==='slow'?S.tlSlow:S.tl;
   if(!tl)throw Error('Horario no disponible');
-  const plan=buildRacePlan(S.track.points,tl,mode),fit=exportFIT(mode,plan.id),displayData=currentDisplayData(plan);
+  const plan=buildRacePlan(S.track.points,tl,mode),displayData=currentDisplayData(plan),fit=exportFIT(mode,plan.id,displayData.work);
   let analytics=null;try{analytics=analyticsPlan(mode,'race',plan.id);}catch(e){toast('No se pudo preparar la referencia de Analytics.',true);}
   pairedSnapshot={routeId:S.id,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(displayState.terrain!==false&&displayData.terrain)};
   return pairedSnapshot;
@@ -4743,6 +4865,19 @@ function prepareRaceScreen(mode,regenerate=false) {
   raceSnapshot=prepareRacePair(mode,regenerate);
   raceSnapshot.useTerrain=Boolean(displayState.terrain!==false&&raceSnapshot.displayData.terrain);
   prepareStudioTransfer();
+}
+function workTransferHtml(snap) {
+  const work=snap.displayData?.work,route=snap.route;
+  if (!work && !route?.strategy?.enabled && !route?.strategy?.live && !route?.timingNotice) return '';
+  const label=work?.count?`Race Display v53 · ${work.mode==='kj'?'Por kJ':'Por tiempo'}`:
+    work?'Race Display v53 · Curva de trabajo':'Avisos por distancia en Garmin';
+  const info=work?.count?`${work.count} avisos de comida en el campo. Envía el FIT vinculado, sin esos avisos, y copia ambos códigos.`:
+    work?'El código de pantalla incluye el trabajo previsto. Se conservan los avisos fijos.':
+    route?.strategy?.live?'Sin curva de potencia. Se conserva el formato anterior.':'Para que el Garmin recalcule los avisos en marcha, activa v53 en Planner → Ajustar kJ y avisos.';
+  const reduced=snap.transfer?.decoded?.work;
+  const error=reduced && work ? work.samples.reduce((max,p)=>Math.max(max,Math.abs(workAt(reduced,p.d)-p.kj)),0) : 0;
+  const precision=error>2?` Diferencia máxima estimada al simplificar la curva para Garmin · ${Math.ceil(error)} kJ.`:'';
+  return `<p class="wk-transfer"><b>${label}</b><br>${info}${route?.timingNotice?' '+esc(route.timingNotice):''}${precision}</p>`;
 }
 function courseNotice(fit) {
   const nav=fit.navigation;
@@ -4760,7 +4895,7 @@ function navigationGuide(fit) {
       <p>En el mapa de Planner, pulsa <b>Marcar giro</b>, toca el cruce y confirma izquierda, recto o derecha. En el simulador, elige <b>Mapa</b> para repasar el trazado.</p>
       <button type="button" class="btn block" data-act="add-turn">Marcar giro en el mapa</button>
       <p>En <b>Llevar y compartir → Trayecto FIT</b> selecciona el trayecto vinculado y activa su navegación en el Edge.</p>
-      <p>Con el campo <b>Race Display v51</b>, elige una celda de ancho completo bajo el mapa si tu perfil de Garmin lo admite. Verás diferencia, potencia de 3 s y km restantes. Conserva otra página con Race Display a pantalla completa.</p>
+      <p>Con el campo <b>Race Display v51 o posterior</b>, elige una celda de ancho completo bajo el mapa si tu perfil de Garmin lo admite. Verás diferencia, potencia de 3 s y km restantes. En v53 puedes elegir Trabajo en la banda para ver los kJ y su diferencia con el plan. Conserva otra página con Race Display a pantalla completa.</p>
       <p>Si el mapa no admite el campo, alterna entre las dos páginas. Sin tomas ni giros próximos se amplía el perfil. El giro aparece a 200 m o menos solo si el Edge comunica el nombre y la distancia del próximo punto. Sigue el mapa de Garmin si falta el aviso.</p>
     </div></details>`;
 }
@@ -4773,6 +4908,7 @@ function openFitMenu(regenerate=false) {
     const {plan,fit,files}=raceSnapshot;
     linked=`<div class="race-code-tools"><b>Trayecto vinculado a Race Display · TV${plan.id}</b>
       <p class="hint race-info">Usa este archivo si llevas Race Display. Referencia ${plan.mode==='slow'?'conservadora':'central'} · ${raceClock(plan.total)}. Comprueba que coincide con el código del plan.</p>
+      ${workTransferHtml(raceSnapshot)}
       ${courseNotice(fit)}
       ${fit.cut?`<p class="warn">Se incluyen los primeros ${fit.n} avisos; quedan fuera ${fit.cut}.</p>`:''}
       <div class="race-update warn" role="status" hidden>Ha cambiado la ruta o algún aviso. Se conserva el trayecto vinculado anterior. Si actualizas, vuelve a copiar el código del plan y la configuración de pantalla.<button type="button" class="btn block" data-act="rd-compare">Actualizar trayecto vinculado</button></div>
@@ -4815,7 +4951,7 @@ function raceReplayGuide(plan, expanded) {
   return `<details class="race-install race-replay" ${expanded?'open':''}>
     <summary><b>Probar en el Garmin</b>${ic('chevronright')}</summary>
     <div class="race-guide-body">
-      <p><b>Garmin · Race Display v50</b><br>Prueba el plan ${esc('TV'+plan.id)} en el Garmin sin ir a la salida ni activar la navegación.</p>
+      <p><b>Garmin · Race Display v50 o posterior</b><br>Prueba el plan ${esc('TV'+plan.id)} en el Garmin sin ir a la salida ni activar la navegación.</p>
       <ol class="race-guide-steps">
         <li>En el móvil abre <b>Connect IQ → TactikVelo Race Display → Configuración</b>. En <b>Modo de uso</b> elige <b>Simulación · Mi plan</b>.</li>
         <li>Si ya tienes este plan, conserva los códigos. Si cambias de ruta, copia abajo el <b>TV1</b> en «Código del plan TV1» y el <b>TD</b> del mismo plan en «Configuración TD1 / TD2 / TD3» para ver el perfil y los avisos disponibles.</li>
@@ -4826,7 +4962,7 @@ function raceReplayGuide(plan, expanded) {
       <dl class="race-replay-times">${times}</dl>
       <p class="race-return">Antes de salir, vuelve a <b>Real · GPS</b> en Connect IQ, guarda y sincroniza.</p>
       <details class="race-guide-part"><summary>¿Solo ves las dos casillas de códigos?</summary>
-        <p>Cierra Connect IQ por completo y vuelve a abrirla. Si faltan los selectores, comprueba que has actualizado el campo a v50 y sincroniza el Garmin.</p>
+        <p>Cierra Connect IQ por completo y vuelve a abrirla. Si faltan los selectores, comprueba que has actualizado el campo a v50 o posterior y sincroniza el Garmin.</p>
       </details>
       <p>Para practicar sin usar tus códigos elige <b>Demostración · Ruta ficticia</b>.</p>
     </div>
@@ -4899,6 +5035,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
         <div><b class="race-route-name">${esc(raceSnapshot.route?.name||S.name)}</b><p class="race-summary">${esc('TV'+plan.id)} · ${raceClock(plan.total)} · ${km(plan.distance)} km</p></div>
         <select data-race-mode aria-label="Plan Race Display"><option value="central" ${mode==='central'?'selected':''}>Plan central</option><option value="slow" ${mode==='slow'?'selected':''} ${!S.tlSlow?'disabled':''}>Plan conservador</option></select>
       </div>
+      ${workTransferHtml(raceSnapshot)}
       ${plan.maxError>15?`<p class="warn race-info">El horario simplificado puede variar hasta ${plan.maxError} s en marcha.</p>`:''}
       <div class="race-update warn" role="status" hidden>Hay cambios en Planner. Se conservan los códigos y el FIT anteriores.<button type="button" class="btn block" data-act="rd-compare">Comparar cambios</button></div>
       <p class="warn race-info" role="status" data-rd-storage hidden></p>
@@ -5984,7 +6121,7 @@ document.addEventListener('click', async (e) => {
   const view = e.target.closest('[data-view]');
   if (view) { S.view = view.dataset.view; return update(); }
   const prf = e.target.closest('[data-profile]');
-  if (prf && R.BIKE_PROFILES[prf.dataset.profile]) { const k = prf.dataset.profile; S.pace.profile = k; S.pace.terrain = R.BIKE_PROFILES[k].terrain; S.pace.ok = { ...R.paceOk(S.pace.ok), profile: true }; retime(); return update(); }
+  if (prf && R.BIKE_PROFILES[prf.dataset.profile]) { const k = prf.dataset.profile; S.pace.profile = k; S.pace.terrain = R.BIKE_PROFILES[k].terrain; if (S.stage === 'setup' && S.newWorkRoute) applyWorkPreference(); S.pace.ok = { ...R.paceOk(S.pace.ok), profile: true }; retime(); return update(); }
   const es_ = e.target.closest('[data-elesrc]');
   if (es_ && !es_.disabled) { S.eleSrc = es_.dataset.elesrc; if (S.eleSrc === 'dem' && !S.dem) return fetchDem(); build(); return update(); }
   const cv = e.target.closest('[data-climbview]');
@@ -6001,6 +6138,7 @@ document.addEventListener('click', async (e) => {
   if(SYNC.applying){toast('Guardando cambios sincronizados…');return;}
   if(act.startsWith('cloud-')){void cloudAction(act).catch(e=>{SYNC.error=true;SYNC.message=e.message;cloudRefresh();});return;}
   if (b.closest('#menu') && act !== 'goto') closeMenu();
+  if (act === 'work-settings') return workSettings();
   if (act === 'file') document.getElementById('file').click();
   else if (act === 'install') installApp();
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
@@ -6059,7 +6197,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'week-retry') { WEEK.json = null; fetchWeek(); }
   else if (act === 'best-day') { const d=new Date(BEST.previewDay??startOfDay(S.start));d.setDate(d.getDate()+ +b.dataset.n);BEST.previewDay=d.getTime();BEST.sel=null;renderBest();fetchWeek(); }
   else if (act === 'best-apply') { S.start = +b.dataset.st; dialog.close(); retime(); update(); fetchWeather(); toast(`Salida a las ${hm(S.start)}`); }
-  else if (act === 'go') { S.stage = 'plan'; saveLast(); render(); window.scrollTo(0, 0); }
+  else if (act === 'go') { S.newWorkRoute=false; S.stage = 'plan'; saveLast(); render(); window.scrollTo(0, 0); }
   else if (act === 'home') returnHome();
   else if (act === 'range-off') { setRange(null); }
   else if (act === 'fuentes-reload') fetchFountains(true);
@@ -6389,7 +6527,7 @@ document.addEventListener('change', (e) => {
   if(e.target.id==='backup-file'){const file=e.target.files?.[0];e.target.value='';if(file)void importBackup(file);return;}
 
   const t = e.target;
-  if (t.id === 'file' && t.files[0]) readFile(t.files[0]);
+  if (t.id === 'file' && t.files[0]) { const file=t.files[0]; t.value=''; void readFile(file); }
   else if (t.id === 'ridefile' && t.files[0]) { readRide(t.files[0]); t.value = ''; }
   else if (t.dataset.officialOnly !== undefined) {
     const F=fuel(); if (t.checked) { F.officialPreviousFeeding=S.feeding; F.officialMlh ??=withPlan(mlPerHour); F.officialGph ??=S.gph; F.officialCapacity ??=officialCapacity(); SMART_UNDO=null; F.officialOnly=true; S.feeding=true; } else { F.officialOnly=false; S.feeding=F.officialPreviousFeeding ?? true; }

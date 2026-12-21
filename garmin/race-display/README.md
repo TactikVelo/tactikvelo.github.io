@@ -1,4 +1,6 @@
-# TactikVelo Race Display v52.1 · Garmin
+# TactikVelo Race Display v53 · Garmin
+
+**[Trabajo frente al plan y avisos por kJ o por tiempo](CAMBIOS-v53.md)**
 
 **[Banda personalizable y trabajo acumulado en kJ](CAMBIOS-v52.md)**
 
@@ -32,13 +34,13 @@ Para navegar con las funciones de Garmin, abre una ruta de Planner y entra en **
 | Edge Explore 3 / 3 Plus | edgeexplore3 / edgeexplore3plus | 360 × 640 | Completo |
 | Edge 1050 / 1060 | edge1050 / edge1060 | 480 × 800 | Completo |
 
-El formato compacto de página completa prioriza el desfase, la potencia, los controles de ruta y el tiempo objetivo; el formato completo añade los campos opcionales y el perfil gráfico. Las celdas pequeñas muestran solo el desfase. No se declaran compatibles los Edge anteriores con API inferior a 5.0 ni los relojes para el campo Connect IQ; pueden usar el FIT si admiten trayectos. Antes de publicar el campo, verifica cada modelo y excluye del paquete de tienda los que no superen las pruebas.
+El formato compacto de página completa prioriza el desfase, la potencia, los controles de ruta y el tiempo objetivo; el formato completo añade los campos opcionales y el perfil gráfico. En celdas pequeñas se priorizan el desfase y el aviso de comida si cabe. No se declaran compatibles los Edge anteriores con API inferior a 5.0 ni los relojes para el campo Connect IQ; pueden usar el FIT si admiten trayectos. Antes de publicar el campo, verifica cada modelo y excluye del paquete de tienda los que no superen las pruebas.
 
 ## Display Studio · v48
 
 La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar Race Display → Personalizar pantalla**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación simplificado (24 muestras si existe altitud).
 
-Los puntos de comida y agua/recarga se transfieren desde la estrategia que ya existe en Planner. Se indica distancia al próximo punto de cada tipo, no cantidad a consumir ni confirmación de ingesta. Cuando se pierde la referencia de navegación, se ocultan los próximos puntos. Los recordatorios siguen el recorrido; no se generan recomendaciones a partir de retrasos ni de los vatios. Los puntos corresponden a la logística conservadora cuando está disponible.
+En el modo **Del plan**, los puntos de comida y agua/recarga se transfieren desde la estrategia que ya existe en Planner. Se indica distancia al próximo punto de cada tipo, no cantidad a consumir ni confirmación de ingesta. Cuando se pierde la referencia de navegación, se ocultan los próximos puntos. Los recordatorios siguen el recorrido; no se generan recomendaciones a partir de retrasos ni de los vatios. Los puntos corresponden a la logística conservadora cuando está disponible.
 
 La velocidad media incluye las paradas. La estimación de NP necesita unos 10 minutos de potencia válida. Una pérdida de señal interrumpe la ventana de 30 segundos. Al completar una nueva ventana y alcanzar el mínimo acumulado se indica «NP PARCIAL». La pausa del cronómetro conserva los datos válidos.
 

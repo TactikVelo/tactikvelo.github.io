@@ -3130,6 +3130,11 @@ export function technicalGeometry(points,hasEle=true){
   return {turns:count,turnShare:turn/(total||1),steepShare:hasEle?steep/(total||1):null};
 }
 
+export const workRanges = {
+  firstKj:[1,3000],everyKj:[1,3000],firstMin:[1,180],everyMin:[1,180],
+  backupMin:[10,180],budget:[0,99999],reserve:[0,99999]
+};
+
 // Copia portable: formatos cerrados, sin ejecutar contenido ni restaurar claves arbitrarias.
 export function readProjectBackup(text){
   if(typeof text!=='string'||text.length>64*1024*1024)throw Error('La copia supera el límite de 64 MB.');
@@ -3163,7 +3168,10 @@ export function readProjectBackup(text){
   if(!unique(x.strategies)||!unique(x.plans)||!unique(x.reports))throw Error('La copia contiene identificadores duplicados.');
   const pointValid=p=>object(p)&&finite(p.d)&&p.d>=0;
   const validWps=rows=>array(rows,1500)&&rows.every(w=>pointValid(w)&&typeof w.name==='string'&&(w.turn==null||(w.type==='cruce'&&['IZQ','DER','RECTO'].includes(w.turn)))&&optionalNum(w,['stop'])&&optionalBool(w,['water']));
-  const validFuel=f=>object(f)&&array(f.bottles,50)&&f.bottles.every(b=>object(b)&&finite(b.ml)&&b.ml>0&&finite(b.hc)&&finite(b.na)&&optionalBool(b,['auto'])&&(b.pick==null||pointValid(b.pick)))&&
+  const validStrategy=c=>object(c)&&['kj','time'].includes(c.mode)&&
+    typeof c.enabled==='boolean'&&typeof c.live==='boolean'&&
+    Object.entries(workRanges).every(([k,[min,max]])=>Number.isInteger(c[k])&&c[k]>=min&&c[k]<=max);
+  const validFuel=f=>object(f)&&(f.strategy==null||validStrategy(f.strategy))&&array(f.bottles,50)&&f.bottles.every(b=>object(b)&&finite(b.ml)&&b.ml>0&&finite(b.hc)&&finite(b.na)&&optionalBool(b,['auto'])&&(b.pick==null||pointValid(b.pick)))&&
     array(f.refills,1500)&&f.refills.every(r=>object(r)&&optionalNum(r,['ms','d'])&&(finite(r.ms)||finite(r.d)))&&array(f.avoid,1500)&&f.avoid.every(finite)&&
     optionalNum(f,['bottleSize','mlh','holders','naTarget','officialMlh','officialGph','officialCapacity'])&&
     (f.stock==null||object(f.stock)&&Object.values(f.stock).every(finite))&&
@@ -3178,7 +3186,7 @@ export function readProjectBackup(text){
   for(const p of x.strategies){
     if(!object(p)||!ids.has(p.id)||!finite(p.start)||!object(p.pace)||!validWps(p.wps)||!optionalNum(p,['gph','every','zoomW','arrivalGoal'])||!optionalBool(p,['reversed','feeding','showFont','showServ','showKm','feedOnMap','zoomOn','mapFood','mapWps','mapClimbs','mapArrows','windAnim'])||(p.charts!=null&&(!array(p.charts,20)||!p.charts.every(v=>typeof v==='string')))||
       !['setup','plan'].includes(p.stage)||(p.range!=null&&(!Array.isArray(p.range)||p.range.length!==2||!p.range.every(finite)||p.range[0]>=p.range[1]))||
-      (p.fuel!=null&&!validFuel(p.fuel))||
+      (p.workKj!=null&&(!finite(p.workKj)||p.workKj<0))||(p.fuel!=null&&!validFuel(p.fuel))||
       (p.cutoffs!=null&&(!array(p.cutoffs,100)||!p.cutoffs.every(c=>object(c)&&finite(c.d)&&finite(c.at)&&typeof c.name==='string'))))throw Error('La copia contiene una estrategia no válida.');
   }
   const planIds=new Set();
@@ -3189,11 +3197,19 @@ export function readProjectBackup(text){
     planIds.add(p.id);
   }
   // Opcionales para poder restaurar las salidas anteriores a v61.
+  const nonnegative=v=>v==null||(finite(v)&&v>=0);
+  const validWork=w=>w==null||object(w)&&['planKj','realKj','missingMs','coverage'].every(k=>nonnegative(w[k]))&&
+    (w.coverage==null||w.coverage<=1)&&optionalNum(w,['deltaKj'])&&
+    (w.trackId==null||typeof w.trackId==='string'&&/^[a-f0-9]{16}$/.test(w.trackId));
   const validSplit=(s,i,rows)=>object(s)&&typeof s.name==='string'&&
     ['start','end','distance','plan','real','reference','moving','plannedStop','stopped'].every(k=>finite(s[k])&&s[k]>=0)&&
     s.end>=s.start&&(!i||s.start>=rows[i-1].end)&&optionalNum(s,['watts','planWatts'])&&
     ['pista','sendero','carretera',''].includes(s.cls)&&['subida','bajada','llano','tramo'].includes(s.type);
   for(const r of x.reports){
+    if(object(r)&&(!validWork(r.work)||['surfaceRows','sections','splits'].some(k=>r[k]!=null&&
+      (!Array.isArray(r[k])||!r[k].every(row=>object(row)&&validWork(row.work))))||
+      Array.isArray(r.graph)&&!r.graph.every(q=>object(q)&&nonnegative(q.planKj)&&nonnegative(q.realKj))))
+      throw Error('Datos de trabajo de Analytics no válidos.');
     if(object(r)&&r.splits!=null&&(!array(r.splits,5000)||!r.splits.every(validSplit)))throw Error('Parciales de Analytics no válidos.');
     if(object(r)&&r.session!=null&&(!object(r.session)||!optionalNum(r.session,['np','hr','cadence'])))throw Error('Resumen de sensores no válido.');
     if(!object(r)||!id(r.id)||!planIds.has(r.planId)||!finite(r.at)||!finite(r.moving)||!finite(r.reference)||!object(r.c)||!array(r.graph,10000)||!r.graph.every(q=>pointValid(q)&&(q.gap===true||finite(q.moving)&&finite(q.total)&&optionalNum(q,['plan','real'])))||!array(r.ranges,300000)||!r.ranges.every(q=>object(q)&&finite(q.a)&&finite(q.b)&&q.a<=q.b)||!array(r.stopRows,300000)||!r.stopRows.every(q=>pointValid(q)&&finite(q.ms)&&finite(q.actual))||!array(r.surfaceRows,10)||!r.surfaceRows.every(q=>object(q)&&optionalNum(q,['firstD','base','watts'])&&finite(q.distance)&&finite(q.plan)&&finite(q.real))||!array(r.sections,1000)||!r.sections.every(q=>object(q)&&optionalNum(q,['firstD','lastD','planWatts'])&&finite(q.start)&&finite(q.end)&&finite(q.distance)&&finite(q.plan)&&finite(q.real))||!array(r.warn,100)||!r.warn.every(w=>typeof w==='string'))throw Error('Informe de Analytics no válido.');

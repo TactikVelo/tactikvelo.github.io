@@ -1,6 +1,7 @@
 // Reproductor web. La pantalla se carga solo al abrir el simulador.
 // El plan queda fijado al abrirlo. Los controles no modifican Planner ni Connect IQ.
 import { pointAt } from './lib/track.js';
+import { workAt } from './work-plan.js';
 
 const glyph = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 const buttons = (key, options) => options.map(([value, name]) =>
@@ -13,7 +14,50 @@ const realTime = seconds => {
   return s<60 ? s+' s' : Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
 };
 
-function shell(hasRoute) {
+const efforts = {
+  plan: ['Seguir el plan', 'La potencia sigue el esfuerzo previsto en cada tramo.'],
+  attack: ['Atacar en subidas', 'Desde el 3 % de pendiente, un 28 % más de potencia y un 12 % menos de tiempo.'],
+  wind: ['Viento de cara', 'En llano, un 20 % más de potencia y un 9 % más de tiempo.'],
+  draft: ['Ir a rueda', 'En llano, un 32 % menos de potencia a igual velocidad.'],
+  fixed: ['Potencia fija', 'Se mantienen los tiempos del recorrido. Las paradas cuentan a 0 W.'],
+  coast: ['Sin pedalear · 0 W', 'Cero medido. El reloj avanza y el trabajo se mantiene.'],
+  lost: ['Sin potenciómetro', 'Sin muestras de potencia. El trabajo no se puede comparar.'],
+  gap: ['Corte del sensor', 'Entre los minutos 5 y 6 se pierde la señal. El trabajo queda incompleto.']
+};
+function workPanel(route) {
+  const choices = Object.entries(efforts).filter(([id]) => id !== 'attack' || route.hasEle);
+  const effortControls = route.work ? `<div class="sim-heading"><strong>Trabajo · kJ</strong><span data-sim-power></span></div>
+    <dl>
+      <div><dt>Simulado</dt><dd data-sim-kj></dd></div>
+      <div><dt>Plan aquí</dt><dd data-sim-plan></dd></div>
+      <div><dt>Diferencia</dt><dd data-sim-delta></dd></div>
+      <div><dt>En meta</dt><dd data-sim-projection></dd></div>
+    </dl>
+    <p data-sim-margin></p>
+    <label class="sim-keyframe"><span>Esfuerzo</span><select data-sim-effort>
+      ${choices.map(([value, [name]]) => `<option value="${value}">${name}</option>`).join('')}
+    </select></label>
+    <label class="sim-keyframe" hidden><span>Potencia fija (W)</span>
+      <input data-sim-watts type="number" inputmode="numeric" min="0" max="1000" value="200" step="1">
+    </label>
+    <p data-sim-effort-note></p>` : '<p>Sin potencia prevista. Los avisos siguen los minutos en marcha.</p>';
+  return `<section class="sim-energy" aria-label="Trabajo y tomas simuladas">
+    ${effortControls}
+    <div class="sim-fuel" hidden>
+      <div class="sim-heading"><strong data-sim-food></strong><span data-sim-count></span></div>
+      <p data-sim-next></p>
+      <div class="sim-food-actions">
+        <button type="button" data-sim-alert>Ir al aviso</button>
+        <button type="button" data-sim-confirm>Simular toma</button>
+      </div>
+      <details class="sim-log"><summary>Registro de la simulación</summary>
+        <p data-sim-source></p><ol></ol>
+      </details>
+    </div>
+  </section>`;
+}
+
+function shell(hasRoute, route) {
   return `<div class="sim-wrap">
     <div class="sim-header">
       <button type="button" data-sim-back aria-label="Volver a Race Display" autofocus>${glyph('M20 12H4m7-7-7 7 7 7')}</button>
@@ -41,17 +85,18 @@ function shell(hasRoute) {
           <button type="button" data-sim-reset aria-label="Reiniciar" title="Reiniciar">${glyph('M4 10a8 8 0 1 1 1 7M4 4v6h6')}</button>
           <select data-sim-speed aria-label="Velocidad de reproducción">${[10,30,60,120].map(v=>`<option value="${v}" ${v===60?'selected':''}>${v}×</option>`).join('')}</select>
         </div>
+        ${hasRoute && (route.work?.samples?.length || route.strategy?.enabled && route.foodCount) ? workPanel(route) : '<div class="sim-work"></div>'}
         ${hasRoute?`<label class="sim-keyframe"><span>Ir a un punto</span><select data-sim-stop></select></label>`:''}
         <button type="button" data-sim-turn hidden>Ir al siguiente cruce</button>
         <div class="sim-length"></div>
-        <div class="sim-work"></div>
         <div class="sim-tabs" role="group" aria-label="Escenario de prueba">${buttons('scene',[[1,'Adelantado'],[0,'En tiempo'],[2,'Retrasado']])}</div>
         <div class="sim-tabs" role="group" aria-label="Aspecto de prueba">${buttons('theme',[['light','Día'],['dark','Noche']])}</div>
         <p class="sim-hint"></p>
         <details class="sim-help"><summary>Cómo probar tu pantalla</summary>
+          ${hasRoute && route.work ? '<p>Compara los kJ al mismo kilómetro. La proyección en meta suma lo simulado y el trabajo que falta según el plan. El llano incluye pendientes entre −3 % y 3 %. Sin altimetría, se supone terreno llano.</p><p>Cambiar de esfuerzo o de ritmo repite el cálculo desde la salida y borra las tomas de prueba. Puedes saltar a cada aviso y registrar la toma por separado. Todo queda en esta simulación.</p>' : ''}
           ${hasRoute?'<p>Toca el perfil o elige un punto para saltar a él. El mapa y el Edge siguen la misma distancia simulada. El mapa base requiere conexión.</p>':''}
           <p>Reproduce o arrastra la barra para visitar cualquier tramo. Al cambiar de escenario, el tiempo en marcha varía un 5 % y las paradas mantienen su duración.</p>
-          <p>Los datos de sensores son simulados. Las distancias a los avisos salen del plan. No se graba ninguna actividad ni se cambia la configuración del Garmin.</p>
+          <p>Los sensores son simulados. Los avisos dinámicos dependen del trabajo o del tiempo en marcha. Los puntos fijos salen del plan. No se graba ninguna actividad ni se cambia la configuración del Garmin.</p>
           <p class="sim-terrain" hidden>Para incluir desnivel y subidas, activa «Incluir desnivel y subidas (TD2)» en Preparar el Garmin, si tu ruta tiene altimetría.</p>
           <label>Señal en carrera<select data-sim-signal>
             <option value="ok">En el trayecto</option><option value="lost">Sin GPS</option>
@@ -79,10 +124,11 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     modal.classList.add('sim-route');
     modal.dataset.pane = 'edge';
   }
-  modal.innerHTML = shell(hasRoute);
+  modal.innerHTML = shell(hasRoute, route);
   document.body.append(modal);
   const get = selector => modal.querySelector(selector);
-  const canvas = get('canvas'), range = get('input'), msg = get('.sim-msg');
+  const canvas = get('canvas'), range = get('input[type=range]'), msg = get('.sim-msg');
+  const energy = get('.sim-energy') ? mountEnergy(get, route) : null;
   const lifecycle = new AbortController();
   const options = {signal:lifecycle.signal};
   let timer=null, last=0, cursor=0, generation=0, field, dark;
@@ -126,7 +172,8 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     range.max=field.duration;
     range.value=second;
     range.setAttribute('aria-valuetext',clock(second)+' de '+clock(field.duration));
-    get('.sim-work').textContent='Trabajo simulado · '+state.workKj+' kJ';
+    if (energy) energy.draw(field, state);
+    else get('.sim-work').textContent='Trabajo simulado · '+state.workKj+' kJ';
     get('.sim-now').textContent=clock(second);
     get('.sim-end').textContent=clock(field.duration);
     get('.sim-km').textContent=start ? 'Salida' : state.finished ? 'Meta' :
@@ -144,6 +191,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
         'Esquema del track con los giros confirmados del FIT. ' :
         'Esquema del track sin giros confirmados en el FIT. ')+
       'El Edge usa su propia cartografía.' :
+      energy && (!route.work || get('[data-sim-effort]')?.value==='lost') ? 'Sin señal de potencia. La NP no está disponible.' :
       'Potencia simulada. La NP aparece tras 10 min virtuales ('+600/speed+' s a '+speed+'×).';
     draw();
   }
@@ -160,7 +208,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     if (timer!==null) pause();
     else {
       start=false;
-      if (cursor>=field.duration) cursor=0;
+      if (cursor>=field.duration) { cursor=0; energy?.reset(); }
       last=performance.now();
       timer=setInterval(tick,200);
     }
@@ -169,19 +217,23 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   async function load(scene) {
     pause();
     const id=++generation;
+    modal.setAttribute('aria-busy','true');
     const fraction=field ? cursor/field.duration : 0;
     try {
       const {createEdge850}=await import('./lib/edge850-v50.js');
       if (!modal.open || id!==generation) return;
-      const next=await createEdge850(canvas,{planCode,displayCode,demo,scenario:scene,speed,dark,navigation});
+      const next=await createEdge850(canvas,{planCode,displayCode,demo,scenario:scene,speed,dark,navigation,
+        route:hasRoute ? route : null, effort:energy && !route.work ? 'lost' : get('[data-sim-effort]')?.value,
+        watts:get('[data-sim-watts]')?.valueAsNumber});
       if (!modal.open || id!==generation) return;
       // Con una ruta real, no saltar de ubicación ni abandonar una parada
       // al comparar escenarios. La demo conserva el porcentaje del reloj.
-      if (routeView && !start) {
+      if (routeView) {
         const dwell=frame.stopped ? frame.second-field.arrivalAt(frame.progress) : 0;
         cursor=next.arrivalAt(frame.progress)+dwell;
       } else cursor=Math.round(fraction*next.duration);
       field=next;
+      energy?.reset();
       get('[data-sim-view="map"]').hidden=!field.hasMap;
       if (!field.hasMap) map=false;
       scenario=scene;
@@ -200,6 +252,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
       }
       controls();
     } catch { if (modal.open && id===generation) fail(); }
+    finally { if (id===generation) modal.removeAttribute('aria-busy'); }
   }
 
   modal.addEventListener('click',e=>{
@@ -210,6 +263,12 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     if ('simPane' in d) return setPane(d.simPane);
     if ('simPlay' in d) return play();
     if ('simScene' in d) return void load(Number(d.simScene));
+    if ('simAlert' in d) {
+      pause(); cursor=field.advanceToAlert(); start=false;
+    }
+    if ('simConfirm' in d) {
+      pause(); energy.toggle(frame);
+    }
     if ('simView' in d) {
       pause(); setPane('edge');
       start=d.simView==='start';
@@ -220,6 +279,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     }
     if ('simReset' in d) {
       pause(); cursor=0; start=true; map=false;
+      energy?.reset();
       get('[data-sim-signal]').value='ok';
     }
     if ('simTheme' in d) dark=d.simTheme==='dark';
@@ -227,6 +287,12 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   });
   range.addEventListener('input',()=>{
     pause(); cursor=range.valueAsNumber; start=false; controls();
+  });
+  get('[data-sim-effort]')?.addEventListener('change',()=>load(scenario));
+  get('[data-sim-watts]')?.addEventListener('change',e=>{
+    const watts=e.target;
+    watts.value=String(Number.isFinite(watts.valueAsNumber) ? Math.min(1000,Math.max(0,Math.round(watts.valueAsNumber))) : 200);
+    void load(scenario);
   });
   get('[data-sim-speed]').addEventListener('change',e=>{
     if (timer!==null) tick();
@@ -263,6 +329,93 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   },{once:true});
   modal.showModal();
   void load(scenario);
+}
+
+// Los avisos se reconstruyen al rebobinar. Las confirmaciones son acciones
+// explícitas de la persona que ensaya y nunca se guardan en la ruta real.
+function mountEnergy(get, route) {
+  const at = name => get('[data-sim-'+name+']');
+  const effort = at('effort'), watts = at('watts'), log = get('.sim-log ol');
+  const records = new Map();
+  const signed = n => (n > 0 ? '+' : '') + n;
+  const round = n => n == null ? '—' : String(Math.round(n));
+  const reasons = {time:'tiempo', kj:'kJ', backup:'tiempo máximo', partial:'reloj sin señal'};
+  const last = route.last;
+  const finalCost = last ? workAt(route.work, last.end) - workAt(route.work, last.start) : 0;
+  const extra = Math.max(0, (route.protection || 0) - finalCost);
+  const budget = route.strategy?.budget || (route.work?.total ?? 0) + extra;
+  function summary(state) {
+    at('power').textContent = state.watts == null ? state.second ? 'Sin señal' : 'Salida' :
+      state.watts+' W · '+(state.watts*.06).toFixed(1).replace('.',',')+' kJ/min';
+    at('kj').textContent = round(state.workKj);
+    at('plan').textContent = round(state.plannedKj);
+    at('delta').textContent = state.deltaKj == null ? '—' : signed(state.workKj - Math.round(state.plannedKj));
+    at('projection').textContent = round(state.projectedKj);
+    if (state.partial) {
+      at('margin').textContent = state.workKj == null ? 'Sin potencia no hay proyección.' :
+        'Trabajo parcial. Faltan muestras de potencia.';
+      return;
+    }
+    const reserved = last && state.progress < last.start ? extra : 0;
+    const margin = Math.round(budget - state.projectedKj - reserved);
+    at('margin').textContent = 'Presupuesto '+round(budget)+' kJ · '+
+      (margin < 0 ? 'exceso de '+(-margin) : 'margen de '+margin)+' kJ'+(reserved ? ' con reserva' : '');
+  }
+  function food(field, state) {
+    const {alerts, nextAlert:next, second, finished} = state;
+    const {mode, count} = field.fuel, index = alerts.length;
+    const confirmed = i => records.has(i) && records.get(i) <= second;
+    const marked = alerts.filter((_,i) => confirmed(i+1)).length;
+    const event = alerts.at(-1), now = event && state.moving - event.moving < 3 * Number(at('speed').value);
+    at('food').textContent = (mode==='time' ? 'Por tiempo' : 'Por kJ')+(field.deviceFuel ? ' · Edge' : ' · Solo web');
+    at('count').textContent = marked+'/'+count+' confirmadas';
+    let message;
+    if (finished) message = 'Meta · '+index+' de '+count+' avisos emitidos.';
+    else if (now) message = 'Aviso '+index+' de '+count+' · '+reasons[event.reason]+(confirmed(index)?' · Toma registrada':' · Ahora');
+    else if (next.reason === 'complete') message = 'Se han emitido todos los avisos.';
+    else if (next.reason === 'blocked') message = 'Aviso pendiente hasta reanudar la marcha.';
+    else if (next.remainingKj > 1e-8) message = 'Próximo aviso en '+Math.ceil(next.remainingKj)+' kJ o en '+realTime(next.remainingSec)+' como máximo.';
+    else message = 'Próximo aviso en '+realTime(next.remainingSec)+
+      (next.reason === 'partial' ? ' · Reloj por falta de potencia.' : mode==='kj' ? ' · Intervalo mínimo.' : '.');
+    const meal = route.meals?.[now ? index - 1 : index];
+    at('next').textContent = !finished && meal?.label ? message+' · '+meal.label : message;
+    at('alert').disabled = finished || index >= count;
+    at('confirm').disabled = !index;
+    at('confirm').textContent = !index ? 'Simular toma' : confirmed(index) ? 'Deshacer toma '+index : 'Simular toma '+index;
+    // No reconstruir una lista larga en cada fotograma.
+    const key = index+'-'+marked;
+    if (log.dataset.key === key) return;
+    log.dataset.key = key;
+    log.replaceChildren(...alerts.map((a,i)=>{
+      const item = document.createElement('li');
+      item.textContent = clock(a.second)+' · '+distance(a.d)+' · '+reasons[a.reason]+
+        (confirmed(i+1) ? ' · Toma a las '+clock(records.get(i+1)) : ' · Sin confirmar');
+      return item;
+    }));
+  }
+  return {
+    reset() {
+      records.clear();
+      delete log.dataset.key;
+      if (!effort) return;
+      watts.parentElement.hidden = effort.value !== 'fixed';
+      at('effort-note').textContent = efforts[effort.value][1];
+    },
+    toggle(state) {
+      const i = state.alerts.length;
+      if (!i) return;
+      if (records.get(i) <= state.second) records.delete(i);
+      else records.set(i, state.second);
+    },
+    draw(field, state) {
+      if (route.work) summary(state);
+      get('.sim-fuel').hidden = !field.fuel;
+      if (!field.fuel) return;
+      at('source').textContent = (field.deviceFuel ? 'El código incluye avisos dinámicos.' :
+        'Prueba en la web. Tu código no incluye avisos dinámicos.')+' Los avisos no confirman tomas.';
+      food(field, state);
+    }
+  };
 }
 
 // El recorrido procede de la estrategia fijada. No se lee la ubicación del

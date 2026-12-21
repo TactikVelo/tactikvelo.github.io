@@ -43,6 +43,9 @@ class RaceView extends WatchUi.DataField {
     var npSize as Number = 0;
     var npSum as Number = 0;
     var workKj as Float = 0.0;
+    var wholeKj as Number = 0;
+    var remainderMj as Number = 0;
+    var intake as IntakeTracker = new IntakeTracker();
     var workValid as Boolean = false;
     var npFourth as Float = 0.0;
     var npWindows as Number = 0;
@@ -73,6 +76,7 @@ class RaceView extends WatchUi.DataField {
         stopIndex=-1;stopEntered=0.0;lastStop=-1;
         averageSpeed=null;measuredMeters=null;hasClock=false;
         heart=null;cadence=null;speedNow=null;altitudeNow=null;
+        intake=new IntakeTracker();wholeKj=0;remainderMj=0;
         workKj=0.0;workValid=false;npFourth=0.0;npWindows=0;npIncomplete=false;npStarted=false;
         clearPower();clearWindow();finishTime=null;finishDelta=null;
         suppress("CARGA EL PLAN");
@@ -120,8 +124,8 @@ class RaceView extends WatchUi.DataField {
         if(!started){verified=false;}
         started=true; paused=false; clearPower(); clearTurn();
     }
-    function onTimerPause() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;clearPower();clearTurn();}
-    function onTimerStop() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;clearPower();clearTurn();}
+    function onTimerPause() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
+    function onTimerStop() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
     function onTimerResume() as Void {onTimerStart();}
     function onTimerReset() as Void {loadMode(true);}
 
@@ -134,9 +138,19 @@ class RaceView extends WatchUi.DataField {
         npCursor=0; npSize=0; npSum=0;
     }
     function interruptPower() as Void {
+        intake.missing=true;
         if(npStarted){npIncomplete=true;}
         clearPower();
         clearWindow();
+    }
+    // W × ms son milijulios. Conservar el resto entero evita deriva de
+    // Float en esfuerzos largos y al cruzar el umbral exacto de una toma.
+    function recordWork(power as Number,interval as Number) as Void {
+        remainderMj+=power*interval;
+        wholeKj+=remainderMj/1000000;
+        remainderMj%=1000000;
+        workKj=wholeKj+remainderMj/1000000.0;
+        workValid=true;
     }
     function samplePower(power as Number?, ms as Number?) as Void {
         sampleTimedPower(power,ms,null);
@@ -158,15 +172,15 @@ class RaceView extends WatchUi.DataField {
         if(comparable){
             if(interval>=0 && interval<500){return;}
             if(interval<0 || interval>1500){interruptPower();}
-            else{workKj+=power*(interval/1000000.0);workValid=true;}
+            else{recordWork(power,interval);}
         }else if(powerTime!=null || powerTimer!=null){interruptPower();}
         powerTime=ms;powerTimer=timerMs;
         if(!npStarted){
             npStarted=true;
             var first=timerMs!=null?timerMs:ms;
-            if(first!=null && first>3500){npIncomplete=true;}
+            if(first!=null && first>3500){npIncomplete=true;intake.missing=true;}
             // Replay emits one sample per completed second, starting at t=1.
-            if(replay!=null && first==1000){workKj=power/1000.0;workValid=true;}
+            if(replay!=null && first==1000){recordWork(power,1000);}
         }
         // Un hueco deja la NP marcada como parcial durante la actividad.
         // Retomar con 30 muestras válidas, sin inventar ceros ni perder la suma.
@@ -225,7 +239,9 @@ class RaceView extends WatchUi.DataField {
             ? recordedDistance*3600.0/ms : null;
         var route=plan;
         if(route==null){return;}
-        sampleTimedPower(info.currentPower,ms,info.timerTime);
+        if(finishTime==null || studio.work==null){sampleTimedPower(info.currentPower,ms,info.timerTime);}
+        else{clearPower();}
+        if(paused || !hasClock){intake.detach();}
         if(started && (ms==null || ms<0)){suppress("SIN RELOJ");return;}
         elapsed=(started && ms!=null)?ms/1000.0:0.0;
 
@@ -264,7 +280,8 @@ class RaceView extends WatchUi.DataField {
             if(gap<0 || d<lastProgress-50 || d>lastProgress+50+gap*25){suppress("SIN REFERENCIA");return;}
         }
         if(recorded!=null && d>recorded+150){suppress("SIN REFERENCIA");return;}
-        var currentStop=stopIndex>=0?stopIndex:lastStop;
+        var wasStopped=stopIndex>=0;
+        var currentStop=wasStopped?stopIndex:lastStop;
         if(currentStop>=0 && d<route.rows[currentStop][0]-25){suppress("SIN REFERENCIA");return;}
         verified=true;
         progress=d;lastProgress=d;lastElapsed=elapsed;
@@ -291,6 +308,11 @@ class RaceView extends WatchUi.DataField {
         if(finishTime==null && progress>=route.distance){
             finishTime=Math.floor(elapsed+0.5).toNumber();
             finishDelta=delta;
+        }
+        var spec=studio.work;
+        if(spec!=null && spec.mode!=0 && !paused && finishTime==null){
+            var dt=intake.clockStep(ms,info.timerTime);
+            intake.advance(spec,wasStopped?0:dt,workKj,stopIndex<0,15000);
         }
         if(paused || stopIndex>=0 || finishTime!=null){clearTurn();}
         else{nextName=info.nameOfNextPoint;nextDistance=info.distanceToNextPoint;}
@@ -421,7 +443,7 @@ class RaceView extends WatchUi.DataField {
         return labels[id];
     }
     function fieldValue(id as Number) as String {
-        if(id==8){return workValid?workKj.format("%.0f"):"--";}
+        if(id==8){return workTotal();}
         if(id==1){return heart==null?"--":heart.format("%d");}
         if(id==2){return cadence==null?"--":cadence.format("%d");}
         if(id==3){return speedNow==null?"--":(speedNow*3.6).format("%.1f");}
@@ -437,8 +459,33 @@ class RaceView extends WatchUi.DataField {
         writeSummary(dc,x,y+labelHeight/2.0,label,color,width-8,labelHeight);
         writeValue(dc,x,y+labelHeight+1+valueHeight/2.0,value,color,width-8,valueHeight);
     }
+    function workTotal() as String {
+        return workValid?Math.floor(workKj+0.5).toNumber().format("%d"):"--";
+    }
+    function workDifference() as String {
+        var spec=studio.work;
+        if(spec==null || !workValid || npIncomplete || studioInvalid ||
+           (finishTime==null && (!verified || reference==null))){return "--";}
+        var d=finishTime==null?progress:spec.points[spec.points.size()-2].toFloat();
+        var diff=Math.floor(workKj+0.5).toNumber()-Math.floor(spec.plannedKj(d)+0.5).toNumber();
+        return (diff>0?"+":"")+diff.format("%d");
+    }
+    function workSummary(dc as Graphics.Dc,w as Number) as String {
+        var total=workTotal()+(npIncomplete?" kJ PARC.":" kJ");
+        var text=total+" / "+workDifference()+" VS. PLAN";
+        if(dc.getTextWidthInPixels(text,Graphics.FONT_XTINY)+2<=w){return text;}
+        return npIncomplete?total:total+" / "+workDifference();
+    }
+    function workTarget() as String {
+        var spec=studio.work;
+        if(spec==null || studioInvalid){return "";}
+        var amount=spec.budget!=0?spec.budget:spec.points[spec.points.size()-1];
+        return amount.format("%d")+" kJ";
+    }
     function cueDistance(typ as Number) as String {
         if((started && reference==null)||studioInvalid){return "--";}
+        var spec=studio.work;
+        if(typ==15 && spec!=null && spec.mode!=0){return intake.countdown(spec,workKj);}
         if(replay!=null && replay.cueNow(typ)){return "AQUI";}
         var d=studio.nextCue(typ,progress);
         if(d==null){return "--";}
@@ -454,11 +501,18 @@ class RaceView extends WatchUi.DataField {
         var kinds=studio.splitWater?[15,13,27]:[15,32];
         for(var i=0;i<kinds.size();i++){
             var kind=kinds[i];
+            var spec=studio.work;
+            if(kind==15 && spec!=null && spec.mode!=0){
+                if(intake.pending(spec)){out.add(kind);}
+                continue;
+            }
             if((replay!=null && replay.cueNow(kind)) || studio.nextCue(kind,progress)!=null){out.add(kind);}
         }
         return out;
     }
     function cueTitle(kind as Number) as String {
+        var spec=studio.work;
+        if(kind==15 && spec!=null && spec.mode!=0){return intake.title(spec);}
         return kind==15?"COMIDA":kind==13?"BEBIDA":kind==27?"RECARGA":"AGUA";
     }
     function cueStrip(dc as Graphics.Dc,w as Numeric,y as Numeric,h as Numeric,ink as Number,
@@ -469,9 +523,11 @@ class RaceView extends WatchUi.DataField {
                 var kind=kinds[i];
                 var label=cueTitle(kind);
                 if(dc.getTextWidthInPixels(label,Graphics.FONT_XTINY)+10>w/count){
-                    label=kind==15?"COM.":kind==13?"BEB.":kind==27?"REC.":"AGUA";
+                    label=label.equals("COMIDA RELOJ")?"RELOJ":kind==15?"COM.":kind==13?"BEB.":kind==27?"REC.":"AGUA";
                 }
-                pair(dc,w*(2*i+1)/(2*count),y,w/count,h,label,cueDistance(kind),ink);
+                var now=kind==15 && studio.liveFood() && intake.showMs>0;
+                if(now){rect(dc,i*w/count,y,w/count,h,AMBER);}
+                pair(dc,w*(2*i+1)/(2*count),y,w/count,h,label,cueDistance(kind),now?NAVY:ink);
             }
             return;
         }
@@ -502,9 +558,18 @@ class RaceView extends WatchUi.DataField {
             }else{writeSummary(dc,w/2,h/2,alert,NAVY,w-6,h-4);}
             return;
         }
+        if(studio.liveFood() && intake.showMs>0 && turnKind()==0){
+            rect(dc,0,0,w,h,AMBER);
+            var reminder=cueTitle(15)+" AHORA";
+            if(dc.getTextWidthInPixels(reminder,Graphics.FONT_XTINY)+8>w){reminder="COMIDA AHORA";}
+            writeSummary(dc,w/2,h/2,reminder,NAVY,w-6,h-4);
+            return;
+        }
         var span=w*0.40, cell=(w-span)/2;
-        var labels=["DESFASE","POT. 3 s W","REST. km",npIncomplete?"kJ PARC.":"TRABAJO kJ","PULSO ppm","CAD. rpm","VEL. km/h","ALT. m"];
-        var shortNames=["PLAN","3 s W","R. km",npIncomplete?"kJ*":"kJ","ppm","rpm","km/h","m"];
+        var seconds=sim==null?elapsed.toNumber():System.getTimer()/1000;
+        var compare=studio.work!=null && workValid && !npIncomplete && (seconds/5)%2==1;
+        var labels=["DESFASE","POT. 3 s W","REST. km",compare?"kJ VS PLAN":npIncomplete?"kJ PARC.":"TRABAJO kJ","PULSO ppm","CAD. rpm","VEL. km/h","ALT. m"];
+        var shortNames=["PLAN","3 s W","R. km",compare?"kJ +/-":npIncomplete?"kJ*":"kJ","ppm","rpm","km/h","m"];
         for(var col=0;col<3;col++){
             var id=studio.mapFields[col];
             var left=col==0?0:span+(col-1)*cell;
@@ -513,7 +578,7 @@ class RaceView extends WatchUi.DataField {
             if(dc.getTextWidthInPixels(label,Graphics.FONT_XTINY)+10>width){label=shortNames[id];}
             if(sim!=null && col==0){label=(sim.mode==2?"DEMO ":"SIM ")+shortNames[id];}
             var value=id==0?difference():id==1?(actual==null?"--":actual.format("%d")):
-                id==2?fieldValue(5):id==3?fieldValue(8):fieldValue(id-3);
+                id==2?fieldValue(5):id==3?(compare?workDifference():fieldValue(8)):fieldValue(id-3);
             if(id==0){rect(dc,left,0,width,h,tint());}
             if(col>0){rect(dc,left,4,1,h-8,ink);}
             pair(dc,left+width/2,0,width,h,label,value,id==0?NAVY:ink);
@@ -540,6 +605,12 @@ class RaceView extends WatchUi.DataField {
         if(tier==0){
             if(fitsBand(w,h) && dc.getFontHeight(Graphics.FONT_XTINY)*2+2<=h){
                 mapBand(dc,w,h,ink);return;
+            }
+            if(studio.liveFood() && intake.showMs>0 && reference!=null && finishTime==null &&
+               !paused && stopIndex<0 && !changed && turnKind()==0){
+                rect(dc,0,0,w,h,AMBER);
+                writeSummary(dc,w/2,h/2,"COMIDA",NAVY,w-6,h-4);
+                return;
             }
             dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,0,w,h);
             var value=studioInvalid?"REVISAR":paused?"PAUSA":delta==null?(status.equals("SIN GPS")?"SIN GPS":status.equals("FUERA DE RUTA")?"DESVIO":"SIN REF"):difference();
@@ -571,8 +642,10 @@ class RaceView extends WatchUi.DataField {
                                 10+(w-20)*j/23,h*(0.62+extra-(0.125+extra)*studio.profile[j]/35.0));
                 }
             }
-            if(up!=null){
-                writeSummary(dc,w/2,h*(0.662+extra),studio.summits.size().format("%d")+" SUBIDAS",ink,w-12,h*0.07);
+            if(up!=null || studio.work!=null){
+                var info=up==null?"":studio.summits.size().format("%d")+" SUBIDAS";
+                if(studio.work!=null){info+=(up!=null?" / ":"")+workTarget();}
+                writeSummary(dc,w/2,h*(0.662+extra),info,ink,w-12,h*0.07);
             }
             if(!expanded){cueStrip(dc,w,h*0.71,h*0.15,ink,kinds,turn);}
             rect(dc,0,h*0.88,w,h*0.12,NAVY);
@@ -593,7 +666,7 @@ class RaceView extends WatchUi.DataField {
             pair(dc,w*3/4,h*0.39,w/2,h*0.18,"PLAN TRAMO",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink);
             cueStrip(dc,w,h*0.59,h*0.18,ink,kinds,turn);
             if(turn!=0 && kinds.size()>0){turnLine(dc,w,h*0.83,h*0.10,turn,ink);}
-            else{writeSummary(dc,w/2,h*0.83,"OBJETIVO "+clock(route.total),ink,w-12,h*0.07);}
+            else{writeSummary(dc,w/2,h*0.83,studio.work!=null?workSummary(dc,w-12):"OBJETIVO "+clock(route.total),ink,w-12,h*0.07);}
             var compactBottom=studioInvalid?"REVISA PANTALLA":changed?"AJUSTES TRAS RESET":finishTime!=null?"META":paused?"PAUSA":stopIndex>=0?"PARADA PLANIFICADA":ref==null?"REVISA NAVEGACION":(progress/1000.0).format("%.1f")+" / "+(route.distance/1000.0).format("%.1f")+" km";
             writeSummary(dc,w/2,h*0.95,compactBottom,studioInvalid?(studio.dark?AMBER:0x9B4000):ink,w-12,h*0.09);
             return;
@@ -602,7 +675,7 @@ class RaceView extends WatchUi.DataField {
         rect(dc,0,0,w,h*0.075,NAVY);
         writeSummary(dc,w/4,h*0.0375,replay!=null?replayTitle():!started && route!=null?"TV"+route.id:"TACTIKVELO",WHITE,w/2-8,h*0.07);
         if(route!=null){writeSummary(dc,w*3/4,h*0.0375,"META "+clock(route.total),WHITE,w/2-8,h*0.07);}
-        writeSummary(dc,w/2,h*0.102,"DIFERENCIA PLAN · ESTIM.",ink,w-12,h*0.05);
+        writeSummary(dc,w/2,h*0.102,studio.work!=null?workSummary(dc,w-12):"DIFERENCIA PLAN · ESTIM.",ink,w-12,h*0.05);
         if(delta==null){
             writeSummary(dc,w/2,h*0.182,status,ink,w-16,h*0.10);
         }else{

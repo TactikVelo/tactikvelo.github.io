@@ -131,7 +131,16 @@ body:has(#dialog[open] > .analytics-dlg) { overflow:hidden }
 .an-point small { color:var(--volt) }
 .an-point b { font:700 17px/1.24 var(--font-display) }
 .an-point>span { font-size:11px; color:#c4d2e4 }
-.an-fields { display:flex; flex:3; gap:6px; min-width:0 }
+.an-focus-main { flex:3; min-width:0 }
+.an-fields { display:flex; gap:6px; min-width:0 }
+.an-focus .an-work-line { color:var(--volt); display:block; font:600 13px/1.45 var(--font-display); text-transform:none; letter-spacing:0; margin-top:8px; padding-left:14px }
+.an-tr>.an-work-line { grid-column:1/-1; text-align:left; color:var(--navy); font-size:12px; font-weight:600; margin:0 }
+.an-work { display:grid; grid-template-columns:1.55fr repeat(3,minmax(0,1fr)); gap:8px 14px; align-items:center; padding:12px 18px; background:white; border:1px solid var(--line); margin-bottom:var(--gap); font-size:12px; color:var(--muted) }
+.an-work h3 { margin:0 0 2px; color:var(--navy); font-size:17px }
+.an-work .num { display:block; font-size:clamp(17px,1.8vw,23px); color:var(--navy); overflow-wrap:anywhere }
+.an-work small { font:700 12px/1.25 var(--font-display); text-transform:uppercase; letter-spacing:.06em }
+.an-work p { margin:0; grid-column:1/-1; line-height:1.4 }
+.an-chart-head .btn { min-height:36px }
 .an-fields>div { flex:1; border-left:1px solid #404a5a; padding-left:14px }
 .an-fields small { font-size:11px; color:#c1cde0 }
 .an-fields strong { font-size:clamp(14px,1.22vw,18px) }
@@ -149,7 +158,7 @@ body:has(#dialog[open] > .analytics-dlg) { overflow:hidden }
 .an-tr { display:grid; grid-template-columns:minmax(0,1fr) repeat(3,minmax(7.5ch,15%)); align-items:center; gap:8px; width:100%; padding:11px 7px; background:white; color:inherit; border:0; border-bottom:1px solid var(--line); text-align:right; font-size:14px; line-height:1.3 }
 .an-tr>span:first-child { text-align:left; overflow-wrap:anywhere }
 .an-tr .num { font-weight:550; white-space:nowrap }
-.an-tr .num:last-child { font-weight:750 }
+.an-tr .num:last-of-type { font-weight:750 }
 .an-th { background:var(--bg); color:var(--muted); font:700 12px var(--font-display); text-transform:uppercase; letter-spacing:.07em }
 .an-stop { border-top:1px solid var(--line); padding-block:6px }
 .an-stop summary { display:flex; align-items:center; justify-content:space-between; gap:10px; cursor:pointer; min-height:48px }
@@ -178,7 +187,7 @@ body:has(#dialog[open] > .analytics-dlg) { overflow:hidden }
   .an-results>div>small:first-child { font-size:11px }
   .an-focus { gap:10px; padding-inline:12px }
   .an-fields>div { padding-left:7px }
-  .an-fields { flex:3.6 }
+  .an-focus-main { flex:3.6 }
   .an-head { padding-inline:13px }
   .an-legend { padding-inline:13px; column-gap:12px }
   .an-highlight { padding-inline:12px; gap:9px; font-size:13px }
@@ -192,7 +201,10 @@ body:has(#dialog[open] > .analytics-dlg) { overflow:hidden }
   .an-geo { border:0 }
   #an-map { min-height:315px }
   .an-focus { display:grid; grid-template-columns:1fr auto; grid-row:2; gap:10px; padding:13px }
-  .an-fields { grid-column:1/-1; grid-row:2 }
+  .an-focus-main { grid-column:1/-1; grid-row:2 }
+  .an-focus .an-work-line { padding-left:0 }
+  .an-work { grid-template-columns:repeat(3,minmax(0,1fr)); padding:12px; gap:8px }
+  .an-work>div:first-child { grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px }
   .an-fields>div:first-child { padding-left:0; border:0 }
   .an-fields strong { font-size:16px }
   .an-point { flex-direction:row; align-items:center; flex-wrap:wrap; gap:5px 10px }
@@ -224,6 +236,11 @@ body:has(#dialog[open] > .analytics-dlg) { overflow:hidden }
   .an-tabs { gap:0 }
   .an-tabs button { font-size:14px; padding-inline:2px }
   .an-tabs svg { display:none }
+  .an-work { padding:9px; gap:7px 4px; font-size:11px }
+  .an-work small { font-size:10px; letter-spacing:.02em }
+  .an-work .num { font-size:clamp(13px,3.8vw,17px) }
+  .an-work h3 { font-size:15px }
+  .an-focus .an-work-line,.an-tr>.an-work-line { font-size:11px }
   .an-summary { grid-template-columns:repeat(6,minmax(0,1fr)) }
   .an-summary>div { grid-column:span 2; padding:11px 9px }
   .an-summary>div:nth-child(n+4) { grid-column:span 3; border-top:1px solid var(--line); flex-direction:row; justify-content:space-between; align-items:center; padding:8px 10px }

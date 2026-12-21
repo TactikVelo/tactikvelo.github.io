@@ -1,6 +1,7 @@
 // Analytics: referencia congelada, comparación de intervalos reconocidos y
 // logística estimada. Todo en metros y milisegundos. Sin efectos sobre Planner.
 import { matchRide, timeAt, pointAt, timeCalibrationSample, indexAt } from './logic.js';
+import { workAt, workCurve } from './work-plan.js';
 
 const copy = v => JSON.parse(JSON.stringify(v));
 const finite = Number.isFinite;
@@ -16,6 +17,8 @@ export function fingerprint(value) {
   return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');
 }
 function movement(points,tl) {
+  // También excluye las paradas repartidas por distancia o por hora.
+  if(tl.movingAt?.length===points.length)return Array.from(tl.movingAt);
   const stops=tl.t.dw||[];
   // timeAt en el punto exacto de una parada devuelve la llegada.
   return points.map(p=>timeAt(points,tl.t,p.d)-stops.reduce((s,w)=>s+(w.d<p.d?w.ms:0),0));
@@ -63,6 +66,31 @@ function stationary(ride){
 function movingDistance(plan,d0,d1){
   return Math.max(0,at(plan.points,plan.moving,d1)-at(plan.points,plan.moving,d0));
 }
+// Los tiempos del plan son de marcha y están congelados. Integrar cada
+// segmento antes de interpolar permite cortar entre dos muestras del GPS.
+function plannedWork(plan){
+  const {points,moving,watts}=plan;
+  const dt=moving.slice(1).map((v,i)=>v-moving[i]);
+  const curve=workCurve(points,{seg:{dt,w:watts}});
+  return curve?(a,b)=>Math.max(0,workAt(curve,b)-workAt(curve,a)):()=>null;
+}
+
+// Una muestra de potencia representa el intervalo que termina en ella.
+// No prolongarla durante un corte de grabación. La mediana permite FIT
+// de 1 Hz y registros GPX menos frecuentes sin confundirlos con pérdidas.
+function powerWindow(ride){
+  const periods=new Float64Array(ride.length-1);
+  for(let i=1;i<ride.length;i++)periods[i-1]=ride[i].t-ride[i-1].t;
+  periods.sort();
+  return Math.min(60000,Math.max(5000,3*periods[Math.floor(periods.length/2)]));
+}
+function workSummary(planKj,sum,knownMs,moving){
+  const realKj=knownMs>0?sum/1e6:null;
+  const missingMs=knownMs>0&&moving-knownMs<=.001?0:Math.max(0,moving-knownMs);
+  const coverage=moving>0?(missingMs?knownMs/moving:1):null;
+  const deltaKj=coverage===1&&finite(planKj)&&finite(realKj)?realKj-planKj:null;
+  return {planKj,realKj,deltaKj,coverage,missingMs};
+}
 const labels={carretera:'Carretera',pista:'Pista',sendero:'Sendero','':'Sin firme confirmado'};
 // Cada puerto conserva su principio y su cima. Los demás sectores se
 // dividen por distancia, evitando parciales minúsculos al final de la ruta.
@@ -108,7 +136,9 @@ function reducedGraph(series) {
 // tramo que sale de ese punto (salvo al final del registro).
 function splitReport(plan,intervals,stopRows){
   const cuts=splitCuts(plan), splits=[],series=[];
-  const surfaceRows=Object.entries(labels).map(([cls,label])=>({cls,label,distance:0,plan:0,base:0,real:0,wSum:0,wTime:0,firstD:null}));
+  const plannedKj=plannedWork(plan);
+  let planKj=plannedKj(0,0),workSum=0,workMs=0;
+  const surfaceRows=Object.entries(labels).map(([cls,label])=>({cls,label,distance:0,plan:0,base:0,real:0,wSum:0,wTime:0,workSum:0,workMs:0,planKj:plannedKj(0,0),firstD:null}));
   const bySurface=new Map(surfaceRows.map(row=>[row.cls,row]));
   const surf=plan.surfaces.filter(s=>s.cls&&bySurface.has(s.cls)).sort((a,b)=>a.d0-b.d0);
   const dwells=stopRows.filter(s=>s.covered&&s.ms>0);
@@ -123,19 +153,27 @@ function splitReport(plan,intervals,stopRows){
       // repetido por sí solo no obliga a conservarlo en el gráfico.
       if(earlier?.d===d&&!earlier.gap)keep=series.pop().keep||keep;
     }
-    series.push({d,plan:planned,real,moving:moving-reference,total:real-planned,keep});
+    const q={d,plan:planned,real,moving:moving-reference,total:real-planned,keep};
+    // Una curva acumulada incompleta llevaría a comparar dos distancias
+    // distintas. Tras la primera pérdida solo se conserva el subtotal en
+    // el resumen y se vuelve a comparar en los parciales completos.
+    if(series.length){
+      q.planKj=planKj;
+      q.realKj=moving-workMs>.001?null:workSum/1e6;
+    }
+    series.push(q);
   }
   function begin(a){
     while(cuts[sel]<=a)sel++;
     limit=Math.min(range.b,cuts[sel]??range.b);
     row={start:a,end:limit,distance:limit-a,...segmentInfo(plan,a,limit),moving:0,reference:0,stopped:0,plannedStop:0,
-      wTime:0,wSum:0,planWatts:planPower(plan,a,limit),cls:''};
+      wTime:0,wSum:0,workSum:0,workMs:0,planKj:plannedKj(a,limit),planWatts:planPower(plan,a,limit),cls:''};
     splits.push(row);
     shares=new Map();
   }
   // Reparto por firme sobre los metros observados. Un intervalo sin avance
   // puede tener tiempo en marcha, pero no aporta distancia de superficie.
-  function surfaces(a,b,ms,w){
+  function surfaces(a,b,ms,w,powerOK){
     const add=(cls,x,y)=>{
       if(y<=x)return;
       const r=bySurface.get(cls),dt=ms*(y-x)/(b-a);
@@ -143,6 +181,8 @@ function splitReport(plan,intervals,stopRows){
       r.distance+=y-x;r.real+=dt;r.plan+=movingDistance(plan,x,y);
       r.base+=Math.max(0,at(plan.points,plan.base,y)-at(plan.points,plan.base,x));
       if(finite(w)){r.wSum+=w*dt;r.wTime+=dt;}
+      if(powerOK){r.workSum+=w*dt;r.workMs+=dt;}
+      if(r.planKj!==null)r.planKj+=plannedKj(x,y);
       const len=(shares.get(cls)||0)+(y-x);
       shares.set(cls,len);
       if(len>row.distance/2)row.cls=cls;
@@ -181,7 +221,12 @@ function splitReport(plan,intervals,stopRows){
       row.moving+=move;row.stopped+=stop;row.reference+=ref;row.plannedStop+=dwell;
       moving+=move;reference+=ref;real+=move+stop;planned+=ref+dwell;
       if(finite(it.w)){row.wSum+=it.w*move;row.wTime+=move;}
-      surfaces(a,b,move,it.w);
+      if(planKj!==null)planKj+=plannedKj(a,b);
+      if(it.powerOK){
+        row.workSum+=it.w*move;row.workMs+=move;
+        workSum+=it.w*move;workMs+=move;
+      }
+      surfaces(a,b,move,it.w,it.powerOK);
       if(dwell)series.at(-1).keep=true;
       sample(b,b===limit||dwell>0);
       a=b;
@@ -193,14 +238,19 @@ function splitReport(plan,intervals,stopRows){
     const pieces=splits.filter(r=>r.distance>0&&r.start>=c.start&&r.end<=c.end);
     if(!pieces.length)return null;
     let distance=0,real=0,prev=0,sum=0,wt=0,target=0,pt=0;
+    let kj=plannedKj(0,0),energy=0,known=0;
     for(const r of pieces){
       distance+=r.distance;real+=r.moving;prev+=r.reference;sum+=r.wSum;wt+=r.wTime;
+      if(kj!==null)kj+=r.planKj;
+      energy+=r.workSum;known+=r.workMs;
       if(finite(r.planWatts)){target+=r.planWatts*r.reference;pt+=r.reference;}
     }
-    return {...c,distance,real,plan:prev,watts:wt?sum/wt:null,planWatts:pt?target/pt:null,firstD:pieces[0].start,lastD:pieces.at(-1).end};
+    return {...c,work:workSummary(kj,energy,known,real),distance,real,plan:prev,watts:wt?sum/wt:null,planWatts:pt?target/pt:null,firstD:pieces[0].start,lastD:pieces.at(-1).end};
   }).filter(Boolean);
-  const power=({wTime,wSum,...r})=>({...r,watts:wTime?wSum/wTime:null});
+  const power=({wTime,wSum,workSum,workMs,planKj,...r})=>({...r,watts:wTime?wSum/wTime:null,
+    work:workSummary(planKj,workSum,workMs,r.moving??r.real)});
   return {
+    work:workSummary(planKj,workSum,workMs,moving),
     graph:reducedGraph(series).map(({keep,...q})=>q),
     splits:splits.map(r=>({...power(r),plan:r.reference+r.plannedStop,real:r.moving+r.stopped})),
     surfaceRows:surfaceRows.filter(s=>s.distance>0).map(power),sections
@@ -212,7 +262,7 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   const m=matchRide(p,ride), idx=new Map(ride.map((r,i)=>[r.t,i])), flags=stationary(ride);
   if(m.pts.length<10)throw Error('No se ha reconocido el recorrido. Comprueba el sentido y la versión del plan.');
   // matchRide proyecta ya sobre el segmento, con continuidad de recorrido.
-  const projected=m.pts;
+  const projected=m.pts,windowMs=powerWindow(ride);
   let moving=0,stopped=0,reference=0,base=0,distance=0,knownMs=0,wSum=0,wTime=0;
   const intervals=[],pauses=[],ranges=[];
   const stopRows=plan.stops.map(s=>({...s,covered:false,actual:0})).sort((a,b)=>a.d-b.d);
@@ -236,7 +286,7 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
       s.covered=s.d>=a.d;
     }
     if(realMove&&finite(b.w)){wSum+=b.w*dt;wTime+=dt;}
-    intervals.push({a:a.d,b:b.d,ms:realMove,w:b.w,stop:realStop,range:ranges.at(-1)});
+    intervals.push({a:a.d,b:b.d,ms:realMove,w:b.w,powerOK:finite(b.w)&&dt<=windowMs,stop:realStop,range:ranges.at(-1)});
     if(pause){
       const last=pauses.at(-1);
       if(last&&last.end===a.t){last.end=b.t;last.ms+=dt;}
@@ -253,6 +303,9 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   }
   const plannedStop=stopRows.filter(s=>s.covered).reduce((a,s)=>a+s.ms,0);
   const details=splitReport(plan,intervals,stopRows);
+  // La identidad del trazado, incluido el sentido, se mantiene entre
+  // versiones del plan aunque cambien el ritmo, el nombre o la fecha.
+  details.work.trackId=fingerprint(p.map(q=>[q.lat,q.lon,q.d]));
   const warn=[];
   // Respetar los límites del formato de copia incluso si el archivo
   // alterna miles de veces entre muestras fiables e interrupciones.

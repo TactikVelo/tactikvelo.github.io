@@ -88,3 +88,26 @@ body:has(#race-mobile[open]) { overflow: hidden; }
   .rm-axis { font-size: .66rem; }
   .rm-read span { font-size: .7rem; }
 }
+/* Trabajo estimado según la posición en el trazado. */
+.rm-work {
+  flex: none; display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; column-gap: .5rem; padding: .35rem 0; font-size: .84rem;
+  font-variant-numeric: tabular-nums; color: var(--navy);
+}
+.rm-work progress { width: 100%; height: 7px; accent-color: var(--navy); }
+.rm-work small { color: var(--muted); font-size: .78rem; }
+.rm-work > span { width: 100%; font-weight: 650; }
+.rm-point-work span, .rm-point-work .ic { grid-row: 1 / 4; }
+.rm-intakes { border: 1px solid var(--line); padding: .65rem; margin-bottom: .85rem; overflow-wrap: anywhere; }
+.rm-intake-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .5rem; }
+.rm-intake-actions[hidden], .rm-intake-list [hidden] { display: none; }
+.rm-intake-actions .btn { flex: 1 1 90px; min-height: 44px; }
+.rm-intakes summary { padding: .6rem 0; font-size: .84rem; font-weight: 650; cursor: pointer; }
+.rm-intakes .check { font-size: .81rem; }
+.rm-intake-list > div { display: flex; justify-content: space-between; align-items: center; gap: .25rem; border-top: 1px solid var(--line); }
+.rm-intake-list .btn { padding-inline: .5rem; }
+.rm-intake-goto { min-width: 0; min-height: 44px; padding: .4rem 0; text-align: left; font-size: .81rem; background: none; border: 0; text-decoration: underline; color: var(--text); cursor: pointer; }
+.rm-intake-status { display: block; color: var(--muted); }
+@media (max-width: 800px), (max-height: 440px) {
+  .rm-view:has(.rm-work) { height: max(480px,65dvh); }
+}

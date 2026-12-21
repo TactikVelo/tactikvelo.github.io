@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { COURSE_POINT } from '../fit.js';
+import { resolve, sep } from 'node:path';
+import { chromium } from 'playwright';
+import { decodeRacePlan } from '../race-plan.js';
+import { decodeDisplay } from '../display-studio.js';
+
+// Leer los tipos de punto de curso de los bytes reales guardados para compartir.
+function coursePointTypes(bytes) {
+  const b=Buffer.from(bytes), types=[], defs=[];
+  assert.equal(b.toString('ascii',8,12),'.FIT');
+  for(let i=b[0],end=i+b.readUInt32LE(4);i<end;){
+    const header=b[i++],key=header&15;
+    if(header&64) {
+      const row=defs[key]={number:b.readUInt16LE(i+2),fields:[]};
+      const count=b[i+4];
+      i+=5;
+      for(let j=0;j<count;j++,i+=3)row.fields.push([b[i],b[i+1]]);
+    } else {
+      const row=defs[key];
+      for(const [field,size] of row.fields){
+        if(row.number===32&&field===5)types.push(b[i]);
+        i+=size;
+      }
+    }
+  }
+  return types;
+}
+
+const root=resolve(import.meta.dirname,'..');
+const base='http://localhost/TactikVelo/';
+const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
+try {
+  for(const width of [320,390,1280]){
+    const page=await browser.newPage({viewport:{width,height:width===1280?1000:844},serviceWorkers:'block'});
+    page.setDefaultTimeout(7500);
+    const errors=[];
+    page.on('pageerror',err=>{errors.push(err.message);console.error(err.message);});
+    await page.route('**/*',r=>{
+      const url=r.request().url();
+      if(!url.startsWith(base))return r.abort();
+      const f=resolve(root,url.slice(base.length)||'index.html');
+      if(!f.startsWith(root+sep))return r.abort();
+      return r.fulfill({path:f});
+    });
+    await page.goto(base);
+    const ui=page.locator('#dialog[open]');
+    const act=(name,root=page)=>root.locator('[data-act="'+name+'"]').click();
+    const shot=async(name,node=page)=>{
+      if(process.env.WORK_IMAGES && width!==320)await node.screenshot({path:resolve(process.env.WORK_IMAGES,name+'-'+width+'.png')});
+    };
+    await page.locator('#welcome-title').waitFor();
+    const picker=await page.locator('#file').elementHandle();
+    await picker.setInputFiles(resolve(root,'ejemplo.gpx'));
+    await act('go');
+    assert.ok(await picker.evaluate(el=>el.isConnected && !el.value),'El selector sobrevive al cambio de vista y admite repetir el mismo archivo');
+    await page.locator('#top .dash-tac-btn').click();
+    await page.locator('#tt-ruta').click();
+    const box=page.locator('#tp-ruta');
+    const noOverflow=async element=>assert.ok(await element.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Ancho de trabajo a '+width);
+    await noOverflow(box);
+    await act('work-settings',box);
+    const form=ui.locator('#wk-form');
+    await form.waitFor();
+    await noOverflow(ui);
+    assert.ok(await form.locator('[value="kj"]').isChecked());
+    await form.locator('[name=live]').check();
+    await form.locator('[name=remember]').check();
+    await form.locator('[name=budget]').fill('1500');
+    await form.locator('[name=reserve]').fill('75');
+    await ui.evaluate(el=>el.scrollTop=0);
+    await shot('settings-kj');
+    assert.match(await form.locator('output').innerText(),/Central · [1-9][0-9]* tomas/);
+    const submit=async()=>{
+      await form.locator('[type="submit"]').click();
+      await form.waitFor({state:'hidden'});
+    };
+    await submit();
+    const [strategy,pref]=await page.evaluate(()=>[JSON.parse(localStorage['tv-ultima']).fuel.strategy,JSON.parse(localStorage['tv-work-profile-road'])]);
+    assert.equal(strategy.budget,1500);
+    assert.equal(pref.budget,0);
+    assert.equal(pref.reserve,0);
+    assert.equal(pref.mode,'kj');
+    assert.ok(pref.live && pref.enabled);
+    const stored=()=>page.evaluate(async()=>{
+      const record=await (await import('./race-event.js')).savedRace(JSON.parse(localStorage['tv-ultima']).id);
+      return {fit:[...new Uint8Array(await record.fit.blob.arrayBuffer())],total:record.route.work.total,
+        meals:record.route.meals,code:record.transfer.code,mode:record.route.strategy.mode};
+    });
+    const prepare=async()=>{
+      await page.locator('#change').click();
+      await act('race-open',ui);
+      await ui.locator('.race-dlg').waitFor();
+    };
+    const screen=async()=>{
+      const tv=await ui.locator('#race-code-text').inputValue(),code=await ui.locator('#studio-code').inputValue();
+      return {code,...decodeDisplay(code,decodeRacePlan(tv))};
+    };
+    await prepare();
+    await noOverflow(ui);
+    const display=await screen();
+    const saved=await stored();
+    assert.equal(display.code,saved.code);
+    assert.equal(display.work.count,saved.meals.length);
+    assert.ok(saved.meals.length>0);
+    assert.equal(display.work.mode,'kj');
+    assert.equal(display.work.budget,1500);
+    assert.equal(display.work.samples.at(-1).kj,Math.round(saved.total));
+    assert.ok(display.cues.every(c=>c.type!=='F'));
+    assert.ok(!coursePointTypes(saved.fit).includes(COURSE_POINT.food));
+    await shot('prepare');
+    await act('race-sim',ui);
+    const sim=page.locator('#race-simulator[open]');
+    await sim.locator('[data-sim-effort]').selectOption('attack');
+    await page.waitForFunction(()=>!document.querySelector('#race-simulator').hasAttribute('aria-busy'));
+    await sim.locator('input[type=range]').evaluate(el=>{el.value=String(Math.floor(el.max*.60/10)*10+6);el.dispatchEvent(new Event('input'));});
+    await noOverflow(sim);
+    if (process.env.WORK_IMAGES && width===390) {
+      const canvas=await sim.locator('.sim-bezel canvas').evaluate(el=>el.toDataURL('image/png'));
+      await writeFile(resolve(process.env.WORK_IMAGES,'edge-v53.png'),Buffer.from(canvas.split(',')[1],'base64'));
+    }
+    await shot('simulator');
+    await shot('sim-detail',sim.locator('.sim-energy'));
+    assert.match(await sim.locator('[data-sim-food]').textContent(),/kJ/);
+    await sim.locator('[data-sim-back]').click();
+    await act('close',ui);
+    if (process.env.WORK_IMAGES) {
+      await page.locator('#toast.show').waitFor({state:'hidden',timeout:6000});
+      await shot('planner',box.locator('.tv-work'));
+    }
+    // Una revisión debe dejar intactos el FIT y el TD hasta que se acepte.
+    const revise=async(live)=>{
+      await act('work-settings',box);
+      await form.locator('[value="time"]').check();
+      await form.locator('[name=firstMin]').fill('21');
+      await form.locator('[name=everyMin]').fill('24');
+      await form.locator('[name=live]').setChecked(live);
+      await submit();
+      await prepare();
+      const old=await stored();
+      assert.equal((await screen()).code,old.code);
+      if(live)assert.deepEqual(saved.fit,old.fit);
+      await act('rd-compare',ui);
+      await page.locator('dialog[open] [data-accept]').click();
+      await page.locator('dialog.rd-diff').waitFor({state:'hidden'});
+      const next=await screen();
+      assert.notEqual(next.code,old.code);
+      return next;
+    };
+    const byTime=await revise(true);
+    assert.equal(byTime.work.mode,'time');
+    assert.equal(byTime.work.firstMin,21);
+    assert.equal(byTime.work.everyMin,24);
+    assert.equal(byTime.work.count,saved.meals.length);
+    assert.equal((await stored()).mode,'time');
+    await act('close',ui);
+    const classic=await revise(false);
+    assert.equal(classic.work,undefined);
+    assert.equal(classic.cues.filter(c=>c.type==='F').length,saved.meals.length);
+    const conventional=await stored();
+    assert.equal(coursePointTypes(conventional.fit).filter(x=>x===COURSE_POINT.food).length,saved.meals.length);
+    assert.deepEqual(coursePointTypes(conventional.fit).filter(x=>x!==COURSE_POINT.food),coursePointTypes(saved.fit));
+    await act('close',ui);
+    await page.reload();
+    await act('hub-race',page.locator('.welcome'));
+    await ui.locator('.race-actions').waitFor();
+    assert.equal((await stored()).code,classic.code);
+    assert.equal(await ui.locator('.race-update').isVisible(),false,'La ruta recién guardada sigue al día');
+    if (width===390) {
+      // La preferencia marcada en la primera configuración es solo de carretera.
+      await act('close',ui);
+      await page.locator('#file').setInputFiles(resolve(root,'ejemplo.gpx'));
+      const profile=async key=>{
+        await page.locator('[data-profile="'+key+'"]').first().click();
+        return page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).fuel?.strategy);
+      };
+      assert.equal(await profile('mtb'),undefined);
+      assert.deepEqual(await profile('road_aero'),pref);
+    }
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log('Planner, códigos, FIT y reapertura de kJ, minutos y modo clásico a '+width+' px.');
+  }
+} finally { await browser.close(); }
