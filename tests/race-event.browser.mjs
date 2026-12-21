@@ -110,10 +110,13 @@ try {
     assert.deepEqual(await fit(),original);
     await act('race-open');
     assert.deepEqual(await codes(),[tv,td]);
+    await hub.locator('.rd-step[data-step="2"]').click();
+    await hub.locator('.studio-more > summary').click();
     await hub.locator('#studio-terrain-format').uncheck();
     const [unchanged,compatible]=await codes();
     assert.equal(unchanged,tv);
     assert.ok(compatible.startsWith('TD1'+plan.id));
+    await hub.locator('.rd-step[data-step="3"]').click();
     await act('rd-check');
     assert.deepEqual(await ticks.evaluateAll(xs=>xs.map(x=>x.checked)),[true,false,true]);
     await close();

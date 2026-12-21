@@ -263,14 +263,16 @@ try {
     assert.ok(await replay.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.match(await replay.textContent(),/No pulses START/);
     await replay.locator('summary').first().click();
-    assert.equal(await race.locator('.race-studio-panel').evaluate(el=>el.open),false);
+    assert.ok(await race.locator('[data-studio-step="1"]').isVisible());
+    assert.equal(await race.locator('[data-act="studio-copy"]').isVisible(),false);
     assert.match(await race.locator('[data-act="studio-copy"]').textContent(),/TD2/);
-    assert.ok(await race.locator('#studio-terrain-format').isVisible());
+    assert.equal(await race.locator('#studio-terrain-format').isVisible(),false);
     assert.match(await race.textContent(),/Pega el plan TV1 y un único código de pantalla, TD1 o TD2/);
     assert.match(await race.textContent(),/TD2 · Completo \(recomendado\)/);
     assert.match(await race.textContent(),/TD1 · Compatible/);
     await race.locator('.race-preview-panel > summary').click();
-    await race.locator('.race-studio-panel > summary').click();
+    await race.locator('.rd-step[data-step="2"]').click();
+    await race.locator('.studio-more > summary').click();
     await race.locator('.race-display').waitFor();
     assert.equal(await race.locator('[data-act="race-share"]').count(),0);
     assert.equal(await race.locator('[data-act="race-fit"],.garmin-steps,[data-act="race-code"],[data-act="studio-download"]').count(),0);
@@ -327,11 +329,13 @@ try {
     assert.ok(await race.locator('.studio-device.studio-light').isVisible());
     assert.match(await race.locator('.studio-extra').textContent(),/VELOCIDAD/);
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async(value)=>{window.tvCopied=value;}},configurable:true}));
+    await race.locator('.rd-step[data-step="3"]').click();
     await race.locator('[data-act="studio-copy"]').click();
     await race.locator('#studio-code-status').waitFor();
     assert.deepEqual(decodeDisplay(await page.evaluate(()=>window.tvCopied),p0),td1);
     // Changing visual preferences doesn't alter the paired course/plan.
     assert.equal(await race.locator('#race-code-text').inputValue(),baseCode);
+    await race.locator('.rd-step[data-step="2"]').click();
     await studio.locator('#studio-slot').selectOption('race');
     assert.ok(await race.locator('.studio-device.studio-dark').isVisible());
     await studio.locator('#studio-slot').selectOption('personal1');
@@ -343,6 +347,7 @@ try {
       await race.locator('.studio-device').screenshot({path:process.env.STUDIO_SCREENSHOTS+'/device-'+width+'.png'});
     }
     const raceCode=await race.locator('#race-code-text').inputValue();
+    await race.locator('.rd-step[data-step="3"]').click();
     await race.locator('[data-act="race-copy"]').click();
     await race.locator('#race-copy-status').waitFor();
     assert.equal(await page.evaluate(()=>window.tvCopied),raceCode);
@@ -355,6 +360,7 @@ try {
     assert.match(await planGuide.locator('.race-guide-checks').textContent(),new RegExp('TV'+plan.id));
     assert.ok(await planGuide.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await planGuide.locator(':scope > summary').click();
+    await race.locator('.rd-step[data-step="2"]').click();
     await terrainControl.check();
     const savedTD2=await race.locator('#studio-code').inputValue();
     await race.locator('[data-act="race-back"]').click();
@@ -366,7 +372,8 @@ try {
     await fitDialog.locator('[data-act="llevar"]').click();
     await share.locator('[data-act="race-open"]').click();
     assert.equal(await race.locator('#studio-code').inputValue(),savedTD2);
-    await race.locator('.race-studio-panel > summary').click();
+    await race.locator('.rd-step[data-step="2"]').click();
+    await race.locator('.studio-more > summary').click();
     await race.locator('.race-preview-panel > summary').click();
     await terrainControl.uncheck();
     await race.locator('#race-delay').evaluate(el=>{el.value='48';el.dispatchEvent(new Event('input',{bubbles:true}));});
@@ -382,6 +389,7 @@ try {
     assert.ok((await race.locator('.race-next b').textContent()).includes(clock));
     assert.equal(await race.locator('.race-next small span').textContent(),'1 m');
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new Error('denegado');}},configurable:true}));
+    await race.locator('.rd-step[data-step="3"]').click();
     await race.locator('[data-act="race-copy"]').click();
     await race.locator('#race-copy-status').waitFor();
     assert.ok(await race.locator('#race-code-text').evaluate(el=>el.selectionStart===0 && el.selectionEnd===el.value.length));
