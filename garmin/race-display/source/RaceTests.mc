@@ -519,3 +519,142 @@ function mapWorkKj(logger as Test.Logger) as Boolean {
     Test.assert(!v.workValid);
     return true;
 }
+
+// El vector TD2 se comparte con el codificador web y el validador Python.
+(:test)
+function raceWorkK1(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var s=new DisplaySettings();
+    Test.assert(s.load("TD2X7700D0M013K1105K08C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104W02BCB030000000003UW008C0FFK008CC0103UWOW3",p));
+    var spec=s.work;
+    if(spec==null){return false;}
+    Test.assert(s.liveFood() && spec.mode==1 && spec.count==4 && spec.budget==1500);
+    Test.assert(spec.firstKj==200 && spec.everyKj==300 && spec.backupMin==40);
+    Test.assert(spec.firstMin==15 && spec.everyMin==20);
+    Test.assertEqual(0.0,spec.plannedKj(-10.0));
+    Test.assertEqual(250.0,spec.plannedKj(2500.0));
+    Test.assertEqual(500.0,spec.plannedKj(7500.0));
+    Test.assertEqual(900.0,spec.plannedKj(15000.0));
+    Test.assertEqual(1300.0,spec.plannedKj(20001.0));
+    Test.assert(s.mapFields[2]==3 && s.nextCue(32,0.0)==3000 && s.ascentRemaining(0.0,p.distance)==300);
+    // Todos estos códigos tienen checksum correcto pero una estrategia inválida.
+    Test.assert(!s.load("TD1X7700D0K2105K08C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104F012CW02BCDU2",p));
+    Test.assert(!s.load("TD1X7700D0K1105K08C0F0K1404015O040000000003UW00DW07PS00DW0FFL0104F012CW02BC8H8",p));
+    Test.assert(!s.load("TD1X7700D0K1105K08C0F0K1404015O040000000003UW00DX07PS00DW0FFK0104F012CW02BC7L8",p));
+    Test.assert(!s.load("TD1X7700D0K1105K08C0F0K1404015O040000000007PS00DW07PS00DW0FFK0104F012CW02BCZWW",p));
+    Test.assert(!s.load("TD1X7700D0K1005K08C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104F012CW02BC8BU",p));
+    Test.assert(!s.load("TD3X7700D0K1105K08C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104F012CW02BCHYL",p));
+    Test.assert(!s.load("TD1X7700D0K1100008C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104F012CW02BC0V5",p));
+    Test.assert(s.work==spec && s.mapFields[2]==3);
+    Test.assert(s.load("TD1X7700D0K1005K08C0F0K1400015O040000000003UW00DW07PS00DW0FFK0104F012CW02BC17Q",p));
+    Test.assert(!s.liveFood() && s.nextCue(15,0.0)==1380);
+    Test.assert(s.load("TD1X7700D0M01371K",p));
+    Test.assert(s.work==null && s.mapFields[2]==3);
+    return true;
+}
+
+(:test)
+function raceLiveIntake(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.replay=null;v.resetMeasures();v.plan=p;v.studioInvalid=false;
+    Test.assert(v.studio.load("TD1X7700D0K1105K08C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104F012CW02BC0MJ",p));
+    var spec=v.studio.work;
+    if(spec==null){return false;}
+    Test.assertEqual("1500 kJ",v.workTarget());
+    Test.assertEqual("200 kJ",v.cueDistance(15));
+    Test.assertEqual(2,v.pendingKinds().size());
+    v.started=true;v.verified=true;v.reference=[0,200,5000];v.progress=2500.0;
+    var tracker=v.intake;
+    // 500 W durante 600 s. No hay un segundo aviso en el mismo segundo.
+    v.samplePower(500,0);
+    for(var i=1;i<=600;i++){
+        v.samplePower(500,i*1000);
+        tracker.advance(spec,1000,v.workKj,true,15000);
+        if(i==500){Test.assert(tracker.count==0 && v.cueDistance(15).equals("2 MIN"));}
+    }
+    Test.assertEqual("+50",v.workDifference());
+    v.progress=5000.0;
+    Test.assertEqual("-200",v.workDifference());
+    Test.assertEqual("AHORA",v.cueDistance(15));
+    tracker.advance(spec,0,v.workKj,true,15000);
+    Test.assert(tracker.count==1 && tracker.baseKj==300.0);
+    tracker.advance(spec,15000,300.0,true,15000);
+    Test.assertEqual("300 kJ",v.cueDistance(15));
+    v.samplePower(null,601000);
+    Test.assertEqual("--",v.workDifference());
+    Test.assertEqual("20 MIN",v.cueDistance(15));
+    // Recuperar el sensor no deshace el respaldo a mitad de intervalo.
+    tracker.advance(spec,1000000,650.0,true,15000);
+    Test.assert(tracker.count==1 && tracker.missing);
+    tracker.advance(spec,185000,650.0,true,15000);
+    Test.assert(tracker.count==2 && !tracker.missing);
+    tracker.advance(spec,600000,950.0,false,15000);
+    Test.assertEqual(2,tracker.count);
+    tracker.advance(spec,1000,950.0,true,15000);
+    Test.assertEqual(3,tracker.count);
+    // Cero vatios medidos. Aplica el límite, no el reloj por falta de sensor.
+    tracker.advance(spec,2399000,950.0,true,15000);
+    Test.assertEqual(3,tracker.count);
+    tracker.advance(spec,1000,950.0,true,15000);
+    Test.assertEqual(4,tracker.count);
+    tracker.advance(spec,5000000,3000.0,true,15000);
+    Test.assert(!tracker.pending(spec) && tracker.count==4);
+    v.progress=100.0;
+    Test.assertEqual(1,v.pendingKinds().size());
+    Test.assertEqual(32,v.pendingKinds()[0]);
+    v.resetMeasures();
+    Test.assert(v.intake.count==0 && !v.workValid);
+    return true;
+}
+
+(:test)
+function raceTimedIntake(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.resetMeasures();v.plan=p;v.studioInvalid=false;
+    Test.assert(v.studio.load("TD1X7700D0K1205K08C01021403015O040000000003UW00DW07PS00DW0FFK0104F012CW02BCUIL",p));
+    var spec=v.studio.work;
+    if(spec==null){return false;}
+    var tracker=v.intake;
+    Test.assertEqual(0,tracker.clockStep(900000,900000));
+    Test.assertEqual(0,tracker.clockStep(900000,900000));
+    tracker.advance(spec,tracker.clockStep(950000,950000),500.0,true,15000);
+    v.onTimerPause();
+    v.onTimerResume();
+    Test.assertEqual(0,tracker.clockStep(1800000,950000));
+    Test.assert(tracker.ageMs==50000 && tracker.count==0);
+    tracker.advance(spec,tracker.clockStep(1810000,960000),500.0,true,15000);
+    Test.assertEqual(1,tracker.count);
+    tracker.advance(spec,119999,900.0,true,15000);
+    Test.assertEqual(1,tracker.count);
+    tracker.advance(spec,1,900.0,true,15000);
+    Test.assertEqual(2,tracker.count);
+    // Las tomas dependen del segundo virtual, no del número de repintados.
+    var sim=new RaceReplay(1,0,10);
+    v.replay=sim;sim.begin(v,p);
+    sim.seek(v,59);
+    Test.assertEqual(0,v.intake.count);
+    sim.seek(v,60);
+    Test.assert(v.intake.count==1 && v.cueDistance(15).equals("AHORA"));
+    sim.seek(v,180);
+    Test.assertEqual(2,v.intake.count);
+    Test.assertEqual("75",v.workTotal());
+    Test.assertEqual("0",v.workDifference());
+    sim.seek(v,0);
+    // El control del km 10 ocupa de 2400 a 2460 s. Una toma al
+    // llegar queda pendiente hasta reanudar, sin sumar la parada.
+    spec.firstMin=40;
+    sim.seek(v,2400);
+    Test.assert(v.intake.count==0 && v.cueDistance(15).equals("AL SALIR"));
+    sim.seek(v,2459);
+    Test.assert(v.intake.count==0 && v.intake.ageMs==2400000);
+    sim.seek(v,2460);
+    Test.assert(v.intake.count==1 && v.intake.ageMs==0);
+    sim.seek(v,0);
+    Test.assert(v.intake.count==0 && !v.workValid);
+    return true;
+}

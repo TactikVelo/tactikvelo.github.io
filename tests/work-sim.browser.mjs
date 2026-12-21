@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import {resolve, sep} from 'node:path';
+import {chromium} from 'playwright';
+import {buildRacePlan} from '../race-plan.js';
+import {encodeTerrainDisplay} from '../display-studio.js';
+
+// El TV1 agrupa el llano y el descenso a igual velocidad en una sola fila.
+// La subida se pedalea a 250 W, el llano a 200 W y la bajada a 0 W.
+const points = [100,320,320,320,100].map((es,i) => ({
+  d:i*3000, es, lat:41+i*.025, lon:2+i*.002
+}));
+const t = Object.assign([0,600000,1260000,1860000,2460000],{dw:[{d:3000,ms:60000,j:1}]});
+const plan = buildRacePlan(points,{t});
+const work = {samples:points.map(({d},i)=>({d,kj:[0,150,270,390,390][i]})),total:390};
+const terrain = {samples:points.map(({d},i)=>({d,gain:i?220:0})),gain:220,summits:[3000]};
+const profile = Array.from({length:24},(_,i)=>Math.min(30,i*5));
+function fixture(mode='kj', device=true) {
+  const strategy = {enabled:true,mode,firstKj:180,everyKj:50,firstMin:12,everyMin:11,
+    backupMin:20,budget:410,reserve:0,live:device};
+  const prefs = {fields:[0,0], mapFields:[0,1,3],theme:'light'};
+  const displayCode = encodeTerrainDisplay(plan,prefs,profile,[{type:'F',d:3000},{type:'W',d:9000}],
+    terrain,device ? {...strategy,count:3,samples:work.samples} : null);
+  const stops = points.slice(1,-1).map(({d})=>({d,kind:'stop'}));
+  return {name:'Trabajo variable',planCode:plan.code,displayCode,
+    navigation:{points,turns:[{dir:'IZQ',d:3800}]},
+    route:{points,stops,hasEle:true,work,strategy,foodCount:3}};
+}
+
+const root = resolve(import.meta.dirname,'..');
+const base = 'http://localhost/TactikVelo/';
+const browser = await chromium.launch(process.env.CHROMIUM_PATH
+  ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'});
+try {
+  for (const width of [320,1280]) {
+    const page = await browser.newPage({viewport:{width,height:844},serviceWorkers:'block'});
+    const errors=[];
+    page.on('pageerror',err=>errors.push(err.message));
+    await page.route('**/*',r=>{
+      const url = r.request().url();
+      if (!url.startsWith(base)) return r.abort();
+      const f=resolve(root,url.slice(base.length)||'index.html');
+      if (!f.startsWith(root+sep)) return r.abort();
+      return r.fulfill({path:f});
+    });
+    await page.goto(base);
+    const sim = page.locator('#race-simulator');
+    const el = key => sim.locator('[data-sim-'+key+']');
+    const txt = key => el(key).innerText();
+    const label = () => sim.locator('canvas[aria-label]').getAttribute('aria-label');
+    const range = sim.locator('input[type=range]');
+    const seek = t => range.evaluate((e,sec)=>{
+      e.value=String(sec); e.dispatchEvent(new Event('input'));
+    },t);
+    const now = async () => Number(await range.inputValue());
+    const pos = async () => Number(await sim.locator('.sim-profile').getAttribute('aria-valuenow'));
+    const ready = () => page.waitForFunction(()=>!document.querySelector('#race-simulator')?.hasAttribute('aria-busy'));
+    const effort = async name => {
+      await el('effort').selectOption(name);
+      await ready();
+    };
+    const open = async options=>{
+      await page.evaluate(async opts=>{
+        const {showRaceSimulator} = await import('./race-simulator.js');
+        const owner=document.querySelector('#dialog');
+        if (!owner.open) owner.showModal();
+        showRaceSimulator({...opts,owner});
+      },options);
+      await el('food').waitFor({timeout:5000});
+    };
+    const close = async ()=>{
+      await el('back').click();
+      await sim.waitFor({state:'detached'});
+    };
+    await open(fixture());
+    assert.match(await label(),/PERFIL 410 kJ.*COMIDA EN 180 kJ/);
+    assert.match(await txt('food'),/Por kJ · Edge/);
+    await seek(600);
+    assert.equal(await txt('kj'),'150');
+    await seek(635);
+    assert.equal(await txt('kj'),'150','Una parada no acumula trabajo');
+    assert.match(await txt('power'),/^0 W/);
+    await seek(750);
+    assert.equal(await txt('kj'),'168');
+    assert.equal(await txt('delta'),'0');
+    assert.equal(await txt('projection'),'390');
+    assert.match(await label(),/168 kJ.*0 VS. PLAN.*COMIDA EN.*12 kJ.*AGUA/);
+    await el('alert').click();
+    assert.equal(await now(),810);
+    assert.match(await label(),/COMIDA 1\/3 AHORA.*IZQUIERDA/);
+    assert.match(await txt('count'),/^0\/3/,'Un aviso no confirma la toma');
+    await el('confirm').click();
+    assert.match(await txt('count'),/^1\/3/);
+    await seek(700);
+    assert.match(await txt('count'),/^0\/3/);
+    await seek(810);
+    assert.match(await txt('count'),/^1\/3/);
+    await el('confirm').click();
+    assert.match(await txt('count'),/^0\/3/);
+    await el('alert').click();
+    assert.equal(await now(),1410,'Se respeta el mínimo aun si se alcanza antes el trabajo');
+    await seek(1260);
+    assert.equal(await txt('plan'),'270');
+    for (const [mode,sign] of [['attack',1],['wind',1],['draft',-1],['plan',0]]) {
+      await effort(mode);
+      assert.ok(Math.abs((await pos())-6000)<=5);
+      assert.equal(Math.sign(Number(await txt('delta'))),sign);
+      assert.equal(Math.sign(Number(await txt('projection'))-390),sign);
+    }
+    await sim.locator('[data-sim-view="map"]').click();
+    await seek(615);
+    assert.match(await label(),/PARADA PLANIFICADA/);
+    await seek(805);
+    assert.match(await label(),/kJ VS PLAN/);
+    await seek(810);
+    assert.match(await label(),/TRABAJO kJ 180/);
+    await seek(850);
+    assert.match(await label(),/COMIDA 1\/3 AHORA/,'El giro tiene prioridad sobre el aviso en el mapa');
+    await sim.locator('[data-sim-view="race"]').click();
+    await effort('coast');
+    await seek(400);
+    assert.equal(await txt('kj'),'0');
+    assert.equal(await txt('delta'),'-100');
+    await el('alert').click();
+    assert.equal(await now(),1260);
+    assert.match(await txt('next'),/tiempo máximo/);
+    await effort('lost');
+    await seek(400);
+    assert.equal(await txt('kj'),'—');
+    assert.equal(await txt('delta'),'—');
+    assert.match(await label(),/-- kJ.*-- VS. PLAN.*COMIDA RELOJ/);
+    await el('alert').click();
+    assert.equal(await now(),780,'El reloj sin sensor excluye la parada');
+    await effort('gap');
+    await seek(450);
+    assert.equal(await txt('kj'),'98');
+    assert.equal(await txt('projection'),'—');
+    assert.match(await label(),/PARC\./);
+    await el('alert').click();
+    assert.equal(await now(),780);
+    assert.match(await txt('next'),/sin señal/);
+    await seek(970);
+    assert.match(await txt('next'),/kJ/,'Vuelve al trabajo en el ciclo siguiente');
+    await effort('fixed');
+    await el('watts').fill('300');
+    await el('watts').dispatchEvent('change');
+    await ready();
+    await seek(1000);
+    assert.equal(await txt('kj'),'282');
+    assert.ok(await sim.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'Desbordamiento a '+width);
+    await close();
+    await open(fixture('time'));
+    await effort('coast');
+    await el('alert').click();
+    assert.equal(await now(),780);
+    assert.match(await txt('next'),/tiempo/);
+    await close();
+    await open(fixture('kj',false));
+    await seek(450);
+    assert.match(await txt('food'),/Solo web/);
+    assert.doesNotMatch(await label(),/kJ/);
+    assert.match(await label(),/COMIDA EN/);
+    await close();
+    const timeOnly = fixture('time', false);
+    timeOnly.route.work = null;
+    await open(timeOnly);
+    assert.equal(await el('effort').count(),0);
+    await el('alert').click();
+    assert.equal(await now(),780,'La alternativa por tiempo no requiere curva de trabajo');
+    await close();
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log('Trabajo, escenarios y avisos en el simulador a '+width+' px');
+  }
+} finally {
+  await browser.close();
+}

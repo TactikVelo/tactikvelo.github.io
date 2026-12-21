@@ -550,3 +550,18 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Dos campos opcionales en pantalla completa, sin duplicar la distancia restante. Tres posiciones independientes para el mapa y vistas previas con el plan activo.
 - Trabajo mecánico simulado en la web y medido con potenciómetro en la banda v52. La banda clásica conserva los códigos anteriores.
 - [Configuración y compatibilidad](../garmin/race-display/CAMBIOS-v52.md).
+
+## v63 · Estrategia por kJ y Race Display v53
+
+**Planner → Ruta → Ajustar kJ y avisos.** Define un objetivo de trabajo y, si hay una última subida, una reserva. En una ruta nueva el formulario propone avisos por kJ. Para conservar el reparto anterior, elige «Del plan». «Por tiempo» usa minutos en marcha y mantiene el seguimiento de kJ. Al guardar la preferencia para carretera, gravel o MTB se reutilizan los intervalos y la compatibilidad Garmin en nuevas rutas de ese deporte. El objetivo y la reserva se quedan en la ruta actual.
+
+- **Antes de salir.** Compara los horarios central y conservador, el coste en kJ y los cambios de ritmo por sector. El cálculo usa los vatios y la duración en marcha de cada segmento. El perfil, la ficha de subida, el brífing y el rutómetro muestran referencias de trabajo. Las opciones de ritmo son simulaciones. El último puerto queda protegido y las alternativas evitan acelerar en descensos y senderos identificados.
+- **Comida.** La cesta de la salida sigue definiendo el número de tomas. El nuevo reparto ajusta los avisos y deja el agua por separado. Se mantiene el plan original cuando hay tomas manuales, reparto fijo, hora tipo o avituallamientos de comida anclados, o si no hay huecos adecuados para todas las tomas. Revisa el resultado de cada horario antes de aplicar cambios. Las cantidades de comida no se calculan a partir de los kJ.
+- **Garmin.** Con el campo v53 instalado, marca la casilla de compatibilidad. Actualiza la preparación y envía el FIT vinculado y los dos códigos de esa misma revisión. La curva va dentro de TD1 o TD2. Cuando el campo gestiona las tomas, el FIT vinculado conserva giros y agua y omite los puntos de comida automáticos. El FIT normal mantiene sus puntos. Con versiones anteriores, deja desmarcada la casilla y usa los avisos por distancia. Las preparaciones guardadas se conservan hasta aceptar una revisión.
+- **Simulador web.** Los escenarios permiten comparar tiempo y trabajo a la misma distancia. Puedes probar un cambio de ritmo, una potencia fija, cero vatios y pérdida de señal. El registro simulado no modifica el plan guardado.
+- **Móvil.** El GPS localiza la posición sobre el plan. Los kJ son previstos. El registro permite marcar, omitir y deshacer tomas y guardarlas localmente si se activa esa opción.
+- **Analytics.** En «Ver kJ» compara trabajo previsto y medido sobre la parte coincidente del recorrido. Los cortes de potencia quedan marcados con cobertura y subtotal. La comparación completa con otra salida exige el mismo trazado y potencia completa. Para completar un informe antiguo hace falta su actividad original.
+
+El trabajo mecánico medido suma los vatios de cada intervalo válido multiplicados por los segundos activos y divididos por 1000. Un minuto a 300 W suma 18 kJ. El pulso aporta contexto sobre el esfuerzo. Un tramo a 0 W conserva el acumulado y una pérdida de señal deja la medición incompleta.
+
+[Guía de Race Display v53 y pruebas en el Edge](../garmin/race-display/CAMBIOS-v53.md) · [Pantalla del simulador web](../icons/race-display-v53.png)

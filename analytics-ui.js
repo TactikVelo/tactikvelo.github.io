@@ -3,7 +3,7 @@ import * as db from './analytics-store.js';
 import { parseRideFIT, parseRideGPX, timeCalibration, timeCalibrationKey as keyOf, BIKE_PROFILES } from './logic.js';
 import { mountRideMap } from './analytics-map.js';
 import { mountRideChart } from './analytics-chart.js';
-import { button, compact, esc, explorer, focusDetail, km, lastPoint, metrics, overview, partial, segmentTables, signed, tone } from './analytics-report.js';
+import { button, chartHeader, compact, esc, kilojoules, previousRide, rideComparison, explorer, focusDetail, km, lastPoint, metrics, overview, partial, segmentTables, signed, tone } from './analytics-report.js';
 
 const date=t=>new Date(t).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});
 const pct=n=>n<.99999&&n>=.995?'&gt;99 %':Math.round(n*100)+' %';
@@ -17,7 +17,7 @@ const feedback='<p id="an-feedback" class="an-feedback" role="status" hidden></p
 export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,onCal,homeRefresh,ic,version}){
   let plan=null,report=null,tab=0,position=0,group=false,comparable=false,seq=0;
   let active=false,processing=false,refreshing=false,view='list';
-  let chart=null,map=null,selection=null,sorted=false,motion=true;
+  let chart=null,map=null,selection=null,sorted=false,motion=true,work=false,previous=null;
   let noteWrites=Promise.resolve();
   const find=s=>dialog.querySelector(s);
   function destroyExplorer(){
@@ -74,7 +74,8 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       const diff=r.moving+r.stopped-r.reference-r.plannedStop;
       return `<button type="button" class="an-list" data-an="report" data-id="${esc(r.id)}">
         <span>${i===0?'<span class="an-kicker">Última salida</span>':''}<b>${esc(r.routeName)}</b>
-        <small>${date(r.at)} · ${km(r.distance)} km · ${pct(r.coverage)} reconocido</small></span>
+        <small>${date(r.at)} · ${km(r.distance)} km · ${pct(r.coverage)} reconocido</small>
+        ${Number.isFinite(r.work?.realKj)?`<small>${kilojoules(r.work.realKj)} ${r.work.missingMs?'medidos · señal parcial':'medidos'}</small>`:''}</span>
         <span><strong class="num ${tone(diff)}">${signed(diff)}</strong><small>${partial(r)?'Tramo común':'En meta'}</small></span>${ic('chevronright')}</button>`;
     }).join('');
   }
@@ -112,10 +113,11 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     try{
       await noteWrites;
       const r=await db.get('reports',id),p=r&&await db.get('plans',r.planId);
+      const prior=r?.work?.coverage===1?previousRide(r,await history()):null;
       if(token!==seq||!active)return false;
       if(!r||!p)throw Error('No se encuentra la referencia del informe.');
-      report=r;plan=p;
-      if(!preserve){tab=0;position=lastPoint(r);group=false;comparable=false;selection=null;sorted=false;motion=true;}
+      report=r;plan=p;previous=prior;
+      if(!preserve){tab=0;position=lastPoint(r);group=false;comparable=false;selection=null;sorted=false;motion=true;work=false;}
       else position=Math.max(0,Math.min(position,p.points.at(-1).d));
       render();
       if(preserve){
@@ -208,21 +210,23 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     chart?.update(position,selected);
     map?.update(position,selected);
   }
+  function mountChart(){
+    chart?.destroy();
+    chart=mountRideChart(find('#an-chart'),{plan,report,onSelect:focusPoint,position,selected:selectedRow(),work});
+    chart.setMoving(work||motion);
+  }
   function mountExplorer(){
-    const selected=selectedRow();
-    const opts={plan,report,onSelect:focusPoint,position,selected};
-    chart=mountRideChart(find('#an-chart'),opts);
-    chart.setMoving(motion);
-    map=mountRideMap(find('#an-map'),opts);
+    mountChart();
+    map=mountRideMap(find('#an-map'),{plan,report,onSelect:focusPoint,position,selected:selectedRow()});
     updateExplorer();
   }
   function completePrompt(){
     return `<section class="an-card an-upgrade"><div><h3>Completar informe histórico</h3>
-      <p class="hint">Vuelve a elegir el archivo original para añadir parciales y tiempos de paso. Se conservan el plan, el resultado y las notas.</p></div>
+      <p class="hint">Vuelve a elegir el archivo original para añadir ${report.splits?'el trabajo en kJ':'parciales, tiempos de paso y trabajo en kJ'}. Se conservan el plan, el resultado y las notas.</p></div>
       ${button('complete','Elegir actividad original','small')}${filePicker('an-complete-file')}</section>`;
   }
-  function summary(){return overview(report,ic)+explorer(plan,report,tab,position,motion);}
-  function segments(){return explorer(plan,report,tab,position,motion)+'<div id="an-segments">'+segmentTables(report,plan,sorted)+'</div>';}
+  function summary(){return overview(report,ic)+explorer(plan,report,tab,position,motion,work)+rideComparison(report,previous);}
+  function segments(){return explorer(plan,report,tab,position,motion,work)+'<div id="an-segments">'+segmentTables(report,plan,sorted)+'</div>';}
   function stops(){
     const r=report,notes=r.notes||{},diff=r.stopped-r.plannedStop;
     const most=r.stopRows.filter(s=>s.covered&&s.actual>s.ms).sort((a,b)=>(b.actual-b.ms)-(a.actual-a.ms))[0];
@@ -288,7 +292,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     </div>
     <nav class="an-tabs" aria-label="Análisis">${tabs.map((t,i)=>`<button type="button" data-an="tab" data-i="${i}" aria-pressed="${tab===i}">${ic(icons[i])}${t}</button>`).join('')}</nav>
     <div id="an-panel">${[summary,segments,stops,calibrate][tab]()}</div>
-    ${!r.splits&&tab<2?completePrompt():''}
+    ${(!r.splits||!r.work)&&tab<2?completePrompt():''}
     <details class="an-legacy an-manage"><summary>Gestionar informe</summary>${button('delete','Borrar informe','danger small')}</details>`);
     if(tab<2)mountExplorer();
   }
@@ -332,6 +336,13 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     if(act==='tab')return changeTab(+b.dataset.i);
     if(act==='complete'){find('#an-complete-file')?.click();return;}
     if(act==='segments'||act==='summary')return changeTab(act==='segments'?1:0);
+    if(act==='work'){
+      work=!work;
+      find('.an-chart-head').innerHTML=chartHeader(report,motion,work);
+      mountChart();
+      find('[data-an="work"]').focus({preventScroll:true});
+      return;
+    }
     if(act==='motion'){
       motion=!motion;
       chart?.setMoving(motion);

@@ -17,6 +17,57 @@ const loss=s=>s.real-s.plan;
 const range=s=>`km ${km(s.start)} – ${km(s.end)}`;
 const speed=(m,ms)=>ms>0?(3600*m/ms).toLocaleString('es-ES',{maximumFractionDigits:1})+' km/h':'—';
 
+const formatKj=new Intl.NumberFormat('es-ES',{maximumFractionDigits:1});
+export function kilojoules(n,signed=false){
+  if(!finite(n))return '—';
+  const rounded=Math.round(Math.abs(n)*10)/10;
+  const sign=signed&&rounded?(n>0?'+':'−'):'';
+  return sign+formatKj.format(rounded)+' kJ';
+}
+const hasWork=w=>finite(w?.planKj)||finite(w?.realKj);
+const powerCoverage=n=>!finite(n)?'Sin datos':n<1&&n>=.995?'&gt;99 %':n>0&&n<.005?'&lt;1 %':Math.round(n*100)+' %';
+function workLine(w){
+  if(!hasWork(w))return '';
+  const shown=[];
+  if(finite(w.planKj))shown.push('Plan '+kilojoules(w.planKj));
+  if(finite(w.realKj))shown.push((w.missingMs?'Parcial ':'Medido ')+kilojoules(w.realKj));
+  else shown.push('Sin medición completa');
+  if(finite(w.deltaKj))shown.push('Dif. '+kilojoules(w.deltaKj,true));
+  if(w.missingMs)shown.push('Señal '+powerCoverage(w.coverage));
+  return '<small class="an-work-line">'+shown.join(' · ')+'</small>';
+}
+function workOverview(r){
+  const w=r.work;
+  if(!w)return '';
+  const coverage=finite(w.coverage)?powerCoverage(w.coverage)+' de la marcha con potencia':'Sin tiempo de marcha';
+  const signal=!finite(w.realKj)?(finite(r.watts)?'Sin intervalos de potencia fiables.':'Sin potencia registrada en marcha.'):
+    w.missingMs?'Faltan '+compact(w.missingMs)+' de potencia. Se muestra únicamente el subtotal medido.':'';
+  const plan=finite(w.planKj)?'':'El plan no incluye potencia por tramo.';
+  return `<section class="an-work" aria-label="Trabajo mecánico">
+    <div><h3>Trabajo mecánico${partial(r)?' · tramo común':''}</h3><span>${coverage}</span></div>
+    ${metrics('Plan',kilojoules(w.planKj))}
+    ${metrics(w.missingMs&&finite(w.realKj)?'Medido parcial':'Medido',kilojoules(w.realKj))}
+    ${metrics('Diferencia',kilojoules(w.deltaKj,true))}
+    ${plan||signal?`<p>${[plan,signal].filter(Boolean).join(' ')}</p>`:''}
+  </section>`;
+}
+export function previousRide(r,reports){
+  const ready=x=>!partial(x)&&x.work?.coverage===1&&finite(x.work.realKj)&&!!x.work.trackId;
+  if(!ready(r))return null;
+  return reports.filter(x=>x.id!==r.id&&x.at<r.at&&x.work?.trackId===r.work.trackId&&ready(x))
+    .sort((a,b)=>b.at-a.at)[0]||null;
+}
+export function rideComparison(r,previous){
+  if(!previous)return '';
+  const elapsed=x=>x.moving+x.stopped;
+  const date=new Date(previous.at).toLocaleDateString('es-ES');
+  return `<section class="an-card an-repeated"><h3>Mismo recorrido · ${date}</h3>
+    <p>Frente a la salida anterior con potencia completa, la diferencia fue de
+    <b>${kilojoules(r.work.realKj-previous.work.realKj,true)}</b> y <b>${signed(elapsed(r)-elapsed(previous))}</b> en tiempo total.</p>
+    <p class="hint">El viento, las paradas o el grupo pueden cambiar el resultado. Una salida por sí sola no indica una mejora de eficiencia.</p>
+    <button type="button" class="btn small" data-an="report" data-id="${esc(previous.id)}">Ver salida anterior</button></section>`;
+}
+
 // Solo la porción con tiempos reconocidos es comparable, incluso en los informes históricos.
 export function partial(r){
   return r.unknown>0 || r.coverage<.99999 || r.graph.some(q=>q.gap);
@@ -66,7 +117,9 @@ function diagnosis(r){
     items.push(`Mayor retraso en <b>${esc(worst.name)}</b> (${range(worst)}). ${signed(worst.moving-worst.reference)} en marcha${tone(gap)?' y '+signed(gap)+' en paradas':''}.${power}`);
   }
   return `<section class="an-card an-analysis"><h3>Balance del recorrido${partial(r)?' común':''}</h3>
-    <p>${items.join(' ')}</p>${sessionFacts(r)}</section>`;
+    <p>${items.join(' ')}</p>
+    ${finite(r.work?.deltaKj)?`<p>En marcha, ${kilojoules(r.work.deltaKj,true)} y ${signed(moving)} frente al plan. La diferencia de trabajo no explica por sí sola el tiempo ganado o perdido.</p>`:''}
+    ${sessionFacts(r)}</section>`;
 }
 export function overview(r,ic){
   const prev=r.reference+r.plannedStop,actual=r.moving+r.stopped,diff=actual-prev;
@@ -80,16 +133,27 @@ export function overview(r,ic){
     ${metrics('En paradas',signed(stops),'Frente a lo previsto',tone(stops))}
   </div>
   ${limited?`<p class="an-caution"><b>Comparación parcial.</b> Solo se comparan ${km(r.distance)} km comunes. Total del archivo · ${clock(r.elapsed)}.${r.unknown?' Sin clasificar · '+clock(r.unknown)+'.':''}</p>`:''}
+  ${workOverview(r)}
   ${featured(r,ic)}`;
 }
-export function explorer(plan,r,tab,position,motion){
-  const pauses=r.stopRows.some(s=>s.covered&&s.actual>0),splits=!!r.splits?.length;
+export function chartHeader(r,motion,work){
+  const pauses=r.stopRows.some(s=>s.covered&&s.actual>0);
+  return `<div class="an-head"><h3>${work?'Trabajo acumulado · kJ':'Desfase acumulado'}</h3>
+      ${hasWork(r.work)?button('work',work?'Ver tiempo':'Ver kJ','small'):''}</div>
+      ${work?`<div class="an-legend">
+        ${finite(r.work.realKj)?'<span><i></i>Medido</span>':''}
+        ${finite(r.work.planKj)?'<span><i class="an-blue"></i>Plan</span>':''}
+        ${r.work.missingMs&&finite(r.work.realKj)?'<span>Medido hasta el primer corte de potencia</span>':''}</div>`:
+      `<div class="an-legend"><span><i></i>Total</span>
+      <button type="button" data-an="motion" aria-pressed="${motion}"><i class="an-blue"></i>En marcha</button>
+      ${pauses?'<span><i class="an-dot"></i>Paradas</span>':''}
+      <span>+ retraso / − ventaja</span></div>`}`;
+}
+export function explorer(plan,r,tab,position,motion,work=false){
+  const splits=!!r.splits?.length;
   return `<section class="an-explorer" aria-label="Explorar la actividad">
     <section class="an-plot" id="an-profile">
-      <div class="an-head"><h3>Desfase acumulado</h3><span>+ retraso &nbsp; / &nbsp; − ventaja</span></div>
-      <div class="an-legend"><span><i></i>Total</span>
-      <button type="button" data-an="motion" aria-pressed="${motion}"><i class="an-blue"></i>En marcha</button>
-      ${pauses?'<span><i class="an-dot"></i>Paradas</span>':''}</div>
+      <div class="an-chart-head">${chartHeader(r,motion,work)}</div>
       <div id="an-chart"></div>
     </section>
     <section class="an-geo">
@@ -100,7 +164,7 @@ export function explorer(plan,r,tab,position,motion){
     <div class="an-focus"></div>
   </section>
   ${tab===1?`<label class="an-position"><span>Km <output id="an-km" class="num">${km(position)}</output></span><input id="an-position" type="range" min="0" max="${plan.points.at(-1).d}" step="any" value="${position}" aria-label="Kilómetro del recorrido"></label>`:''}
-  <p class="an-tip">Toca un punto del gráfico, del perfil o del mapa para ver el desfase. El trazado corresponde al plan guardado.</p>
+  <p class="an-tip">Toca el gráfico, el perfil o el mapa para ver el desfase${hasWork(r.work)?' y los kJ en ese punto':''}. Los valores entre muestras son aproximados.</p>
   ${tab===0?diagnosis(r):''}`;
 }
 
@@ -127,7 +191,7 @@ export function focusDetail(r,d,s,tab,route){
     detail=[elevation,climb?'Solo en marcha':surfaces[sector?.cls],power?(s?'Media · ':'Media del tramo · ')+power:'',sector&&!finite(sector.watts)?'Sin sensor':''].filter(Boolean).join(' · ');
   }
   return `<div class="an-point"><small>${position}</small><b>${title}</b>${detail?'<span>'+detail+'</span>':''}</div>
-    ${fields?`<div class="an-fields${s||!atEnd?' an-detail':''}">${fields}</div>`:'<span>Sin datos para comparar en este punto.</span>'}
+    ${fields?`<div class="an-focus-main"><div class="an-fields${s||!atEnd?' an-detail':''}">${fields}</div>${workLine(s?s.work:q.work)}</div>`:'<span>Sin datos para comparar en este punto.</span>'}
     ${endAction}`;
 }
 function table(rows,kind,sorted=false){
@@ -140,7 +204,7 @@ function table(rows,kind,sorted=false){
     return `<button type="button" class="an-tr" data-an="${kind}" data-i="${i}">
       <span><b>${esc(s.name||s.label)}</b><small>${detail.join(' · ')}</small><small>${power.join(' · ')}</small></span>
       <span class="num">${compact(s.plan)}</span><span class="num">${compact(s.real)}</span>
-      <span class="num ${tone(loss(s))}">${signed(loss(s))}</span></button>`;
+      <span class="num ${tone(loss(s))}">${signed(loss(s))}</span>${workLine(s.work)}</button>`;
   }).join('')}</div>`;
 }
 export function segmentTables(r,plan,sorted){
@@ -148,7 +212,7 @@ export function segmentTables(r,plan,sorted){
     Math.abs(s.distance-(s.end-s.start))<1?planPower(plan,s.start,s.end):null}));
   return `<section class="an-card"><div class="an-head"><h3>Tiempo por tramo</h3>
     ${r.splits?.length?button('sort',sorted?'Ordenar por kilómetro':'Ordenar por pérdida','small'):''}</div>
-    ${r.splits?.length?`<p class="hint">Parciales por distancia, con cortes al pie y en la cima de cada subida y donde falta señal. Incluyen paradas. La potencia media se calcula en marcha. Elige una fila para situarla en el recorrido.</p>
+    ${r.splits?.length?`<p class="hint">Parciales por distancia, con cortes al pie y en la cima de cada subida y donde falta señal. Incluyen paradas. La potencia y los kJ se calculan en marcha. Solo se indica la diferencia de kJ con potencia completa. Elige una fila para situarla en el recorrido.</p>
       ${table(r.splits,'split',sorted)}`:`<p class="hint">${r.splits?'La señal tiene demasiados cortes para calcular parciales fiables.':'Para añadir parciales a este informe histórico, elige la actividad original en «Completar informe histórico».'}</p>`}
     </section>
     <div class="an-pair">

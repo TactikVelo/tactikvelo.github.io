@@ -17,6 +17,13 @@ function atOrBefore(rows, d, field) {
   return lo - 1;
 }
 
+function workAt(report, row, key){
+  // La primera muestra parte de cero únicamente si existe esa serie.
+  if(!finite(report.work?.[key]))return null;
+  if(row===report.graph[0])return 0;
+  return finite(row[key])?row[key]:null;
+}
+
 /** No extrapolar un extremo perdido ni interpolar a través de una discontinuidad. */
 export function readPoint(report, position) {
   const { graph: rows, ranges } = report;
@@ -34,7 +41,16 @@ export function readPoint(report, position) {
   }
   const f = b === a ? 0 : (position - a.d) / (b.d - a.d);
   const mix = key => finite(a[key]) && finite(b[key]) ? a[key] + f * (b[key] - a[key]) : undefined;
-  return { d: position, total: mix('total'), moving: mix('moving'), plan: mix('plan'), real: mix('real') };
+  const point={ d: position, total: mix('total'), moving: mix('moving'), plan: mix('plan'), real: mix('real') };
+  if(report.work){
+    const value=key=>{
+      const x=workAt(report,a,key),y=workAt(report,b,key);
+      return finite(x)&&finite(y)?x+f*(y-x):null;
+    };
+    const planKj=value('planKj'),realKj=value('realKj');
+    point.work={planKj,realKj,deltaKj:finite(planKj)&&finite(realKj)?realKj-planKj:null};
+  }
+  return point;
 }
 
 function signedTime(ms) {
@@ -60,9 +76,9 @@ function timeAxis(graph, height) {
   for (let i = Math.floor(low / step); i <= Math.ceil(high / step); i++) {
     const v = i * seconds;
     const value = seconds >= 3600 ? Math.abs(v / 3600) + ' h' : seconds >= 60 ? Math.abs(v / 60) + '′' : Math.abs(v) + '″';
-    ticks.push({ ms: i * step, text: v ? (v > 0 ? '+' : '−') + value : '0' });
+    ticks.push({ value: i * step, text: v ? (v > 0 ? '+' : '−') + value : '0' });
   }
-  return { low: ticks[0].ms, high: ticks.at(-1).ms, ticks };
+  return { low: ticks[0].value, high: ticks.at(-1).value, ticks };
 }
 
 // Retener los extremos en cada columna para que no desaparezcan cimas breves.
@@ -104,11 +120,24 @@ function circle(x, y, r, color, stroke, width) {
   return `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" stroke="${stroke}" stroke-width="${width}"/>`;
 }
 
-function makePlot(plan, report, width, height) {
+function workAxis(graph) {
+  let high=0;
+  for(const q of graph)if(valid(q)){
+    if(finite(q.planKj))high=Math.max(high,q.planKj);
+    if(finite(q.realKj))high=Math.max(high,q.realKj);
+  }
+  const ideal=Math.max(1,high)/4, magnitude=10**Math.floor(Math.log10(ideal));
+  const step=[1,2,2.5,5,10].find(n=>n*magnitude>=ideal)*magnitude;
+  const count=Math.max(1,Math.ceil(high/step));
+  const ticks=Array.from({length:count+1},(_,i)=>({value:i*step,text:decimal(i*step,2)}));
+  return {low:0,high:count*step,ticks};
+}
+
+function makePlot(plan, report, width, height, work) {
   const mobile = width < 500, fs = mobile ? 10 : 11;
   const points = plan.points, distance = points.at(-1).d, graph = report.graph;
   const bottom = height - 23, top = 14;
-  const axis = timeAxis(graph, height - 110);
+  const axis = work ? workAxis(graph) : timeAxis(graph, height - 110);
   const left = Math.max(mobile ? 38 : 45, 9 + Math.max(...axis.ticks.map(t => t.text.length)) * 7);
   const right = width - 15, span = right - left;
   const x = d => num(left + span * d / distance);
@@ -136,8 +165,8 @@ function makePlot(plan, report, width, height) {
   }
   html += label(right + 6, bottom + 17, endLabel, 'end', muted, fs);
   for (const tick of axis.ticks) {
-    const py = y(tick.ms);
-    if (tick.ms) html += line(left, py, right, py, '#d6dfe9', 1, '4 4');
+    const py = y(tick.value);
+    if (tick.value) html += line(left, py, right, py, '#d6dfe9', 1, '4 4');
     html += label(left - 7, py + 4, tick.text, 'end', muted, fs);
   }
 
@@ -154,38 +183,44 @@ function makePlot(plan, report, width, height) {
     html += label(left, bottom - 4, 'Sin altitud en el plan', 'start', muted, fs);
   }
 
-  let area = '', totalPath = '', movingPath = '', first = null, last = null, isolated = '';
-  function finish() {
-    if (!first) return;
-    area += 'L' + x(last.d) + ' ' + zero + 'Z';
-    if (last === first) isolated += circle(x(first.d), y(first.total), 2.3, navy, 'white', 1);
-    first = last = null;
-  }
-  let rangeIndex = 0;
-  for (const q of graph) {
-    if (!valid(q)) { finish(); continue; }
-    if (report.ranges) {
-      while (report.ranges[rangeIndex] && report.ranges[rangeIndex].b < q.d) {
-        rangeIndex++;
-        finish();
+  // Los cortes del GPS interrumpen ambas curvas. La pérdida de potencia
+  // solo interrumpe el trabajo medido, nunca la referencia del plan.
+  function trace(key, fill) {
+    let path='',area='',isolated='',first=null,last=null,rangeIndex=0;
+    function finish(){
+      if(!first)return;
+      if(fill){
+        area+='L'+last.px+' '+zero+'Z';
+        if(first===last)isolated+=circle(first.px,first.py,2.3,navy,'white',1);
       }
-      if (!report.ranges[rangeIndex] || q.d < report.ranges[rangeIndex].a) continue;
+      first=last=null;
     }
-    const px = x(q.d), py = y(q.total);
-    if (!first) area += 'M' + px + ' ' + zero;
-    area += 'L' + px + ' ' + py;
-    totalPath += (first ? 'L' : 'M') + px + ' ' + py;
-    movingPath += (first ? 'L' : 'M') + px + ' ' + y(q.moving);
-    first ??= q;
-    last = q;
+    for(const q of graph){
+      const value=work?workAt(report,q,key):q[key];
+      if(!valid(q)||!finite(value)){finish();continue;}
+      if(report.ranges){
+        while(report.ranges[rangeIndex]&&report.ranges[rangeIndex].b<q.d){rangeIndex++;finish();}
+        if(!report.ranges[rangeIndex]||q.d<report.ranges[rangeIndex].a)continue;
+      }
+      const px=x(q.d),py=y(value);
+      if(fill){
+        if(!first)area+='M'+px+' '+zero;
+        area+='L'+px+' '+py;
+      }
+      path+=(first?'L':'M')+px+' '+py;
+      last={px,py};
+      first??=last;
+    }
+    finish();
+    return {path,area,isolated};
   }
-  finish();
-  html += `<path d="${area}" fill="#e1eaf4" fill-opacity=".85"/><g data-chart-selection></g>` +
+  const main=trace(work?'realKj':'total',true),secondary=trace(work?'planKj':'moving',false);
+  html += `<path d="${main.area}" fill="#e1eaf4" fill-opacity=".85"/><g data-chart-selection></g>` +
     line(left, zero, right, zero, '#8695ab', 1.3) +
-    `<path d="${totalPath}" fill="none" stroke="${navy}" stroke-width="${mobile ? 2.5 : 2.9}" stroke-linejoin="round"/>
-    <path data-chart-moving d="${movingPath}" fill="none" stroke="${blue}" stroke-width="2" stroke-dasharray="5 4"/>` + isolated;
+    `<path data-chart-main d="${main.path}" fill="none" stroke="${navy}" stroke-width="${mobile ? 2.5 : 2.9}" stroke-linejoin="round"/>
+    <path data-chart-moving d="${secondary.path}" fill="none" stroke="${blue}" stroke-width="2" stroke-dasharray="5 4"/>` + main.isolated;
   const markers = [];
-  for (const stop of report.stopRows || []) {
+  if(!work)for (const stop of report.stopRows || []) {
     if (!(stop.actual > 0) || stop.covered === false) continue;
     const q = readPoint(report, stop.d);
     if (!q) continue;
@@ -197,11 +232,11 @@ function makePlot(plan, report, width, height) {
   return { html, markers, left, right, top, bottom, floor, x, y, yh, profile, distance, mobile };
 }
 
-export function mountRideChart(container, { plan, report, onSelect, position, selected }) {
+export function mountRideChart(container, { plan, report, onSelect, position, selected, work=false }) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('tabindex', '0');
   svg.setAttribute('role', 'slider');
-  svg.setAttribute('aria-label', 'Posición en el recorrido y desfase acumulado');
+  svg.setAttribute('aria-label', work?'Trabajo acumulado en kilojulios':'Posición en el recorrido y desfase acumulado');
   svg.setAttribute('aria-valuemin', '0');
   svg.setAttribute('aria-valuemax', String(plan.points.at(-1).d));
   svg.style.cssText = 'display:block;width:100%;height:100%;cursor:crosshair;touch-action:pan-y;user-select:none';
@@ -215,9 +250,14 @@ export function mountRideChart(container, { plan, report, onSelect, position, se
     const { left, right, top, bottom, floor, x, y, yh, distance, profile, mobile } = plot;
     d = clamp(finite(d) ? d : 0, 0, distance);
     const px = x(d), q = readPoint(report, d);
-    const value = q ? signedTime(q.total) : 'Sin datos';
+    const measured=q?.work?.realKj,planned=q?.work?.planKj;
+    const current=work?(measured??planned):q?.total;
+    const value=!finite(current)?'Sin datos':work?(!finite(measured)?'Plan ':'')+decimal(current,1)+' kJ':signedTime(current);
     svg.setAttribute('aria-valuenow', String(d));
-    svg.setAttribute('aria-valuetext', decimal(d / 1000, 2) + ' km, ' + (q ? 'desfase acumulado ' : '') + value);
+    const readings=q?['desfase acumulado '+signedTime(q.total),
+      finite(planned)?'plan '+decimal(planned,1)+' kJ':'',
+      finite(measured)?'medido '+decimal(measured,1)+' kJ':''].filter(Boolean).join(', '):'Sin datos';
+    svg.setAttribute('aria-valuetext',decimal(d/1000,2)+' km, '+readings);
     let band = '';
     if (finite(range?.start) && finite(range?.end) && range.end > range.start) {
       const a = x(clamp(range.start, 0, distance)), b = x(clamp(range.end, 0, distance));
@@ -225,9 +265,10 @@ export function mountRideChart(container, { plan, report, onSelect, position, se
         line(a, top - 4, a, bottom, navy, 1, '3 3') + line(b, top - 4, b, bottom, navy, 1, '3 3');
     }
     highlight.innerHTML = band;
-    const py = q ? y(q.total) : top + 38;
+    const py = finite(current) ? y(current) : top + 38;
     let overlay = line(px, top - 3, px, bottom, navy, 1.3, '4 3');
-    if (q) overlay += circle(px, py, 5.2, '#d2ff00', navy, 2.2);
+    if(work&&finite(planned))overlay+=circle(px,y(planned),4,blue,'white',1.5);
+    if (finite(current)&&(!work||finite(measured))) overlay += circle(px, py, 5.2, '#d2ff00', navy, 2.2);
     if (profile) {
       const i = atOrBefore(plan.points, d, 'd'), a = plan.points[i], b = plan.points[i + 1];
       if (a) {
@@ -250,7 +291,7 @@ export function mountRideChart(container, { plan, report, onSelect, position, se
   function render() {
     const width = svg.clientWidth, height = svg.clientHeight;
     if (!width || !height || destroyed) return;
-    plot = makePlot(plan, report, width, height);
+    plot = makePlot(plan, report, width, height, work);
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.innerHTML = plot.html;
     highlight = svg.querySelector('[data-chart-selection]');

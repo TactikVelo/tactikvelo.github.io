@@ -135,6 +135,15 @@ class DeviceRaceView extends RaceView {
         dc.fillPolygon([[233,43],[243,43],[213,145],[203,145]]);
         dc.fillPolygon([[248,43],[252,43],[222,145],[218,145]]);
         digits(dc,110,93,signedTime(diff),"",64,204,BLACK);
+        if(studio.work!=null){
+            centerText(dc,328,64,lab,done?"EN META":diff < -10?"ADELANTADO":diff>10?"RETRASADO":"EN TIEMPO",BLACK);
+            centerText(dc,328,95,lab,workTotal()+(npIncomplete?" kJ PARC.":" kJ"),BLACK);
+            var offset=workDifference();
+            var text=offset+" VS. PLAN";
+            if(widthOf(dc,lab,text)>172){text=offset+" PLAN";}
+            centerText(dc,328,124,lab,text,BLACK);
+            return;
+        }
         centerText(dc,328,76,lab,done?"EN META":"VS. PLAN",BLACK);
         caption(dc,328,108,diff < -10?"ADELANTADO":diff>10?"RETRASADO":"EN TIEMPO",BLACK,171);
     }
@@ -272,7 +281,7 @@ class DeviceRaceView extends RaceView {
         var refill=false;
         for(var i=0;i<studio.cues.size();i++){
             var hit=studio.cues[i];
-            if(hit[0]==15){if(food){continue;}food=true;}
+            if(hit[0]==15){if(food || studio.liveFood()){continue;}food=true;}
             else if(hit[0]==27){if(refill){continue;}refill=true;}
             else{if(drink){continue;}drink=true;}
             first.add(hit);
@@ -364,6 +373,7 @@ class DeviceRaceView extends RaceView {
         var extra=kinds.size()==0 && !studioInvalid && studio.profile.size()==24?100:0;
         rect(dc,0,257,420,167+extra,dark?0x0C1828:0xEFF5FA);
         startLabel(dc,75,278,"PERFIL","h",blue,ink,160);
+        if(studio.work!=null){centerText(dc,194,278,lab,workTarget(),ink);}
         if(gain!=null){
             var count=studio.summits.size();
             caption(dc,334,278,count.format("%d")+(count==1?" SUBIDA":" SUBIDAS"),ink,162);
@@ -438,6 +448,23 @@ class DeviceRaceView extends RaceView {
     }
     // En salida mostramos km absolutos. En carrera, la distancia pendiente.
     function cueCell(dc as Graphics.Dc,kind as Number,d as Float,pre as Boolean,x as Number,w as Number) as Void {
+        if(kind==15 && studio.liveFood()){
+            var now=intake.showMs>0;
+            var tone=now?NIGHT:cueInk(kind);
+            rect(dc,x-w/2,pre?424:476,w,pre?100:82,now?GOLD:cuePaper(kind));
+            if(pre){rect(dc,x-w/2,424,w,4,cueAccent(kind));}
+            if(now){caption(dc,x,495,cueTitle(kind),NIGHT,w-12);}
+            else{named(dc,x,pre?446:495,cueGlyph(kind),cueTitle(kind),tone);}
+            var value=cueDistance(kind);
+            var space=value.find(" ");
+            if(space==null || value.equals("AL SALIR")){
+                caption(dc,x,pre?485:528,value,now?NIGHT:ink,w-12);
+            }else{
+                digits(dc,x,pre?485:527,value.substring(0,space) as String,
+                    value.substring(space+1,value.length()) as String,pre?45:35,w-10,ink);
+            }
+            return;
+        }
         var at=studioInvalid?null:studio.nextCue(kind,d);
         if(!pre && replay!=null && replay.cueNow(kind)){at=d.toNumber();}
         if(at==null){return;}
