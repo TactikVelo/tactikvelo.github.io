@@ -157,13 +157,15 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       const result=analyzeRide(p,data,{name:file.name.replace(/\.(fit|gpx)$/i,'')});
       const old=await db.get('reports',result.id);
       if(token!==seq||!active)return;
+      const supplement=!complete&&old?.planId===p.id&&db.canAddPower(old,result);
       if(complete){
         if(!old||old.id!==report.id||old.planId!==p.id)throw Error('Selecciona el archivo original de este informe.');
         await db.completeReport(result);
-      }else if(!old)await db.put('reports',result);
+      }else if(supplement)await db.completeReport(result);
+      else if(!old)await db.put('reports',result);
       if(token!==seq||!active)return;
       homeRefresh();
-      if(await selectReport(result.id))message(complete?'Informe completado. Se han conservado los datos originales.':old?'Esta actividad ya estaba en Analytics. Se ha abierto su informe original.':'Actividad analizada y guardada.');
+      if(await selectReport(result.id))message(complete?'Informe completado. Se han conservado los datos originales.':supplement?'Medición de potencia añadida. Se han conservado las notas y la referencia.':old?'Esta actividad ya estaba en Analytics. Se ha abierto su informe original.':'Actividad analizada y guardada.');
     }catch(e){
       if(token===seq&&active)message('No se ha podido analizar: '+e.message,true,status);
     }finally{processing=false;controlsBusy(false);}

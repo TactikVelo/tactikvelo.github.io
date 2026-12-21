@@ -577,3 +577,11 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 
 - Cuatro vistas del recorrido en Display Studio y selector directo en el simulador: Race Original, Race kJ, Subida y Mapa. «Mi pantalla» respeta la selección enviada, incluida la subida automática.
 - Cambiar de vista conserva el instante, la reproducción y las muestras acumuladas. No modifica los códigos, los campos guardados ni el FIT. Las vistas forzadas de trabajo pueden mostrar estimaciones del Planner aunque no se hayan incorporado al código; en el Edge real se necesita el código correspondiente. Garmin sigue en v54.
+
+## v67 · Coherencia de referencias y registros
+
+- Planner, mapa y documentos de ruta muestran el horario conservador del plan logístico. GPX con horas guarda esa misma referencia en Analytics; FIT y Race Display conservan la referencia elegida para cada preparación. Las tomas fijas mantienen su posición, con las horas de la referencia correspondiente. La exportación desactivada de comida también se respeta en los avisos fijos TD.
+- El margen de trabajo de cada escenario usa su propio coste previsto de la última subida. No se modifican las cantidades ni el reparto nutricional.
+- El registro móvil muestra los eventos previstos también en modo fijo, identifica los pendientes y solo registra una toma por confirmación. El simulador no añade nuevos avisos durante la pérdida de referencia.
+- Analytics admite completar una actividad sin potencia con el mismo registro que sí contiene potencia, tras comprobar referencia y tiempos y preservando anotaciones.
+- Se conserva el formato y el campo Connect IQ v54. La validación del campo físico y sus avisos durante navegación real quedan pendientes.

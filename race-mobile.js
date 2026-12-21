@@ -139,13 +139,13 @@ function intakeRegister(root, route, meals, select) {
       // Durante el seguimiento, conservar la toma recién pasada aunque el GPS
       // haya saltado unos metros. En el perfil se consulta el punto exacto.
       const grace = gps ? 100 : 1;
-      current = meals.findIndex((m,i) => !flags[i] && m.d >= distance - grace);
-      const next = meals[current];
-      if (!next) current = flags.lastIndexOf(0);
+      const overdue=meals.findIndex((m,i)=>!flags[i] && m.d < distance-grace);
+      current = overdue>=0?overdue:meals.findIndex((m,i) => !flags[i] && m.d >= distance - grace);
+      const next = overdue<0?meals[current]:null;
       const item = meals[current];
-      const delta = item && route.strategy.mode === 'time' && Number.isFinite(item.ms) && Number.isFinite(ms)
+      const delta = item && route.strategy?.mode === 'time' && Number.isFinite(item.ms) && Number.isFinite(ms)
         ? Math.ceil(Math.max(0,item.ms-ms)/60000) + ' min'
-        : item && Number.isFinite(kj) && Number.isFinite(item.kj) ? workLabel(Math.max(0,item.kj-kj)) : item && km(Math.max(0,item.d-distance));
+        : item && route.strategy?.enabled && Number.isFinite(kj) && Number.isFinite(item.kj) ? workLabel(Math.max(0,item.kj-kj)) : item && km(Math.max(0,item.d-distance));
       const text = !item ? 'Registro completo' : next ? 'Toma ' + (current+1) + (item.d <= distance+1 ? ' · aquí' : ' en ' + delta)
         : 'Toma ' + (current+1) + ' pendiente de registrar';
       readout.textContent = text;
@@ -169,7 +169,7 @@ export function openRaceMobile({route, focusD, onExit}) {
   const raw = route.timeline?.t, dw = route.timeline?.dw;
   const times = raw && !raw.dw && dw?.length ? Object.assign(Array.from(raw),{dw}) : raw;
   const work = route.work?.samples?.length && Number.isFinite(route.work.total) ? route.work : null;
-  const meals = route.strategy?.enabled && Array.isArray(route.meals)
+  const meals = Array.isArray(route.meals)
     ? route.meals.filter(m => Number.isFinite(m?.d) && m.d >= 0 && m.d <= total).sort((a,b)=>a.d-b.d) : [];
   const hasWork = work || meals.length;
   const last = work && route.last?.start >= 0 && route.last.start < route.last.end && route.last.end <= total

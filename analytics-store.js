@@ -86,6 +86,9 @@ export async function bindCloudLibrary(owner){
 
 // Completar un informe antiguo es una operación explícita. Leemos la versión
 // vigente dentro de la misma transacción para conservar también notas recientes.
+export function canAddPower(saved,result){
+  return !!saved?.work && saved.work.realKj==null && result?.work?.coverage>0 && Number.isFinite(result.work.realKj);
+}
 export async function completeReport(result){
   const d=await db();
   return new Promise((resolve,reject)=>{
@@ -96,7 +99,7 @@ export async function completeReport(result){
     const req=store.get(result.id);
     req.onsuccess=()=>{
       const saved=req.result;
-      if(!saved||saved.planId!==result.planId||(saved.splits&&saved.work)||
+      if(!saved||saved.planId!==result.planId||(saved.splits&&saved.work&&!canAddPower(saved,result))||
           (Number.isFinite(saved.watts)&&(!Number.isFinite(result.watts)||Math.abs(saved.watts-result.watts)>.001))||
           !['at','elapsed','reference','moving','stopped','plannedStop','unknown','distance'].every(k=>Math.abs(saved[k]-result[k])<.01)){
         reason=Error('El registro no coincide con el informe original o ya se ha completado.');
@@ -124,12 +127,13 @@ export async function completeReport(result){
         }
         extra[field]=prev.map((r,i)=>{
           const q=next[i];
-          if(field!=='graph')return {...r,work:q.work};
+          if(field!=='graph')return {...r,work:q.work,...(r.watts==null&&Number.isFinite(q.watts)?{watts:q.watts}:{})};
           return 'planKj' in q?{...r,planKj:q.planKj,realKj:q.realKj}:r;
         });
       }
       const details=saved.splits?{}:{splits,graph,ranges,sections,...(session?{session}:{})};
-      store.put({...saved,...details,...extra,work});
+      const supplement=canAddPower(saved,result)?{watts:result.watts,...(session&&!saved.session?{session}:{})}:{};
+      store.put({...saved,...details,...extra,...supplement,work});
     };
   });
 }
