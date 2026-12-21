@@ -1110,14 +1110,13 @@ function renderHome() {
     ${lastRoute ? `<section class="welcome-resume hub-hero" aria-label="Última ruta">
       <div class="hub-copy"><div class="welcome-resume-head"><span class="eyebrow">${ready ? 'Último plan guardado' : 'En preparación'}</span><button type="button" class="welcome-dismiss" data-act="forget" aria-label="Ocultar última ruta" title="Ocultar última ruta">${ic('close')}</button></div>
       <b class="welcome-route-name">${esc(lastRoute.name)}</b>
-      <p class="hub-meta">${last.start ? esc(dayShort(last.start)) + ' · ' + hm(last.start) : 'Sin fecha guardada'}</p>
+      <p class="hub-meta">${last.start ? esc(dayShort(last.start)) + ' · ' + hm(last.start) : 'Sin fecha guardada'}${Number.isFinite(last.workKj)?' · '+int(last.workKj)+' kJ':''}</p>
       <dl class="hub-stats"><div><dt>Distancia</dt><dd class="welcome-distance">${track ? km(track.distance) + ' km' : '—'}</dd></div><div><dt>Desnivel</dt><dd>${track?.hasEle ? '+' + int(track.gain) + ' m' : '—'}</dd></div><div><dt>Duración est.</dt><dd>${Number.isFinite(last.summary?.total) ? clockDuration(last.summary.total) + ' h' : '—'}</dd></div></dl>${hubProfile(track)}</div>${hubMap(track)}</section>` : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h3>De la ruta al resultado.</h3><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div>${hubMap(null)}</section>`}
     <nav class="hub-modules" aria-label="Módulos de TactikVelo">
       ${hubModule('Antes','Planner',lastRoute ? 'Continuar estrategia' : 'Cargar GPX / FIT',lastRoute ? 'resume' : 'file','map',true)}
       ${hubModule('Durante','Race Display','Garmin · Simulador · Mapa','hub-race','watch')}
       ${hubModule('Después','Analytics','Comparar actividad','hub-analytics','hist')}
     </nav>
-    <input type="file" id="file" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>
     ${lastRoute ? `<button class="welcome-upload" data-act="file">${ic('up')}<b>Nueva ruta · GPX / FIT</b>${ic('chevronright')}</button>` : ''}
     <section class="hub-history" id="analytics-home-history"><h3>Últimas salidas</h3>${history.length ? history.map(a => `<button class="hub-record" data-act="hub-open" data-module="analytics" data-id="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(dayShort(a.at))} · Tramo reconocido ${int(a.coverage * 100)} %</small></span><span class="hub-record-time"><small>En movimiento</small><b>${clockDuration(a.moving)} h</b></span>${ic('chevronright')}</button>`).join('') : '<p class="muted hub-empty">Importa una actividad en Analytics para ver aquí tus últimas salidas.</p>'}</section>
     ${CLOUD_CONFIG?.pilot===true?`<p class="warn">PILOTO ${APP_VERSION} · Solo utiliza la ruta de ejemplo; no importes archivos personales.</p>`:''}
@@ -6524,7 +6523,7 @@ document.addEventListener('change', (e) => {
   if(e.target.id==='backup-file'){const file=e.target.files?.[0];e.target.value='';if(file)void importBackup(file);return;}
 
   const t = e.target;
-  if (t.id === 'file' && t.files[0]) readFile(t.files[0]);
+  if (t.id === 'file' && t.files[0]) { const file=t.files[0]; t.value=''; void readFile(file); }
   else if (t.id === 'ridefile' && t.files[0]) { readRide(t.files[0]); t.value = ''; }
   else if (t.dataset.officialOnly !== undefined) {
     const F=fuel(); if (t.checked) { F.officialPreviousFeeding=S.feeding; F.officialMlh ??=withPlan(mlPerHour); F.officialGph ??=S.gph; F.officialCapacity ??=officialCapacity(); SMART_UNDO=null; F.officialOnly=true; S.feeding=true; } else { F.officialOnly=false; S.feeding=F.officialPreviousFeeding ?? true; }

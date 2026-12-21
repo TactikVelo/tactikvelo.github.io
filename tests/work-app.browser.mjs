@@ -50,8 +50,11 @@ try {
     const shot=async(name,node=page)=>{
       if(process.env.WORK_IMAGES && width!==320)await node.screenshot({path:resolve(process.env.WORK_IMAGES,name+'-'+width+'.png')});
     };
-    await page.locator('#file').setInputFiles(resolve(root,'ejemplo.gpx'));
+    await page.locator('#welcome-title').waitFor();
+    const picker=await page.locator('#file').elementHandle();
+    await picker.setInputFiles(resolve(root,'ejemplo.gpx'));
     await act('go');
+    assert.ok(await picker.evaluate(el=>el.isConnected && !el.value),'El selector sobrevive al cambio de vista y admite repetir el mismo archivo');
     await page.locator('#top .dash-tac-btn').click();
     await page.locator('#tt-ruta').click();
     const box=page.locator('#tp-ruta');
