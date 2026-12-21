@@ -24,7 +24,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v73';
+const APP_VERSION = 'v74';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1564,7 +1564,7 @@ async function installApp() {
   if (!dialog.open) dialog.showModal();
 }
 const foot = () => `<p class="foot">Previsión: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.
-  El track y tus ajustes se guardan en este dispositivo${cloudConfigured()?' · sincronización privada opcional':''}.</p>`;
+  El track y tus ajustes se guardan en este dispositivo${cloudConfigured()?' · sincronización privada opcional':''}. · <a href="privacy.html" target="_blank" rel="noopener">Privacidad</a></p>`;
 
 async function readFile(file) {
   try {
@@ -1915,7 +1915,7 @@ function showCloud(){
     ${CLOUD_CONFIG?.pilot===true?'<p class="warn">PILOTO · Utiliza solamente la ruta de ejemplo. No se permiten bibliotecas personales.</p>':''}
     ${CLOUD_CONFIG?.beta===true?'<p class="hint"><b>Beta privada</b> · Solo cuentas autorizadas. No hay registro público desde TactikVelo.</p>':''}
     ${!user&&CLOUD_CONFIG?.beta!==true?'<p class="hint"><b>Entra o crea tu cuenta</b> con tu correo y el código de un solo uso. Puedes seguir utilizando la app sin cuenta.</p>':''}
-    <p class="hint">Capacidad de sincronización: ${CLOUD_MAX_MIB} MB por biblioteca.</p><p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los GPX contienen ubicaciones. Solo se comparten con tu cuenta, no con otros usuarios. Usa un perfil de navegador propio: cerrar sesión conserva los datos locales.</p>
+    <p class="hint">Capacidad de sincronización: ${CLOUD_MAX_MIB} MB por biblioteca.</p><p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta, no con otros usuarios. Usa un perfil de navegador propio: cerrar sesión conserva los datos locales. <a href="privacy.html" target="_blank" rel="noopener">Política de privacidad</a>.</p>
     ${!user?`<label class="cloud-field">Correo electrónico<input id="cloud-mail" type="email" autocomplete="email" value="${esc(SYNC.mail)}" ${disabled}></label><button class="btn block" data-act="cloud-code" ${disabled}>Enviar código</button>
     ${SYNC.sent?`<label class="cloud-field">Código de acceso<input id="cloud-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" ${disabled}></label><button class="btn primary block" data-act="cloud-verify" ${disabled}>Acceder</button>`:''}`:
     `<div class="cloud-account"><span class="eyebrow">Cuenta privada</span><b>${esc(user.email||'Sesión activa')}</b><small>${SYNC.auto?'Automática cuando estás en Inicio':'Pausada. La biblioteca local sigue disponible.'}</small></div>
@@ -2012,7 +2012,7 @@ async function cloudAction(act){
   if(act==='cloud-pause'){cloudConsent(false);SYNC.message='Sincronización pausada.';return showCloud();}
   if(act==='cloud-download'&&SYNC.remote){saveBlob('TactikVelo-copia-nube.json',new Blob([JSON.stringify(SYNC.remote)],{type:'application/json'}));return;}
   if(act==='cloud-sync'){
-    if(!SYNC.auto&&!confirm('¿Sincronizar las rutas, estrategias e informes locales con esta cuenta privada? Se transferirán ubicaciones de rutas. La biblioteca local quedará vinculada a esta cuenta; para otra cuenta usa un perfil distinto del navegador. Puedes pausar o eliminar la copia de nube.'))return;
+    if(!SYNC.auto&&!confirm('¿Consientes expresamente sincronizar las rutas, estrategias e informes locales con esta cuenta privada, incluidas las ubicaciones y los datos de actividad o de salud que hayas incorporado? La sincronización es opcional: puedes seguir usando la biblioteca local, pausar o eliminar la copia de nube. La biblioteca local quedará vinculada a esta cuenta; para otra cuenta usa otro perfil de navegador.'))return;
     // La recuperación no depende de un texto de estado ni descarta los
     // metadatos anteriores antes de completar una escritura confirmada.
     if(SYNC.recovery&&!confirm('¿Recuperar la copia en la nube combinando tus datos locales y los de la nube actual? No se borrarán rutas únicamente por faltar en una de las copias.'))return;
