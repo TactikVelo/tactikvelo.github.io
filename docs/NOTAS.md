@@ -599,3 +599,13 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 
 - V4/5/6 compactan intervalos; TD2 E compacta cimas y G comparte las de los rangos. Se mantienen los códigos anteriores, la capacidad de 837 caracteres y la integridad de todas las ascensiones; la resolución adaptativa se anuncia.
 - Vista Race kJ sin cambio automático evita duplicar cimas cuando coinciden con el TD2. La banda del mapa web marca el subtotal de potencia incompleto incluso sin K1. [Guía v55](../garmin/race-display/CAMBIOS-v55.md).
+
+## v69 · Planner y paradas
+
+- Ruta reúne los kJ previstos, los avisos, el gráfico y la explicación del cálculo en un recuadro. Precisión y escenarios y Confianza se consultan por separado. El control Detalles cambia de + a − al abrir.
+- Se recupera el orden del apartado 04 de la v49. Ajustes del plan, En la ruta y Resultado son grupos plegables. En la ruta reúne Paradas y avituallamientos, Bidones, Puntos de agua y Servicios. Sin estrategia, Bidones permite activar el plan de forma explícita. Consultar el grupo no lo activa. El modo oficial mantiene únicamente las paradas oficiales.
+- El apartado 04 ofrece un único editor de paradas en Sencilla, Rápida y Completa, incluso antes de crear la estrategia. Cuando hay un resumen de Objetivo y Total, aparece primero. El modo oficial se activa dentro de Paradas y avituallamientos.
+- Los recuadros cerrados muestran un dato del plan junto a «Detalles +». Por ejemplo, se ve el trabajo medio por kilómetro, el tiempo del Motor 2.0 o la causa del nivel de confianza.
+- En Ruta → Precisión y escenarios, «Usar este resultado» selecciona el horario experimental del Motor 2.0 para compartir esa ruta. También se puede elegir en Compartir → Horario para compartir. La opción queda guardada por ruta. «Restaurar ajustes originales» la desactiva. Se mantiene la comparación del plan central con el plan A.
+- El horario seleccionado conserva las paradas y se aplica al FIT con Virtual Partner, al GPX con horas, a las chuletas, a la ficha y a los resúmenes. El mensaje que acompaña al enlace incluye la estimación del remitente. El enlace sigue llevando los ajustes y recalcula la ruta en el dispositivo de destino.
+- Race Display v55 y su vista previa utilizan los nuevos tiempos de paso. El código TV1C transporta el horario del Motor 2.0 con el formato existente. Analytics identifica la referencia elegida. Si ya hay una preparación distinta, compara ambas versiones y acepta la de Planner para actualizar el FIT vinculado y los códigos. Vuelve a enviarlos al Garmin.

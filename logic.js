@@ -2735,7 +2735,7 @@ export function mudRisk(mm) {
 
 // ---------- Vista rápida (salidas de 2-3 h) ----------
 /** Bloques de la sección «Avituallamiento», del tiempo y de compartir que la vista rápida esconde (el CSS de ruta.css los oculta con la misma lista). */
-export const QUICK_HIDDEN = ['f-plan', 'f-despensa', 'f-hora', 'f-reparto', 'f-tomas', 'f-paradas', 'f-totales', 'f-enlace', 'compare'];
+export const QUICK_HIDDEN = ['f-plan', 'f-despensa', 'f-hora', 'f-reparto', 'f-tomas', 'f-totales', 'f-enlace', 'compare'];
 /** ¿Esconde la vista rápida este bloque? (`key` es su data-sec, p. ej. «f-despensa»). */
 export const quickHides = (key) => QUICK_HIDDEN.includes(key);
 

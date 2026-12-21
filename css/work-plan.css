@@ -1,10 +1,5 @@
 /* Planner · el gráfico mantiene la misma escala de kJ en las tres líneas. */
 .tv-work {
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-xs);
-  margin: 14px 0;
   min-width: 0;
   font: var(--fs-3)/1.45 var(--font);
   font-variant-numeric: tabular-nums;
@@ -39,14 +34,14 @@
 .tv-work-note { margin: 12px; padding: 10px; background: var(--bg); border-left: 3px solid var(--navy); }
 .tv-work-warning { border-left-color: var(--warn-line); background: var(--warn-bg); }
 .tv-work-note p:last-child { margin-bottom: 0; }
-.tv-work .tv-work-fold, .tv-work .tv-work-sector {
+.tv-work .tv-work-sector {
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
   margin: 0;
   padding: 0;
 }
-.tv-work summary {
+.tv-work-sector > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -58,8 +53,8 @@
   font-size: var(--fs-3);
   font-weight: 700;
 }
-.tv-work summary::-webkit-details-marker { display: none; }
-.tv-work summary::after {
+.tv-work-sector > summary::-webkit-details-marker { display: none; }
+.tv-work-sector > summary::after {
   content: '';
   border-right: 2px solid currentColor;
   border-bottom: 2px solid currentColor;
@@ -69,29 +64,9 @@
   height: 7px;
   margin-right: 2px;
 }
-.tv-work details[open] > summary { background: var(--bg); }
-.tv-work details[open] > summary::after { transform: rotate(45deg); }
-/* Cabecera plegable como el resto del Planner. El dato queda visible al cerrar. */
-.tv-work > summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  min-height: 48px;
-  color: var(--text);
-  background: var(--surface);
-}
-.tv-work > summary span { font: 600 var(--fs-2) var(--mono); color: var(--muted); white-space: nowrap; }
-.tv-work > summary::after {
-  content: '+';
-  border: 0;
-  transform: none;
-  width: auto;
-  height: auto;
-  color: var(--muted);
-  font: 600 1.1rem/1 var(--mono);
-}
-.tv-work[open] > summary { background: var(--card-2); border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--navy); }
-.tv-work[open] > summary::after { content: '−'; }
-.tv-work small { display: block; color: var(--muted); font-size: var(--fs-1); font-weight: 500; }
+.tv-work-sector[open] > summary { background: var(--bg); }
+.tv-work-sector[open] > summary::after { transform: rotate(45deg); }
+.tv-work-case small, .tv-work-sector small { display: block; color: var(--muted); font-size: var(--fs-1); font-weight: 500; }
 .tv-work-case {
   display: grid;
   padding: 10px 12px;

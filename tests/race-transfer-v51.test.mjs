@@ -3,12 +3,19 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
-const code=source.slice(source.indexOf('function defaultRaceMode()'),source.indexOf('async function copyRacePlan()'));
+const block=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
+const code=[
+  block('const REFERENCES =','function fitVpHtml()'),
+  block('function referenceTimeline(mode)','function precisionRouteKey()'),
+  block('function requestedRaceMode(plan)','function compareEvent('),
+  block('function defaultRaceMode()','async function copyRacePlan()')
+].join('\n');
 function fixture(){
   let generation=0;
   const dialog={innerHTML:'',open:false,querySelector:()=>null,showModal(){this.open=true}};
-  const S={id:'a',track:{distance:100,points:[]},tl:{total:60},tlSlow:{total:90}};
+  const S={id:'a',exp:{},track:{distance:100,points:[]},tl:{total:60},tlSlow:{total:90}};
   const ctx={S,dialog,FIT_VP:'central',pairedSnapshot:null,raceSnapshot:null,displayState:{},
+    precisionFor:()=>({refined:72}),precisionMemo:{},precisionTimeline:()=>({total:72}),
     buildRacePlan:(points,tl,mode)=>({id:String(++generation),mode,total:tl.total,distance:100,rows:[{},{}],code:'TV1'+generation,maxError:1}),
     exportFIT:(mode,id)=>({file:'route-TV'+id+'.fit',stamp:'stamp'+id,blob:{},cut:0}),currentDisplayData:()=>({terrain:{}}),
     analyticsPlan:()=>null,fitForSharing:()=>null,toast:()=>{},fitStamp:()=>'',storeListing:()=>null,GARMIN_STORE_ID:null,
@@ -57,6 +64,25 @@ test('el modo conservador vinculado no modifica la descarga normal ni la prefere
   c.openRace();
   assert.equal(c.raceSnapshot.useTerrain,true);
   assert.equal(c.raceSnapshot.plan.mode,'slow');
+});
+test('Motor 2.0 comparte la preparación guardada y requiere confirmar el cambio de referencia',()=>{
+  const c=fixture();
+  c.S.exp.reference='precision';
+  c.openRace();
+  const first=c.raceSnapshot;
+  assert.equal(first.plan.reference,'precision');
+  assert.equal(first.plan.total,72);
+  assert.equal(first.plan.mode,'central');
+  assert.equal(c.FIT_VP,'central');
+  c.openFitMenu();
+  assert.equal(c.raceSnapshot,first);
+  assert.match(c.dialog.innerHTML,/Referencia Motor 2\.0 · 72/);
+  c.S.exp.reference='slow';
+  c.openRace();
+  assert.equal(c.raceSnapshot,first);
+  assert.equal(c.requestedRaceMode(first.plan),'slow');
+  c.openFitMenu(true,'slow');
+  assert.equal(c.raceSnapshot.plan.total,90);
 });
 test('se muestra la imagen v53 y existe en la caché sin conexión',()=>{
   assert.match(source,/src="icons\/race-display-v53\.png"/);

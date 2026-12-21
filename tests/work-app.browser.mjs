@@ -64,9 +64,36 @@ try {
     const box=page.locator('#tp-ruta');
     const noOverflow=async element=>assert.ok(await element.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Ancho de trabajo a '+width);
     await noOverflow(box);
+    const cards=box.locator(':scope > details');
+    assert.equal(await cards.count(),3);
+    await page.evaluate(()=>document.fonts.ready);
+    const rows=await cards.evaluateAll(nodes=>nodes.map(el=>{
+      const head=el.querySelector(':scope > summary'), title=head.querySelector('b'), tab=head.querySelector(':scope > span');
+      const style=getComputedStyle(el), tabBox=tab.getBoundingClientRect();
+      const note=head.querySelector(':scope > .planner-note'), noteBox=note.getBoundingClientRect();
+      return {open:el.open, border:style.borderLeftWidth, height:el.getBoundingClientRect().height,
+        note:note.textContent, fits:head.scrollWidth<=head.clientWidth+1 && title.getBoundingClientRect().right<=tabBox.left+1 &&
+          noteBox.height>0 && noteBox.right<=tabBox.left+1 && noteBox.top>=title.getBoundingClientRect().bottom-1,
+        tab:tab.textContent, right:tabBox.right, sign:getComputedStyle(tab,'::after').content};
+    }));
+    assert.match(rows[0].note,/kJ\/km de media/);
+    assert.match(rows[1].note,/Motor 2\.0 · .*min/);
+    for (const row of rows) {
+      assert.ok(row.note.trim());
+      assert.ok(!row.open && row.fits && row.height<=44 && row.border==='1px',JSON.stringify(row));
+      assert.ok(Math.abs(row.right-rows[0].right)<1);
+      assert.equal(row.tab,'Detalles');
+      assert.match(row.sign,/\+/);
+    }
+    assert.equal(await box.locator('[data-act="work-settings"]').isVisible(),false);
     const workFold=box.locator('.tv-work');
     assert.equal(await workFold.evaluate(el=>el.open),false);
     await workFold.locator(':scope > summary').click();
+    assert.ok(await workFold.locator('[data-act="work-settings"]').isVisible());
+    assert.match(await workFold.locator(':scope > summary > span').evaluate(el=>getComputedStyle(el,'::after').content),/−/);
+    await workFold.getByText('¿Cómo se calculan los kJ?').click();
+    assert.ok(await workFold.getByText(/Un minuto a 300 W/).isVisible());
+    await noOverflow(workFold);
     await page.waitForFunction(()=>JSON.parse(localStorage['tv-open']||'{}')['work-plan']===true);
     await page.locator('#tt-ruta').focus();
     await page.locator('#tt-ruta').press('ArrowRight');
@@ -96,6 +123,12 @@ try {
     assert.match(await ui.locator('.tactic-work').innerText(),/tomas previstas/);
     await act('tactica-review-tomas',ui);
     await page.locator('#sec-avit [data-sec="f-tomas"][open]').waitFor();
+    assert.match(await workFold.locator(':scope > summary > .planner-note').innerText(),/de margen|Faltan|Sin margen/);
+    const groups=page.locator('#sec-avit > .fgroup > summary > .planner-note');
+    assert.equal(await groups.count(),3);
+    assert.match(await groups.nth(0).textContent(),/g\/h · \d+ ml\/h/);
+    assert.match(await groups.nth(1).textContent(),/parada|recarga/);
+    assert.match(await groups.nth(2).textContent(),/tomas? · .* g de hidratos/);
     const [strategy,pref]=await page.evaluate(()=>[JSON.parse(localStorage['tv-ultima']).fuel.strategy,JSON.parse(localStorage['tv-work-profile-road'])]);
     assert.equal(strategy.budget,1500);
     assert.equal(pref.budget,0);
@@ -151,6 +184,7 @@ try {
     }
     // Una revisión debe dejar intactos el FIT y el TD hasta que se acepte.
     const revise=async(live)=>{
+      if (!await workFold.evaluate(el=>el.open)) await workFold.locator(':scope > summary').click();
       await act('work-settings',box);
       await form.locator('[value="time"]').check();
       await form.locator('[name=firstMin]').fill('21');

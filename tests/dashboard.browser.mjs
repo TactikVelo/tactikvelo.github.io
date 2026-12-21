@@ -111,6 +111,19 @@ try {
     assert.equal(await menu.isVisible(),false);
     const mode = width===320?'sencilla':width===390?'rapida':'completa';
     await top.locator('[data-view="'+mode+'"]').click();
+    const stopCard=page.locator('#sec-avit > [data-sec="group-route"] > [data-sec="f-paradas"]');
+    assert.equal(await top.locator('[data-sec="f-paradas"], #stkm').count(),0);
+    assert.equal(await page.locator('#stkm').count(),1);
+    await page.locator('#sec-avit').evaluate(el=>{el.open=true;});
+    await page.locator('#sec-avit [data-sec="group-route"] > summary').click();
+    assert.deepEqual(await page.locator('#sec-avit [data-sec="group-route"] > details').evaluateAll(ds=>ds.map(d=>d.dataset.sec)),
+      ['f-paradas','f-bidones','f-agua','f-serv']);
+    assert.ok(await stopCard.isVisible(),'Paradas accesibles sin estrategia en '+mode);
+    assert.equal(await stopCard.evaluate(el=>el.open),false);
+    assert.ok(await stopCard.locator(':scope > summary').evaluate(el=>{
+      const title=el.querySelector('h3').getBoundingClientRect(), tab=el.querySelector('.ver').getBoundingClientRect();
+      return title.right<=tab.left+1 && tab.right<=innerWidth && el.scrollWidth<=el.clientWidth+1;
+    }));
     const stableInput=await page.locator('#ridefile').elementHandle();
     await page.locator('#menubtn').click();
     const chooserPromise=page.waitForEvent('filechooser');
@@ -716,18 +729,27 @@ try {
   assert.equal(firstOptions.climbs,true);
   assert.equal(firstOptions.wps,false);
   assert.equal(firstOptions.tomas,true);
-  const sections=await page.locator('#sec-avit').evaluate(el=>['f-bidones','f-agua','f-serv'].map(k=>el.querySelector('[data-sec="'+k+'"]')?.parentElement===el));
-  assert.deepEqual(sections,[true,true,true]);
+  const groupKeys=await page.locator('#sec-avit > .fgroup').evaluateAll(nodes=>nodes.map(el=>el.dataset.sec));
+  assert.deepEqual(groupKeys,['group-settings','group-route','group-result']);
+  const sections=await page.locator('#sec-avit > [data-sec="group-route"] > details').evaluateAll(nodes=>nodes.map(el=>el.dataset.sec));
+  assert.deepEqual(sections,['f-paradas','f-bidones','f-agua','f-serv']);
   const badge=page.locator('#s1 .final-wind');
   assert.match(await badge.textContent(),/FINAL: SIN DATOS/);
   const avit=page.locator('#sec-avit');
   // Se guarda el servicio, pero al activar modo oficial no se contabiliza su pausa ni su agua.
   await avit.evaluate(el=>{el.open=true;});
   await top.locator('[data-toptab="ruta"]').click();
-  const stops=top.locator('[data-sec="f-paradas"]');
-  await stops.evaluate(el=>{el.open=true;});
-  assert.equal(await avit.locator('[data-official-only], .fsub-all, #stkm').count(),0);
-  assert.equal(await avit.locator(':scope > .score').count(),1);
+  const group=avit.locator(':scope > [data-sec="group-route"]');
+  assert.equal(await group.locator(':scope > summary > b').textContent(),'En la ruta');
+  if (!await group.evaluate(el=>el.open)) await group.locator(':scope > summary').click();
+  const stops=group.locator(':scope > [data-sec="f-paradas"]');
+  assert.equal(await top.locator('[data-sec="f-paradas"], [data-official-only], #stkm').count(),0);
+  assert.equal(await avit.locator('.fsub-all').count(),0);
+  assert.equal(await avit.locator('[data-official-only]').count(),1);
+  assert.equal(await page.locator('#stkm').count(),1);
+  assert.ok(await stops.evaluate(el=>!el.open));
+  await stops.locator(':scope > summary').click();
+  assert.equal(await avit.locator(':scope > summary + .score').count(),1);
   await stops.locator('[data-official-only]').check();
   await stops.locator('#stkm').fill('1; 2.125');
   await stops.locator('[data-act="st-add"]').click();
@@ -743,6 +765,7 @@ try {
   while(await stops.locator('.official-stop [data-act="del-wp"]').count()) await stops.locator('.official-stop [data-act="del-wp"]').first().click();
   await stops.locator('[data-official-only]').uncheck();
   assert.equal((await readPlan()).fuel.officialOnly,false);
+  assert.equal(await avit.locator('[data-sec="group-route"] > details').count(),4);
   await page.locator('#homebtn').click();
   await page.locator('[data-act="example"]').click();
   await page.locator('[data-act="go"]').click();
@@ -752,6 +775,14 @@ try {
   assert.equal(newOptions.climbs,false);
   assert.equal(newOptions.wps,true);
   assert.equal(newOptions.tomas,false);
+  await avit.evaluate(el=>{el.open=true;});
+  if (!await group.evaluate(el=>el.open)) await group.locator(':scope > summary').click();
+  const bottles=group.locator(':scope > [data-sec="f-bidones"]');
+  if (!await bottles.evaluate(el=>el.open)) await bottles.locator(':scope > summary').click();
+  assert.equal((await readPlan()).feeding,false);
+  await bottles.locator('[data-act="feed-on"]').click();
+  assert.equal((await readPlan()).feeding,true);
+  assert.ok(await bottles.locator('[data-fuel="mlh"]').isVisible());
   await page.locator('#homebtn').click();
   await page.reload();
   await page.locator('[data-act="recent"]').click();

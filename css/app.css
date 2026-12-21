@@ -331,3 +331,8 @@ dialog.qv[open] { display: flex; flex-direction: column; }
 .precision-sectors{margin:.5rem 0;padding-left:1.2rem;font-size:.85rem}
 .precision-sectors li{margin:.3rem 0}
 .precision-table th,.precision-table td{white-space:normal;word-break:normal;overflow-wrap:anywhere}
+.precision-choice{display:grid;gap:.32rem;padding:.65rem;margin:.5rem 0;border:1px solid var(--line);border-radius:2px;background:var(--surface)}
+.precision-choice small{font-size:.8rem;color:var(--muted)}
+.precision-choice .btn{min-width:0;white-space:normal;height:auto;line-height:1.25;padding:.65rem .5rem}
+.precision-choice .linkbtn{justify-self:center;white-space:normal}
+.share-reference select{width:100%;min-width:0}

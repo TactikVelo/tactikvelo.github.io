@@ -8,7 +8,7 @@ import { button, chartHeader, compact, esc, kilojoules, previousRide, rideCompar
 
 const date=t=>new Date(t).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});
 const pct=n=>n<.99999&&n>=.995?'&gt;99 %':Math.round(n*100)+' %';
-const mode=p=>p.mode==='slow'?'Conservador':'Central';
+const mode=p=>p.mode==='precision'?'Motor 2.0':p.mode==='slow'?'Conservador':'Central';
 const origin=p=>p.source==='reconstruido'?'Referencia reconstruida':p.raceId?'Race Display · TV'+p.raceId:p.source==='fit'?'FIT exportado':p.source==='gpx'?'GPX exportado':'Referencia guardada';
 const tabs=['Resumen','Tramos','Paradas','Calibrar'];
 const icons=['panel','route','pin','clockmenu'];

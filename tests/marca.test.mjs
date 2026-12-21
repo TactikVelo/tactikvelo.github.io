@@ -117,10 +117,14 @@ test('plegables: cada «Cerrar esta sección» tiene su sección y el mapa arran
 
 test('bloques plegables de las secciones 4 y 5: FA y FZ cierran bien', () => {
   const app = read('app.js');
-  const regiones = [['function fuelHtml(', 'function tomaSheet('], ["id=\"sec-export\"", "id=\"sec-compare\""]];
+  const regiones = [['function planReportHtml(', 'function tomaSheet('], ["id=\"sec-export\"", "id=\"sec-compare\""]];
   for (const [a, b] of regiones) {
     const r = app.slice(app.indexOf(a), app.indexOf(b));
-    const abren = (r.match(/\$\{FA\(/g) || []).length, primeros = (r.match(/, (?:true, true|!planOn)[,)]/g) || []).length, cierres = (r.match(/\$\{FZ\}/g) || []).length;
+    // El tercer argumento decide si está abierto. Solo el cuarto inicia una nueva secuencia.
+    const bloques = [...r.matchAll(/\$\{FA\('[^']+', '[^']+', (?:true|false)(, true)?[,)]/g)];
+    const abren = (r.match(/\$\{FA\(/g) || []).length, primeros = bloques.filter(m=>m[1]).length;
+    const cierres = (r.match(/\$\{FZ\}/g) || []).length;
+    assert.equal(bloques.length, abren, `cada bloque de ${a} debe poder comprobarse`);
     assert.ok(abren >= 2, `faltan bloques en ${a}`);
     assert.ok(primeros >= 1, `al menos un primer bloque en ${a}`);
     assert.equal(cierres, primeros, `cada secuencia debe cerrar en ${a}`);
