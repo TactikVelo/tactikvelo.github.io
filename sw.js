@@ -1,10 +1,10 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
 // Solo toca archivos de este mismo origen; no guarda mapas, previsión ni datos de OpenStreetMap.
 // Sube el número de CACHE junto a APP_VERSION en app.js en cada nueva versión.
-const CACHE = 'tv-v73';
+const CACHE = 'tv-v74';
 const PRECACHE = [
   'precision-engine.js', 'work-settings.js', 'work-plan.js', 'work-fuel.js', 'css/work-settings.css', 'css/work-plan.css',
-  './', 'index.html', 'app.js', 'logic.js', 'fit.js', 'race-plan.js', 'race-simulator.js', 'race-event.js', 'race-mobile.js', 'lib/edge850-v50.js', 'lib/mtb-map.js', 'lib/edge850-fonts.js', 'display-studio.js', 'garmin-transfer.js', 'analytics.js', 'analytics-ui.js', 'analytics-chart.js', 'analytics-map.js', 'analytics-report.js', 'analytics-store.js', 'cloud-sync.js', 'lib/track.js', 'card.js', 'share-card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',
+  './', 'index.html', 'privacy.html', 'app.js', 'logic.js', 'fit.js', 'race-plan.js', 'race-simulator.js', 'race-event.js', 'race-mobile.js', 'lib/edge850-v50.js', 'lib/mtb-map.js', 'lib/edge850-fonts.js', 'display-studio.js', 'garmin-transfer.js', 'analytics.js', 'analytics-ui.js', 'analytics-chart.js', 'analytics-map.js', 'analytics-report.js', 'analytics-store.js', 'cloud-sync.js', 'lib/track.js', 'card.js', 'share-card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',
   'css/tokens.css', 'css/base.css', 'css/app.css', 'css/estilo.css', 'css/analytics.css', 'css/race-event.css', 'css/race-prepare.css', 'css/race-sim.css', 'css/race-mobile.css',
   'fonts/inter-latin-wght-normal.woff2', 'fonts/saira-latin-wdth-normal.woff2', 'fonts/jetbrains-mono-latin-wght-normal.woff2',
   'vendor/leaflet-1.9.4/leaflet.js', 'vendor/leaflet-1.9.4/leaflet.css',
@@ -25,13 +25,15 @@ self.addEventListener('activate', (e) => {
 
 /** Primero la red (así siempre es la versión última); si tarda más de `ms` o falla, lo guardado. */
 const INDEX = new URL('index.html', self.registration.scope).href;
-/** Las páginas con parámetros (?start=…) comparten una sola copia: la de index.html. */
-const keyOf = (req) => (req.mode === 'navigate' ? INDEX : req);
+/** Solo la portada y sus parámetros comparten index.html. Cada documento independiente tiene su propia entrada. */
+const HOME = new URL('./', self.registration.scope).href;
+const isAppEntry = (req) => { const url = new URL(req.url); url.search = ''; url.hash = ''; return req.mode === 'navigate' && (url.href === HOME || url.href === INDEX); };
+const keyOf = (req) => isAppEntry(req) ? INDEX : req;
 function networkFirst(req, ms) {
   return new Promise((resolve) => {
     let done = false;
     const give = (r) => { if (!done && r) { done = true; resolve(r); return true; } return false; };
-    const fromCache = () => caches.open(CACHE).then((c) => c.match(keyOf(req), { ignoreSearch: true })).then((r) => r || (req.mode === 'navigate' ? caches.open(CACHE).then((c) => c.match(INDEX)) : undefined));
+    const fromCache = () => caches.open(CACHE).then((c) => c.match(keyOf(req), { ignoreSearch: true })).then((r) => r || (isAppEntry(req) ? caches.open(CACHE).then((c) => c.match(INDEX)) : undefined));
     const timer = setTimeout(() => { if (!done) fromCache().then(give); }, ms);
     fetch(req, { cache: 'no-cache' }).then(async (res) => { // revalida con el servidor: GitHub Pages deja guardar 10 min y no se veían los cambios
       clearTimeout(timer);
@@ -47,3 +49,4 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return; // lo de otros orígenes (previsión, mapas…) pasa tal cual
   e.respondWith(networkFirst(req, req.mode === 'navigate' ? 3000 : 12000));
 });
+
