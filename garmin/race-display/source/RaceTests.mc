@@ -712,3 +712,15 @@ function presentationV55Ultra(logger as Test.Logger) as Boolean {
     Test.assertEqual(19170,settings.nextTop(18970.0));
     return true;
 }
+
+(:test)
+function raceFractionReminders(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var s=new DisplaySettings();
+    Test.assert(s.load("TD1X7700D0Q00RSH01JKW02BCKFZ",p));
+    Test.assertEqual(1000,s.nextCue(26,0.0));
+    Test.assertEqual(2000,s.nextCue(17,0.0));
+    Test.assertEqual(3000,s.nextCue(32,0.0));
+    return true;
+}

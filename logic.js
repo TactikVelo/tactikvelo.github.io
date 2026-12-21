@@ -3168,8 +3168,9 @@ export function readProjectBackup(text){
   if(!unique(x.strategies)||!unique(x.plans)||!unique(x.reports))throw Error('La copia contiene identificadores duplicados.');
   const pointValid=p=>object(p)&&finite(p.d)&&p.d>=0;
   const validWps=rows=>array(rows,1500)&&rows.every(w=>pointValid(w)&&typeof w.name==='string'&&(w.turn==null||(w.type==='cruce'&&['IZQ','DER','RECTO'].includes(w.turn)))&&optionalNum(w,['stop'])&&optionalBool(w,['water']));
-  const validStrategy=c=>object(c)&&['kj','time'].includes(c.mode)&&
+  const validStrategy=c=>object(c)&&['kj','time','adaptive'].includes(c.mode)&&
     typeof c.enabled==='boolean'&&typeof c.live==='boolean'&&
+    (c.drinkPortion==null||[1,2].includes(c.drinkPortion))&&optionalBool(c,['drinkDisplay'])&&
     Object.entries(workRanges).every(([k,[min,max]])=>Number.isInteger(c[k])&&c[k]>=min&&c[k]<=max);
   const validFuel=f=>object(f)&&(f.strategy==null||validStrategy(f.strategy))&&array(f.bottles,50)&&f.bottles.every(b=>object(b)&&finite(b.ml)&&b.ml>0&&finite(b.hc)&&finite(b.na)&&optionalBool(b,['auto'])&&(b.pick==null||pointValid(b.pick)))&&
     array(f.refills,1500)&&f.refills.every(r=>object(r)&&optionalNum(r,['ms','d'])&&(finite(r.ms)||finite(r.d)))&&array(f.avoid,1500)&&f.avoid.every(finite)&&
@@ -3194,6 +3195,8 @@ export function readProjectBackup(text){
     if(!object(p)||!id(p.id)||!array(p.points,60000)||p.points.length<2||!p.points.every((q,i)=>object(q)&&finite(q.lat)&&Math.abs(q.lat)<=90&&finite(q.lon)&&Math.abs(q.lon)<=180&&finite(q.d)&&q.d>=0&&(!i||q.d>=p.points[i-1].d))||
       !Array.isArray(p.moving)||p.moving.length!==p.points.length||!p.moving.every((m,i)=>finite(m)&&m>=0&&(!i||m>=p.moving[i-1]))||
       !Array.isArray(p.base)||p.base.length!==p.points.length||!p.base.every(finite)||!finite(p.total)||!object(p.pace)||!array(p.stops,2000)||!p.stops.every(s=>pointValid(s)&&finite(s.ms)&&typeof s.name==='string')||!array(p.surfaces,60000)||!p.surfaces.every(s=>object(s)&&finite(s.d0)&&finite(s.d1)&&['carretera','pista','sendero',''].includes(s.cls))||!array(p.climbs,1000)||!p.climbs.every(c=>object(c)&&finite(c.start)&&finite(c.end)&&typeof c.name==='string')||!array(p.watts,60000)||!p.watts.every(finite))throw Error('Referencia de Analytics no válida.');
+    if(p.nutrition!=null){const n=p.nutrition, validReminder=(q)=>pointValid(q)&&q.d<=p.points.at(-1).d&&finite(q.ms)&&q.ms>=0&&q.ms<=p.total+1000;
+      if(!object(n)||!['off','kj','time','adaptive'].includes(n.mode)||!array(n.meals,1500)||!array(n.drinks,2000)||!n.meals.every(validReminder)||!n.drinks.every(q=>validReminder(q)&&[1,2].includes(q.portion)))throw Error('Referencia nutricional no válida.');}
     planIds.add(p.id);
   }
   // Opcionales para poder restaurar las salidas anteriores a v61.

@@ -87,6 +87,7 @@ function shell(hasRoute, route) {
           <select data-sim-speed aria-label="Velocidad de reproducción">${[10,30,60,120].map(v=>`<option value="${v}" ${v===60?'selected':''}>${v}×</option>`).join('')}</select>
         </div>
         ${hasRoute && (route.work?.samples?.length || route.strategy?.enabled && route.foodCount) ? workPanel(route) : '<div class="sim-work"></div>'}
+        ${hasRoute&&route.drinkReminders?.length?'<p class="sim-hint" data-sim-drink></p>':''}
         ${hasRoute?`<label class="sim-keyframe"><span>Ir a un punto</span><select data-sim-stop></select></label>`:''}
         <button type="button" data-sim-turn hidden>Ir al siguiente cruce</button>
         <div class="sim-length"></div>
@@ -185,6 +186,8 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     if (state.finished) pause();
     frame=state;
     routeView?.draw(state.progress);
+    const drinkBox=get('[data-sim-drink]');
+    if(drinkBox){const next=route.drinkReminders.find(q=>q.d>=state.progress-50);drinkBox.textContent=get('[data-sim-signal]').value!=='ok'?'Bebida prevista · sin referencia de navegación':next&&!state.finished?'Bebida prevista · '+next.label+(Math.abs(next.d-state.progress)<=50?' · AQUÍ':' en '+distance(next.d-state.progress)):'Sin más recordatorios de bebida previstos';}
     range.max=field.duration;
     range.value=second;
     range.setAttribute('aria-valuetext',clock(second)+' de '+clock(field.duration));
@@ -388,7 +391,7 @@ function mountEnergy(get, route) {
     const {alerts, nextAlert:next, second, finished} = state;
     const {mode, count} = field.fuel, index = alerts.length;
     const event = alerts.at(-1), now = event && state.moving - event.moving < 3 * Number(at('speed').value);
-    at('food').textContent = (mode==='time' ? 'Por tiempo' : 'Por kJ')+(field.deviceFuel ? ' · Edge' : ' · Solo web');
+    at('food').textContent = (route.strategy?.selectedMode==='adaptive'?'Adaptativa':mode==='time' ? 'Por tiempo' : 'Por kJ')+(field.deviceFuel ? ' · Edge' : ' · Solo web');
     at('count').textContent = index+'/'+count+' avisos emitidos';
     let message;
     if (finished) message = 'Meta · '+index+' de '+count+' avisos emitidos.';

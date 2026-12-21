@@ -23,7 +23,7 @@ function movement(points,tl) {
   // timeAt en el punto exacto de una parada devuelve la llegada.
   return points.map(p=>timeAt(points,tl.t,p.d)-stops.reduce((s,w)=>s+(w.d<p.d?w.ms:0),0));
 }
-export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pace,surfaces=[],stops=[],climbs=[],raceId=null,source='guardado',head=null,hasEle=true,calibrationModel=0}) {
+export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pace,surfaces=[],stops=[],climbs=[],raceId=null,source='guardado',head=null,hasEle=true,calibrationModel=0,nutrition=null}) {
   if(!points?.length||!timeline?.t||!baseline?.t||!finite(timeline.total)||timeline.total<=0) throw Error('Horario no disponible');
   const p=points.map(q=>({lat:q.lat,lon:q.lon,d:q.d,es:hasEle&&finite(q.es)?q.es:null}));
   const stopMap=new Map();
@@ -33,7 +33,7 @@ export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pac
   }
   const plan={version:1,calibrationModel,routeId,name,start,mode,source,raceId,head,pace:copy(pace),points:p,
     moving:movement(points,timeline),base:movement(points,baseline),total:timeline.total,stops:[...stopMap.values()].sort((a,b)=>a.d-b.d),
-    surfaces:copy(surfaces),climbs:copy(climbs),watts:Array.from(timeline.seg?.w||[])};
+    surfaces:copy(surfaces),climbs:copy(climbs),watts:Array.from(timeline.seg?.w||[]),...(nutrition?{nutrition:copy(nutrition)}:{})};
   return {...plan,id:fingerprint(plan),createdAt:Date.now()};
 }
 const at=(p,values,d)=>timeAt(p,values,d);

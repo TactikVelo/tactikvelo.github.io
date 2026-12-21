@@ -77,8 +77,10 @@ export function openRaceMobile({route, focusD, onExit}) {
   const work = route.work?.samples?.length && Number.isFinite(route.work.total) ? route.work : null;
   const meals = Array.isArray(route.meals)
     ? route.meals.filter(m => Number.isFinite(m?.d) && m.d >= 0 && m.d <= total).sort((a,b)=>a.d-b.d) : [];
-  const hasWork = work || meals.length;
-  const reminders = createRouteReminders(meals);
+  const drinks=(route.drinkReminders||[]).filter(m=>Number.isFinite(m?.d)&&m.d>0&&m.d<total).map(m=>({...m,drink:true}));
+  const hasWork = work || meals.length || drinks.length;
+  const combined=[...meals,...drinks].sort((a,b)=>a.d-b.d||Number(!!a.drink)-Number(!!b.drink));
+  const reminders = createRouteReminders(combined);
   const waterStops = stops.filter(s=>s.kind==='water');
   const last = work && route.last?.start >= 0 && route.last.start < route.last.end && route.last.end <= total
     && Number.isFinite(route.protection) && route.protection > 0 ? route.last : null;
@@ -104,7 +106,7 @@ export function openRaceMobile({route, focusD, onExit}) {
       <p class="hint rm-arrival" hidden></p>
       ${hasWork ? `<div class="rm-work">
         ${work ? '<b></b><small></small><progress aria-label="Trabajo previsto completado"></progress>' : ''}
-        ${meals.length ? '<span class="rm-meal" role="status" aria-live="polite"></span>' : ''}
+        ${combined.length ? '<span class="rm-meal" role="status" aria-live="polite"></span>' : ''}
         ${last ? '<small class="rm-protection"></small>' : ''}
       </div>` : ''}
       ${profile(points,total,stops,hasEle)}
@@ -118,7 +120,7 @@ export function openRaceMobile({route, focusD, onExit}) {
       <button class="btn small" data-rm-gps aria-pressed="false">${icon('gps')}Seguir GPS</button>
     </div>
     <p class="rm-status hint" role="status">Desliza el perfil o elige un punto. El GPS es opcional.</p>
-    ${meals.length ? '<p class="hint rm-intake-info">Avisos automáticos según el punto del plan. No hay que confirmar tomas. El móvil no mide lo que comes ni bebes.</p>' : ''}
+    ${combined.length ? '<p class="hint rm-intake-info">Avisos automáticos según el punto del plan. No hay que confirmar tomas. El móvil no mide lo que comes ni bebes.</p>' : ''}
     <h3>Rutómetro</h3><div class="rm-stops"></div>
     <p class="hint">${work ? 'Los kJ son los previstos en este punto del plan. El GPS indica tu posición. ' : ''}Las horas son las previstas en el plan. El mapa de fondo requiere conexión. El seguimiento se detiene al salir u ocultar la pantalla.</p>
     </aside></div>`;
@@ -159,8 +161,9 @@ export function openRaceMobile({route, focusD, onExit}) {
         : route.strategy?.enabled && Number.isFinite(item.kj)&&Number.isFinite(kj)
           ? workLabel(Math.max(0,item.kj-kj))+' previstos'
           : km(Math.max(0,item.d-d));
-      label=state.active?'AVISO DE COMIDA · '+(item.label||'Punto del plan'):
-        'Toma '+(state.index+1)+(item.d<=d?' · aquí':' en '+delta);
+      label=item.drink?(state.active?'AVISO DE BEBIDA · '+item.label:item.label+' · en '+km(Math.max(0,item.d-d))):
+        state.active?'AVISO DE COMIDA · '+(item.label||'Punto del plan'):
+        'Toma '+(combined.slice(0,state.index+1).filter(x=>!x.drink).length)+(item.d<=d?' · aquí':' en '+delta);
     }
     if(reminderBox.textContent!==label)reminderBox.textContent=label;
     reminderBox.classList.toggle('rm-meal-active',!!state.active&&following);
