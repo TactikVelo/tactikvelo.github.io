@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CLOUD_MAX_BYTES,cloudReady,emptyBackup,checkedBackup,makeManifest,mergeCloud,manifestEqual,createCloudClient,CloudChanged} from '../cloud-sync.js';
+import {CLOUD_MAX_BYTES,cloudUsage,cloudRetryDelay,cloudReady,emptyBackup,checkedBackup,makeManifest,mergeCloud,manifestEqual,createCloudClient,CloudChanged} from '../cloud-sync.js';
 const route=(id,name=id)=>({id,name,at:1,pts:[[41,1,100],[41.01,1,105]]});
 const snap=(routes=[],strategies=[])=>({...emptyBackup(),routes,strategies});
 const strategy=id=>({id,stage:'plan',start:1,pace:{profile:'road_endurance'},wps:[]});
@@ -176,4 +176,13 @@ test('Capacidad v54 conserva diez rutas extensas, estrategias y referencias',()=
  const snapshot=snap([route('a')]);const before=structuredClone(snapshot);
  await assert.rejects(c.write(null,snapshot),/agotó el tiempo de guardado/);
  assert.equal(writes,1);assert.deepEqual(snapshot,before);
+ });
+
+ test('Capacidad mide JSON UTF-8 y avisa al 80%, sin confundir MiB con disco',()=>{
+ const x={name:'ó🚲'},u=cloudUsage(x);assert.equal(u.bytes,Buffer.byteLength(JSON.stringify(x),'utf8'));assert.equal(u.nearLimit,false);assert.equal(u.overLimit,false);
+ const near=cloudUsage({a:'x'.repeat(Math.ceil(CLOUD_MAX_BYTES*0.8))});assert.equal(near.nearLimit,true);assert.equal(near.overLimit,false);
+ const over=cloudUsage({a:'x'.repeat(CLOUD_MAX_BYTES)});assert.equal(over.overLimit,true);
+ });
+ test('Reintentos automáticos espaciados y limitados',()=>{
+ assert.deepEqual([0,1,2,3,4,8].map(cloudRetryDelay),[0,120000,240000,480000,900000,900000]);assert.equal(cloudRetryDelay(NaN),0);
  });

@@ -1,5 +1,7 @@
 # Sincronización privada opcional (v49)
 
+> Histórico de activación. Desde v73 el registro es público, y v74 incluye privacidad. Para estado actual y límites de lanzamiento, consulta [v75 · Preparación del lanzamiento público](v75-lanzamiento-publico.md).
+
 La biblioteca conserva su funcionamiento completamente local. El módulo de nube
 está habilitado en beta cerrada (`SUPABASE_SYNC.enabled=true, beta=true`). El proyecto y sus políticas ya se han comprobado.
 
