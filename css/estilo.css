@@ -1871,3 +1871,26 @@ details.sec > summary.sechead { box-sizing: border-box; gap: .55rem; margin-bott
   .sim-panel { gap:7px; }
   .sim-name { font-size:1rem; }
 }
+
+/* v57 · menú de Race Display: preparación y prueba separadas. */
+.rd-section { display:block; margin:1rem 0 .45rem; color:var(--muted); font:800 .78rem var(--font-display); font-stretch:85%; text-transform:uppercase; }
+.rd-secondary .sheetbtn { min-height:52px; padding:.65rem .75rem; }
+.rd-tip { padding:.7rem; margin:.75rem 0; font-size:.8rem; line-height:1.45; background:var(--bg); border-left:3px solid var(--volt); }
+.rd-switch { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); margin:.6rem 0; border:1px solid var(--line); }
+.rd-switch button { background:white; color:var(--navy); font:700 .85rem var(--font); min-height:44px; padding:4px; cursor:pointer; border:0; border-radius:0; }
+.rd-switch button+button { border-left:1px solid var(--line); }
+.rd-switch button[aria-pressed=true] { background:var(--navy); color:white; }
+.rd-switch button:disabled { opacity:.45; cursor:not-allowed; }
+.rd-planline,.rd-setting,.rd-code-link { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:.65rem 0; border-bottom:1px solid var(--line); font-size:.83rem; }
+.rd-planline b,.rd-sim-tag { background:var(--navy); color:var(--volt); padding:4px 7px; font:750 .83rem var(--mono); white-space:nowrap; }
+.rd-planline span { font:700 .8rem var(--mono); text-align:right; }
+.rd-code-link button { min-height:44px; white-space:nowrap; }
+.rd-guide-panel { padding:.8rem; border:1px solid var(--line); background:white; min-width:0; }
+.rd-guide-panel p { font-size:.83rem; line-height:1.45; }
+.rd-guide-panel .rd-crumb { background:var(--bg); border:1px solid var(--line); padding:.65rem; margin:0; overflow-wrap:anywhere; }
+.rd-setting span { flex:1; min-width:0; }
+.rd-setting b { text-align:right; max-width:58%; overflow-wrap:anywhere; }
+.rd-speed-label { margin:.75rem 0 .25rem; font-weight:700; }
+.rd-guide-panel .rd-tip { margin:.65rem 0 0; }
+.rd-back { min-width:44px; min-height:44px; font-size:1.3rem; }
+.race-code-tools .rd-section { margin:0 0 .3rem; }

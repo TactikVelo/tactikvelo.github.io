@@ -18,7 +18,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v56';
+const APP_VERSION = 'v57';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1115,12 +1115,14 @@ async function refreshAnalyticsHome() {
   box.innerHTML='<h3>Últimas salidas</h3>'+reports.slice(0,3).map(a=>`<button class="hub-record" data-act="analytics-report" data-id="${esc(a.id)}"><span><b>${esc(a.routeName)}</b><small>${esc(dayShort(a.at))} · ${int(a.coverage*100)} % reconocido</small></span><span class="hub-record-time"><small>Desfase común</small><b>${analyticsDelta(a.moving+a.stopped-a.reference-a.plannedStop)}</b></span>${ic('chevronright')}</button>`).join('');
 }
 /** Los módulos acceden al plan existente; nunca crean una estrategia diferente. */
-function hubChoose(module) {
+function hubChoose(module, choose=false) {
   if(module==='analytics'&&analyticsUi)return analyticsUi.open();
   const list = libraryRoutes(), last = store.get(K_LAST, null);
   const title = module === 'race' ? 'Race Display' : 'Analytics';
+  if (module==='race' && !choose && last?.stage==='plan' && list.some(r=>r.id===last.id)) return hubOpen(last.id,'race');
   dialog.innerHTML = `<div class="dlg"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     ${module === 'race' ? `<button class="btn block rd-demo" data-act="race-demo">${ic('play')} Demo en la web · 18 km</button>
+      <button class="btn block" data-act="race-demo-guide">Probar demo en el Garmin</button>
       <p class="garmin-subtitle">${list.length ? 'Abre tu plan para simularlo en la web o prepararlo para el Garmin.' : 'Puedes probar la demo sin GPS ni códigos.'}</p>`
       : list.length ? '<p class="muted">Elige la ruta que quieres comparar con una actividad grabada.</p>' : ''}
     ${list.length ? `<ul class="mini-list">${list.map(r => `<li><div><b>${esc(r.name)}</b><small class="muted">${recentPlan(r.id)?.stage === 'plan' ? 'Plan guardado' : 'En preparación'}${last?.id === r.id ? ' · Última ruta' : ''}</small></div><button class="btn small" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}">Abrir</button></li>`).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
@@ -1147,7 +1149,7 @@ function showRaceActions(regenerate=false) {
   const action=(act,icon,label,subtitle,primary=false)=>`<button class="sheetbtn${primary?' go':''}" data-act="${act}">${ic(icon)}<span class="share-text"><b>${label}</b><small>${subtitle}</small></span>${ic('chevronright')}</button>`;
   dialog.innerHTML = `<div class="dlg race-actions"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="rd-track">
-      <button class="rd-choose" data-act="hub-race"><b>${esc(S.name)}</b><span>Cambiar ${ic('chevronright')}</span></button>
+      <button class="rd-choose" data-act="hub-routes"><b>${esc(S.name)}</b><span>Cambiar ${ic('chevronright')}</span></button>
       ${plan?`<div class="rd-ref"><b>TV${plan.id}</b> Plan ${mode==='slow'?'conservador':'central'}</div>
         <dl class="rd-stats"><div><dt>Objetivo</dt><dd>${raceClock(plan.total)}</dd></div>
         <div><dt>Distancia</dt><dd>${km(plan.distance)} <small>km</small></dd></div>
@@ -1155,18 +1157,62 @@ function showRaceActions(regenerate=false) {
         ${hubProfile(S.track)}`:`<p class="warn">${esc(error)}</p>`}
     </div>
     <div class="race-update warn" role="status" hidden>Planner ha recalculado la ruta. Sigues viendo el plan anterior.<button class="btn block" data-act="race-hub-refresh">Actualizar plan y códigos</button></div>
+    <h4 class="rd-section">En el Garmin</h4>
     <div class="sheetgrid share-list rd-actions">
-      ${plan?action('race-sim','play','Simular en la web','Ver tu ruta sin GPS ni copiar códigos',true):''}
-      ${action('race-open','watch','Preparar Race Display','Pantalla y códigos de Connect IQ')}
-      ${action('race-replay','route','Probar en el Garmin','Guía paso a paso para la v50')}
+      ${plan?action('race-open','watch','Preparar el Garmin','Personalizar pantalla y copiar códigos',true):''}
+      ${plan?action('race-replay','play','Probar en casa','Simular mi ruta en el Edge sin pedalear'):''}
+    </div>
+    <h4 class="rd-section">Más opciones</h4>
+    <div class="sheetgrid share-list rd-actions rd-secondary">
+      ${plan?action('race-sim','play','Simular en la web','Ver tu ruta sin GPS ni copiar códigos'):''}
+      ${action('race-demo-guide','route','Demo sin ruta ni códigos','18 km · Prueba independiente del plan')}
       ${action('hub-enruta','navmenu','En ruta con el móvil','Mapa y seguimiento en directo')}
     </div>
-    <button class="btn block rd-demo" data-act="race-demo">${ic('play')} Probar la demo de 18 km</button>
-    <details class="race-install"><summary><b>Instalación y compatibilidad</b>${ic('chevronright')}</summary>${raceInstallGuide()}</details>
+    <details class="race-install"><summary><b>Instalar Race Display por primera vez</b>${ic('chevronright')}</summary>${raceInstallGuide()}</details>
+    <p class="rd-tip">Si ya tienes este plan en el Edge, ve directamente a <b>Probar en casa</b>. No necesitas volver a pegar los códigos.</p>
     </div>`;
   if (!dialog.open) dialog.showModal();
   refreshRaceStatus();
   dialog.scrollTop = 0;
+}
+let rdGuideRate=60;
+let rdGuideDemo=false;
+let rdGuideReturn='menu';
+function showRaceGuide(demo=false,rate=60,back='menu') {
+  const plan=raceSnapshot?.plan;
+  if (!demo&&!plan) return showRaceGuide(true,rate,back);
+  rdGuideRate=rate; rdGuideDemo=demo; rdGuideReturn=back;
+  const total=demo?2160:plan.total;
+  const seconds=Math.max(1,Math.round(total/rate));
+  const duration=seconds>=60?Math.floor(seconds/60)+' min '+seconds%60+' s':seconds+' s';
+  dialog.innerHTML=`<div class="dlg rd-guide"><h3><button class="linkbtn rd-back" data-act="race-guide-back" aria-label="Volver">←</button><span>Probar en casa</span><button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+    <div class="rd-switch" role="group" aria-label="Tipo de prueba">
+      <button data-act="race-guide-type" data-demo="0" aria-pressed="${!demo}" ${plan?'':'disabled'}>Mi plan</button>
+      <button data-act="race-guide-type" data-demo="1" aria-pressed="${demo}">Demo sin ruta</button>
+    </div>
+    <div class="rd-planline"><b>${demo?'DEMO':'TV'+esc(plan.id)}</b><span>${demo?'18 km · 36 min':km(plan.distance)+' km · '+raceClock(plan.total)}</span></div>
+    ${demo?'<p class="hint">Sin GPX ni códigos. Conservas tu plan.</p>':'<div class="rd-code-link"><span>¿Te falta el plan en el Edge?</span><button class="linkbtn" data-act="race-guide-codes">Ver códigos</button></div>'}
+    <h4 class="rd-section">1 · En el móvil</h4>
+    <div class="rd-guide-panel">
+      <p class="rd-crumb">Connect IQ → TactikVelo Race Display → Configuración</p>
+      <div class="rd-setting"><span>Modo de uso</span><b>${demo?'Demostración · Ruta ficticia':'Simulación · Mi plan'}</b></div>
+      <div class="rd-setting"><span>Escenario de prueba</span><b>En tiempo</b></div>
+      <p class="rd-speed-label">Velocidad de simulación</p>
+      <div class="rd-switch rd-speeds" role="group" aria-label="Velocidad de simulación">${[10,30,60,120].map(v=>`<button data-act="race-guide-rate" data-rate="${v}" aria-pressed="${v===rate}">${v}×</button>`).join('')}</div>
+      <div class="rd-setting" role="status"><span>Duración aprox.</span><b>${duration}</b></div>
+      <p class="rd-tip">Elige estos valores en Connect IQ. Guarda y sincroniza.</p>
+    </div>
+    <h4 class="rd-section">2 · En el Garmin</h4>
+    <div class="rd-guide-panel"><p>Abre Race Display con el cronómetro a cero. <b>No pulses START.</b></p><p><strong class="rd-sim-tag">${demo?'DEMO':'SIM'} ${rate}X</strong> La NP simulada aparece aproximadamente a los ${Math.round(600/rate)} s.</p></div>
+    <p class="rd-tip">Antes de salir, vuelve a <b>Real · GPS</b> en Connect IQ. Guarda y sincroniza.</p>
+    <details class="race-install"><summary>¿Solo ves los códigos o no arranca?</summary><div class="race-guide-body"><p>Comprueba que tienes el campo v50, cierra y vuelve a abrir Connect IQ y sincroniza. Abre el campo a pantalla completa con el cronómetro a cero, sin actividad abierta.</p></div></details>
+    <details class="race-install"><summary>Otros escenarios y cómo repetir</summary><div class="race-guide-body"><p>Elige Adelantado o Retrasado para cambiar el tiempo en marcha un 5 %. Las paradas se mantienen. Cambia velocidad o escenario y sincroniza para repetir.</p></div></details>
+    ${demo?'':'<div class="race-update warn" role="status" hidden>Planner ha recalculado la ruta. Se conserva el plan anterior. <button class="btn block" data-act="race-guide-refresh">Revisar códigos</button></div>'}
+    <button class="btn block" data-act="${demo?'race-demo':'race-sim'}">${ic('play')} Simular también en la web</button>
+    </div>`;
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
+  if(!demo)refreshRaceStatus();
 }
 function simulateRace(demo) {
   const snapshot=demo?null:raceSnapshot;
@@ -4458,9 +4504,10 @@ function raceReplayGuide(plan, expanded) {
   </details>`;
 }
 function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
+  const fromGuide = Boolean(dialog.querySelector('.rd-guide, .race-dlg[data-origin="guide"]'));
   const fromHub = Boolean(dialog.querySelector('.race-actions, .race-dlg[data-origin="hub"]'));
-  const origin = fromHub ? 'hub' : 'share';
-  const back = `<button class="btn block ghost" data-act="race-back">${fromHub ? 'Volver a Race Display' : 'Volver a compartir'}</button>`;
+  const origin = fromGuide ? 'guide' : fromHub ? 'hub' : 'share';
+  const back = `<button class="btn block ghost" data-act="race-back">${fromGuide ? 'Volver a la prueba' : fromHub ? 'Volver a Race Display' : 'Volver a compartir'}</button>`;
   const old = dialog.querySelector('.race-dlg');
   const previous = old && raceSnapshot?.plan.distance === Math.round(S.track.distance)
     ? { pos: old.querySelector('#race-pos')?.value, delay: old.querySelector('#race-delay')?.value } : null;
@@ -4476,22 +4523,20 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
     const storeUrl=storeListing(GARMIN_STORE_ID);
     const position=Number(previous?.pos ?? Math.round(plan.distance/2));
     const delta=Number(previous?.delay ?? -42);
-    dialog.innerHTML=`<div class="dlg race-dlg" data-origin="${origin}"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+    dialog.innerHTML=`<div class="dlg race-dlg" data-origin="${origin}"><h3><button class="linkbtn rd-back" data-act="race-back" aria-label="Volver">←</button><span>Preparar el Garmin</span><button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
       <label class="fit-vp"><span>Referencia del plan</span><select data-race-mode aria-label="Plan Race Display"><option value="central" ${mode==='central'?'selected':''}>Plan central</option><option value="slow" ${mode==='slow'?'selected':''} ${!S.tlSlow?'disabled':''}>Plan conservador</option></select></label>
       <p class="race-summary"><b>${esc('TV'+plan.id)} · ${raceClock(plan.total)}</b> · ${km(plan.distance)} km · <span class="race-count">${plan.rows.length} controles</span></p>
       ${plan.maxError>15?`<p class="warn race-info">Horario simplificado: margen estimado de hasta ${plan.maxError} s en marcha.</p>`:''}
       <div class="race-update warn" role="status" hidden>Planner ha recalculado el horario o los puntos de la estrategia. Se conservan los códigos del plan anterior.<button type="button" class="btn block" data-act="race-refresh">Actualizar plan y códigos</button></div>
-      <button class="btn primary block rd-web" data-act="race-sim">${ic('play')} Simular en la web</button>
       <details class="race-install race-studio-panel"><summary><b>Personalizar pantalla</b>${ic('chevronright')}</summary>${displayStudioHtml()}</details>
-      ${raceReplayGuide(plan,replayOpen)}
       <div class="race-code-tools">
-        <b>Código del plan · TV1</b>
+        <span class="rd-section">Casilla 1 · Plan</span><b>Código del plan TV1</b>
         <p class="hint race-info">En Connect IQ → TactikVelo Race Display → Configuración, pega el texto completo en <b>Código del plan TV1</b>. Incluye la ubicación aproximada de salida.</p>
         <button class="btn primary block" data-act="race-copy">${ic('clip')} Copiar código TV1</button>
         <p id="race-copy-status" role="status" class="hint race-info" hidden></p>
         <details class="race-code-manual"><summary>Ver código completo</summary><label class="race-guide-code">Código TV1<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label></details>
       </div>
-      <div class="race-code-tools"><b>Configuración de pantalla</b><div id="studio-transfer">${studioCodeHtml()}</div></div>
+      <div class="race-code-tools"><span class="rd-section">Casilla 2 · Pantalla opcional</span><b>Configuración TD1 / TD2 / TD3</b><div id="studio-transfer">${studioCodeHtml()}</div></div>
       <p class="hint race-info">Guarda los ajustes en Connect IQ y sincroniza tu Garmin. No necesitas guardar los códigos como archivos.</p>
       <details class="race-install race-preview-panel"><summary><b>Comparar posición y desfase manualmente</b>${ic('chevronright')}</summary>
         <div id="race-preview">${racePreviewHtml(plan,position,delta)}</div>
@@ -4499,8 +4544,9 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
         <label class="race-range">Simular desfase <output id="race-delta-value">${raceDeltaLabel(delta).value}</output><input id="race-delay" type="range" min="-300" max="300" value="${delta}"></label>
         <p class="hint race-info">Comparación manual sin sensores. Para ver los vatios simulados y la NP, pulsa «Simular en la web». Error estimado del horario en marcha de hasta ${plan.maxError} s. El GPS y la detección de paradas pueden aumentar la diferencia.</p>
       </details>
-      ${raceInstallGuide(plan,storeUrl)}
-      ${back}</div>`;
+      <button class="btn block rd-web" data-act="race-sim">${ic('play')} Simular en la web</button>
+      ${raceReplayGuide(plan,replayOpen)}
+      ${raceInstallGuide(plan,storeUrl)}</div>`;
     if (studioOpen) dialog.querySelector('.race-studio-panel').open=true;
     if (previewOpen) dialog.querySelector('.race-preview-panel').open=true;
     if (guideOpen) dialog.querySelector('.race-install-help').open=true;
@@ -5469,6 +5515,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
   else if (act === 'recent') showRecent();
   else if (act === 'hub-race' || act === 'hub-analytics') hubChoose(act === 'hub-race' ? 'race' : 'analytics');
+  else if (act === 'hub-routes') hubChoose('race',true);
   else if (act === 'hub-open') hubOpen(b.dataset.id,b.dataset.module);
   else if (act === 'analytics-report') analyticsUi?.openReport(b.dataset.id);
   else if (act === 'analytics-open') analyticsUi?.open();
@@ -5539,7 +5586,16 @@ document.addEventListener('click', async (e) => {
   else if (act === 'race-open') openRace();
   else if (act === 'race-hub-refresh') showRaceActions(true);
   else if (act === 'race-sim' || act === 'race-demo') simulateRace(act === 'race-demo');
-  else if (act === 'race-replay') openRace(defaultRaceMode(),false,true);
+  else if (act === 'race-replay') showRaceGuide(false);
+  else if (act === 'race-demo-guide') { const fromMenu=!!dialog.querySelector('.race-actions'); if(!fromMenu)raceSnapshot=null; showRaceGuide(true,60,fromMenu?'menu':'picker'); }
+  else if (act === 'race-guide-type' || act === 'race-guide-rate') {
+    const scroll=dialog.scrollTop;
+    showRaceGuide(act==='race-guide-type'?b.dataset.demo==='1':rdGuideDemo,act==='race-guide-rate'?+b.dataset.rate:rdGuideRate,rdGuideReturn);
+    dialog.scrollTop=scroll;
+    dialog.querySelector(`[data-act="${act}"][aria-pressed="true"]`)?.focus({preventScroll:true});
+  }
+  else if (act === 'race-guide-codes' || act === 'race-guide-refresh') openRace();
+  else if (act === 'race-guide-back') { if(rdGuideReturn==='picker')hubChoose('race',true);else showRaceActions(); }
   else if (act === 'fit-menu') openFitMenu();
   else if (act === 'race-fit-refresh') openFitMenu(true);
   else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);raceSnapshot.useTerrain=false;displayState.terrain=false;studioRefresh();}
@@ -5548,6 +5604,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
   else if (act === 'race-refresh' && raceSnapshot) openRace(raceSnapshot.plan.mode,true);
   else if (act === 'race-back' || act === 'llevar') {
+    if(act==='race-back' && dialog.querySelector('.race-dlg[data-origin="guide"]')) return showRaceGuide(rdGuideDemo,rdGuideRate,rdGuideReturn);
     raceSnapshot=null;
     if (act === 'race-back' && dialog.querySelector('.race-dlg[data-origin="hub"]')) return showRaceActions();
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>

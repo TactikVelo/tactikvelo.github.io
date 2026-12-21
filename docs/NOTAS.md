@@ -506,3 +506,8 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Se reutilizan el diseño completo de 420 × 600, los glifos y los cálculos del simulador v50. Los vatios y sensores son ficticios. La NP comienza a los 600 segundos virtuales. No se emula el firmware ni se graban actividades, cambian preferencias o envían datos al dispositivo.
 - El motor y las fuentes de la pantalla se cargan al abrir el simulador y se incluyen en la caché local. Si cambia el horario en segundo plano, la prueba conserva la referencia inicial y avisa para que se actualice al volver. No requiere actualizar el campo Garmin v50.
 - Verificación de integración con Playwright en tests/race-simulator.browser.mjs, incluida en tests/dashboard.browser.mjs.
+
+## v57 · Menú Race Display
+- Inicio abre el último plan completo cuando está disponible; «Cambiar» muestra las rutas guardadas. Sección Garmin con preparación y prueba en casa separadas, y accesos al simulador web, demo y seguimiento móvil.
+- La guía de prueba permite elegir Mi plan o Demo y calcular la duración a 10×, 30×, 60× y 120×. Los valores se aplican manualmente en Connect IQ. Volver desde los códigos conserva la selección de la prueba; no envía datos ni modifica el campo.
+- Preparación distingue las dos casillas, conserva personalización, copia real y respaldo manual. FIT permanece en Llevar y compartir. Se mantienen los protocolos TV1 y TD1/TD2 de la web v56; TD3 es un formato del campo v50, no un nuevo exportador en esta entrega.

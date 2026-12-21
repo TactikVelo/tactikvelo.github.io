@@ -54,6 +54,10 @@ try {
 
     // Sin cuenta, GPS ni ruta previa, el campo tiene su propia demostración.
     await page.locator('[data-act="hub-race"]').click();
+    await hub.locator('[data-act="race-demo-guide"]').click();
+    assert.equal(await hub.locator('[data-demo="0"]').isDisabled(),true);
+    assert.match(await hub.locator('.rd-sim-tag').textContent(),/DEMO 60X/);
+    await hub.locator('[data-act="race-guide-back"]').click();
     await open('race-demo');
     assert.equal(await speed.inputValue(), '60');
     assert.equal(await time.getAttribute('max'), '2160');
@@ -101,6 +105,20 @@ try {
     await page.locator('[data-act="go"]').click();
     await page.locator('#homebtn').click();
     await page.locator('[data-act="hub-race"]').click();
+    await hub.locator('[data-act="race-replay"]').click();
+    await hub.locator('[data-rate="30"]').click();
+    assert.match(await hub.locator('.rd-sim-tag').textContent(),/SIM 30X/);
+    await hub.locator('[data-act="race-guide-type"][data-demo="1"]').click();
+    assert.match(await hub.locator('.rd-sim-tag').textContent(),/DEMO 30X/);
+    assert.ok((await hub.locator('.rd-guide').textContent()).includes('1 min 12 s'));
+    await hub.locator('[data-act="race-guide-type"][data-demo="0"]').click();
+    await hub.locator('[data-act="race-guide-codes"]').click();
+    const beforeGuide=await hub.locator('#race-code-text').inputValue();
+    await hub.locator('[data-act="race-back"]').click();
+    assert.match(await hub.locator('.rd-sim-tag').textContent(),/SIM 30X/);
+    assert.ok(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await hub.locator('[data-act="race-guide-back"]').click();
+    await hub.locator('[data-act="hub-routes"]').click();
     await hub.locator('[data-act="hub-open"]').first().click();
     await open('race-sim');
     const summary = await sim.innerText();
@@ -109,6 +127,7 @@ try {
     await hub.locator('[data-act="race-open"]').click();
     const code = hub.locator('#race-code-text');
     const central = decodeRacePlan(await code.inputValue());
+    assert.equal(await code.inputValue(),beforeGuide);
     assert.ok(summary.includes('TV' + central.id));
     assert.equal(duration, central.total);
 

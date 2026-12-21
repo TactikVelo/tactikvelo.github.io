@@ -497,15 +497,18 @@ try {
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
     if (width===390) {
       await welcome.locator('[data-act="hub-race"]').click();
-      await page.locator('#dialog [data-act="hub-open"]').first().click();
       await page.locator('#dialog [data-act="race-open"]').waitFor();
       assert.equal(await page.locator('#dialog [data-act="fit"],#dialog [data-fit-vp]').count(),0);
-      assert.equal(await page.locator('#dialog [data-act="race-open"] b').textContent(),'Preparar Race Display');
+      assert.equal(await page.locator('#dialog [data-act="race-open"] b').textContent(),'Preparar el Garmin');
       await page.locator('#dialog [data-act="race-replay"]').click();
-      assert.ok(await page.locator('#dialog .race-replay').evaluate(el=>el.open));
+      await page.locator('#dialog .rd-guide').waitFor();
+      await page.locator('#dialog [data-rate="120"]').click();
+      assert.match(await page.locator('#dialog .rd-sim-tag').textContent(),/SIM 120X/);
+      await page.locator('#dialog [data-act="race-guide-codes"]').click();
       await page.locator('#dialog [data-race-mode]').selectOption('slow');
-      assert.ok(await page.locator('#dialog .race-replay').evaluate(el=>el.open));
       await page.locator('#dialog [data-act="race-back"]').click();
+      assert.match(await page.locator('#dialog .rd-sim-tag').textContent(),/SIM 120X/);
+      await page.locator('#dialog [data-act="race-guide-back"]').click();
       await page.locator('#dialog [data-act="race-open"]').click();
       await page.locator('#dialog .race-preview-panel > summary').click();
       await page.locator('#dialog .race-display').waitFor();
