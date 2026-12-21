@@ -24,7 +24,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v72';
+const APP_VERSION = 'v73';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1139,6 +1139,7 @@ function renderHome() {
   const history = hubAnalytics().filter(a => rec.some(r => r.id === a.id)).slice(0, 3);
   main.innerHTML = `<div class="welcome hub">
     <div class="hub-toolbar"><h2 id="welcome-title">Tu ruta. Tu estrategia.</h2><button class="btn small" data-act="recent">${ic('hist')} Mis rutas</button></div>
+    ${cloudConfigured()?`<button class="btn block cloud-entry" data-act="cloud-open"><span>${cloudClient().who()?"Mi cuenta":"Entrar o crear cuenta"}</span><small>${esc(SYNC.auto?"SINCRONIZADA":"PRIVADA")}</small></button>`:'' }
     ${lastRoute ? `<section class="welcome-resume hub-hero" aria-label="Última ruta">
       <div class="hub-copy"><div class="welcome-resume-head"><span class="eyebrow">${ready ? 'Último plan guardado' : 'En preparación'}</span><button type="button" class="welcome-dismiss" data-act="forget" aria-label="Ocultar última ruta" title="Ocultar última ruta">${ic('close')}</button></div>
       <b class="welcome-route-name">${esc(lastRoute.name)}</b>
@@ -1910,9 +1911,10 @@ function cloudLibraryEntry(){
 }
 function showCloud(){
   const user=cloudClient().who(),disabled=SYNC.busy?'disabled':'';
-  dialog.innerHTML=`<div class="dlg cloud-dlg"><h3>Sincronización <button class="linkbtn" data-act="recent" ${disabled}>Volver</button></h3>
+  dialog.innerHTML=`<div class="dlg cloud-dlg"><h3>Mi cuenta y sincronización <button class="linkbtn" data-act="recent" ${disabled}>Volver</button></h3>
     ${CLOUD_CONFIG?.pilot===true?'<p class="warn">PILOTO · Utiliza solamente la ruta de ejemplo. No se permiten bibliotecas personales.</p>':''}
     ${CLOUD_CONFIG?.beta===true?'<p class="hint"><b>Beta privada</b> · Solo cuentas autorizadas. No hay registro público desde TactikVelo.</p>':''}
+    ${!user&&CLOUD_CONFIG?.beta!==true?'<p class="hint"><b>Entra o crea tu cuenta</b> con tu correo y el código de un solo uso. Puedes seguir utilizando la app sin cuenta.</p>':''}
     <p class="hint">Capacidad de sincronización: ${CLOUD_MAX_MIB} MB por biblioteca.</p><p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los GPX contienen ubicaciones. Solo se comparten con tu cuenta, no con otros usuarios. Usa un perfil de navegador propio: cerrar sesión conserva los datos locales.</p>
     ${!user?`<label class="cloud-field">Correo electrónico<input id="cloud-mail" type="email" autocomplete="email" value="${esc(SYNC.mail)}" ${disabled}></label><button class="btn block" data-act="cloud-code" ${disabled}>Enviar código</button>
     ${SYNC.sent?`<label class="cloud-field">Código de acceso<input id="cloud-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" ${disabled}></label><button class="btn primary block" data-act="cloud-verify" ${disabled}>Acceder</button>`:''}`:
@@ -2025,7 +2027,7 @@ async function cloudAction(act){
   SYNC.busy=true;cloudRefresh();
   try{
     if(act==='cloud-code'){SYNC.mail=email;await c.sendCode(email);SYNC.sent=true;SYNC.message='Revisa tu correo e introduce el código.';}
-    else if(act==='cloud-verify'){await c.verifyCode(email,otp);cloudConsent(false);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.sent=false;SYNC.message='Sesión iniciada. Activa la sincronización si quieres transferir la biblioteca local.';}
+    else if(act==='cloud-verify'){const user=await c.verifyCode(email,otp);try{const bound=await routeDB.get('syncmeta','__local_cloud_owner__');if(bound&&bound.owner!==user.id)throw Error('Esta biblioteca pertenece a otra cuenta. Usa otro perfil de navegador. No se ha transferido ningún dato.');}catch(e){await c.logout();throw e;}cloudConsent(false);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.sent=false;SYNC.message='Sesión iniciada. Activa la sincronización si quieres transferir la biblioteca local.';}
     else if(act==='cloud-renew-test'&&CLOUD_CONFIG?.pilot===true){await c.renewSession();await c.peek();SYNC.message='Renovación de sesión validada.';}
     else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.mail='';SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
     else if(act==='cloud-erase'){
@@ -2034,7 +2036,7 @@ async function cloudAction(act){
       SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.message='Copia de nube eliminada. Biblioteca local conservada.';
     }
   }catch(e){SYNC.error=true;SYNC.message=e.message;}
-  finally{SYNC.busy=false;cloudRefresh();}
+  finally{SYNC.busy=false;if(!S.track&&(act==='cloud-verify'||act==='cloud-logout'))renderHome();cloudRefresh();}
 }
 function cloudBoot(){
   if(!cloudConfigured())return;

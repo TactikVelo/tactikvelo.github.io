@@ -71,7 +71,7 @@ test('Auth por OTP, sesión, revisión optimista, revocación y separación de c
    throw Error('unexpected');
  }});
  assert.equal(client.who(),null);
- await client.sendCode('a@example.test');assert.equal(requests[0][2].Authorization,undefined);
+ await client.sendCode('a@example.test');assert.equal(requests[0][2].Authorization,undefined);assert.equal(requests[0][3].create_user,true);
  await client.verifyCode('a@example.test','123456');
  assert.equal(requests.at(-1)[3].token,'123456');
  await client.verifyCode('a@example.test','01234567');
@@ -94,12 +94,12 @@ test('Auth por OTP, sesión, revisión optimista, revocación y separación de c
  assert.ok(sent.every(b=>!JSON.stringify(b).includes('refresh')));
 });
 
-test('La configuración de producción apunta exclusivamente al proyecto independiente y limita la beta a las cuentas autorizadas',async()=>{
+test('La configuración de registro público apunta exclusivamente al proyecto independiente',async()=>{
  const {SUPABASE_SYNC}=await import('../config.js');
  assert.equal(SUPABASE_SYNC.url,'https://tmubzjoozqrkszrailbc.supabase.co');
  assert.match(SUPABASE_SYNC.publishableKey,/^sb_publishable_/);
  assert.equal(cloudReady(SUPABASE_SYNC),true);
- assert.equal(SUPABASE_SYNC.beta,true);
+ assert.equal(SUPABASE_SYNC.beta,false);
  assert.notEqual(SUPABASE_SYNC.pilot,true);
 });
 

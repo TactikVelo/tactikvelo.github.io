@@ -105,7 +105,7 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
       if((res.status===401&&bearer)||(path.startsWith('/auth/v1/token')&&[400,401].includes(res.status))){persist(null);throw new CloudAuth();}
       if(res.status===429)throw Error('Demasiadas solicitudes. Espera antes de volver a intentarlo.');
       if(res.status===404)throw Error('La nube aún no está configurada en el servidor.');
-      if(res.status===400&&!bearer)throw Error('El correo o código no es válido, o ha caducado.');
+      if(res.status===400&&!bearer){if(path==='/auth/v1/otp')throw Error('No se pudo enviar el código. Comprueba el correo o inténtalo más tarde.');throw Error('El correo o código no es válido, o ha caducado.');}
       if(res.status>=500&&path===WRITE_RPC){
         let code;try{code=(await res.json())?.code;}catch{/* no body */}
         if(code==='57014'||res.status===504)throw Error('El servidor agotó el tiempo de guardado. Tus rutas locales siguen disponibles. Vuelve a sincronizar para comprobar la copia antes de reintentar.');
