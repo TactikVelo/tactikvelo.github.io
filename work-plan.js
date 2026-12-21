@@ -237,19 +237,19 @@ function breakdown({sectors, peak}) {
 // al cambiar solo el objetivo de kJ o volver a desplegar la misma pantalla.
 const cache = new WeakMap();
 export function workPlanHtml(input = {}) {
-  const { points, tl, slow, config = {} } = input;
+  const { points, tl, slow, config = {}, open = false } = input;
   if (!points?.length || !tl) return '';
   let study = cache.get(tl);
   if (!study || study.points !== points || study.slow !== slow || study.climbs !== input.climbs) {
     const data = analyse(input);
-    if (!data) return '<section class="tv-work"><b>Trabajo en kJ no disponible</b><p>Para calcularlo necesitas un plan con potencia por tramo.</p></section>';
+    if (!data) return `<details class="tv-work" data-sec="work-plan" ${open ? 'open' : ''}><summary><b>Estrategia por trabajo</b><span>Sin datos</span></summary><p>Trabajo en kJ no disponible. Para calcularlo necesitas un plan con potencia por tramo.</p></details>`;
     study = { ...data, points, slow, climbs:input.climbs };
     cache.set(tl, study);
   }
   const view = withBudget(study, config);
   const { curve, long, peak } = view;
-  return `<section class="tv-work" aria-label="Estrategia por trabajo">
-    <header><b>Estrategia por trabajo</b><span>${number(curve.total * 1000 / points.at(-1).d)} kJ/km</span></header>
+  return `<details class="tv-work" data-sec="work-plan" ${open ? 'open' : ''}>
+    <summary><b>Estrategia por trabajo</b><span>${number(curve.total * 1000 / points.at(-1).d)} kJ/km</span></summary>
     <div class="tv-work-stats">
       <div>Central<strong>${kj(curve.total)}</strong>${duration(tl.total)}</div>
       ${long ? `<div>Conservador<strong>${kj(long.total)}</strong>${duration(slow.total)}</div>` : ''}
@@ -260,5 +260,5 @@ export function workPlanHtml(input = {}) {
     ${variants(view,tl.total)}
     ${breakdown(view)}
     <p>Los kJ miden el trabajo mecánico estimado al pedalear. Las paradas suman tiempo y cero kJ. El objetivo sirve para repartir el esfuerzo.</p>
-  </section>`;
+  </details>`;
 }

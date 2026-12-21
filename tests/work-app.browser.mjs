@@ -55,12 +55,27 @@ try {
     await picker.setInputFiles(resolve(root,'ejemplo.gpx'));
     await act('go');
     assert.ok(await picker.evaluate(el=>el.isConnected && !el.value),'El selector sobrevive al cambio de vista y admite repetir el mismo archivo');
-    await page.locator('#top .dash-tac-btn').click();
+    await page.locator('#top [data-act="tactica-info"]').click();
+    assert.match(await ui.locator('.tactic-work').innerText(),/Trabajo de la ruta.*kJ previstos/s);
+    assert.ok(await ui.locator('[data-act="tactica-work-settings"]').isVisible());
+    await act('tactica-create-configured',ui);
+    assert.equal(await ui.count(),0);
     await page.locator('#tt-ruta').click();
     const box=page.locator('#tp-ruta');
     const noOverflow=async element=>assert.ok(await element.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Ancho de trabajo a '+width);
     await noOverflow(box);
-    await act('work-settings',box);
+    const workFold=box.locator('.tv-work');
+    assert.equal(await workFold.evaluate(el=>el.open),false);
+    await workFold.locator(':scope > summary').click();
+    await page.waitForFunction(()=>JSON.parse(localStorage['tv-open']||'{}')['work-plan']===true);
+    await page.locator('#tt-ruta').focus();
+    await page.locator('#tt-ruta').press('ArrowRight');
+    await page.locator('[role=tab][aria-selected=true]').press('ArrowLeft');
+    assert.equal(await workFold.evaluate(el=>el.open),true);
+    await workFold.locator(':scope > summary').click();
+    await page.waitForFunction(()=>JSON.parse(localStorage['tv-open']||'{}')['work-plan']===false);
+    await page.locator('#top [data-act="tactica-info"]').click();
+    await act('tactica-work-settings',ui);
     const form=ui.locator('#wk-form');
     await form.waitFor();
     await noOverflow(ui);
@@ -77,6 +92,10 @@ try {
       await form.waitFor({state:'hidden'});
     };
     await submit();
+    await ui.locator('.tactic-work').waitFor();
+    assert.match(await ui.locator('.tactic-work').innerText(),/tomas previstas/);
+    await act('tactica-review-tomas',ui);
+    await page.locator('#sec-avit [data-sec="f-tomas"][open]').waitFor();
     const [strategy,pref]=await page.evaluate(()=>[JSON.parse(localStorage['tv-ultima']).fuel.strategy,JSON.parse(localStorage['tv-work-profile-road'])]);
     assert.equal(strategy.budget,1500);
     assert.equal(pref.budget,0);
@@ -127,6 +146,7 @@ try {
     await act('close',ui);
     if (process.env.WORK_IMAGES) {
       await page.locator('#toast.show').waitFor({state:'hidden',timeout:6000});
+      await box.locator('.tv-work:not([open]) > summary').click();
       await shot('planner',box.locator('.tv-work'));
     }
     // Una revisión debe dejar intactos el FIT y el TD hasta que se acepte.

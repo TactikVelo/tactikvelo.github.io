@@ -41,11 +41,24 @@ try {
         name:'Volta',stops:[{d:8000,kind:'climb',name:'Coll'}]};
     });
     const planner = page.locator('.tv-work');
+    const heading = planner.locator(':scope > summary');
+    assert.equal(await planner.evaluate(el=>el.open),false);
+    assert.ok(await heading.isVisible());
+    assert.match(await heading.innerText(),/Estrategia por trabajo.*kJ\/km/s);
+    assert.equal(await planner.locator('.tv-work-stats').isVisible(),false);
+    assert.ok(await heading.evaluate(el=>el.scrollWidth <= el.clientWidth + 1));
+    await heading.click();
+    assert.equal(await planner.evaluate(el=>el.open),true);
+    assert.ok(await planner.locator('.tv-work-stats').isVisible());
     await planner.getByText('Comparar ritmos').click();
     await planner.getByText('Trabajo por sectores',{exact:false}).click();
     await planner.locator('.tv-work-sector summary').first().click();
     assert.equal(await planner.locator('.tv-work-case').count(),2);
     assert.ok(await planner.evaluate(el=>el.scrollWidth <= el.clientWidth + 1));
+    await heading.focus();
+    await heading.press('Enter');
+    assert.equal(await planner.evaluate(el=>el.open),false);
+    assert.equal(await planner.locator('.tv-work-stats').isVisible(),false);
     await page.evaluate(async () => {
       const {openRaceMobile} = await import('./race-mobile.js');
       const {workAt} = await import('./work-plan.js');

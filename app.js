@@ -23,7 +23,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v63';
+const APP_VERSION = 'v64';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2215,9 +2215,25 @@ function tacticStateHtml() {
     ${undoOk() ? '<button type="button" class="btn block" data-act="smart-undo">Deshacer</button>' : ''}
   </section>`;
 }
+/** Los valores del plan creado y del resumen salen de una sola estrategia. */
+function tacticWorkHtml() {
+  const config=workConfig(), curve=routeWork();
+  const schedule=S.feeding?foodSchedule():null;
+  const mode=schedule?(schedule.dynamic?cadenceText(config):'Horario del plan'):cadenceText(config);
+  const review=schedule && !officialOnly() ? `<button type="button" class="btn block" data-act="tactica-review-tomas">Ver distribución de tomas</button>` : '';
+  return `<section class="tactic-state tactic-work" aria-label="Trabajo y avisos">
+    <strong>Trabajo de la ruta · ${curve?int(curve.total)+' kJ previstos':'sin estimación'}</strong>
+    <p class="tactic-state-summary">Avisos · ${esc(mode)}${schedule?' · '+schedule.count+' tomas previstas':''}</p>
+    ${schedule && config.enabled && schedule.reason?'<p class="hint">'+esc(schedule.reason)+'</p>':''}
+    <button type="button" class="btn block" data-act="tactica-work-settings">Configurar estrategia y avisos</button>
+    ${review}
+  </section>`;
+}
 function tacticInfoHtml() {
   return `<div class="dlg dashboard-help tactic-help"><h3>Crear tu TactikVelo <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
     ${tacticStateHtml()}
+    ${tacticWorkHtml()}
+    ${S.feeding?'':'<button type="button" class="btn go block" data-act="tactica-create-configured">Crear tu TactikVelo</button>'}
     <p>Genera o actualiza el plan de avituallamiento a partir de la ruta, el tiempo conservador y tus ajustes.</p>
     <dl><dt>Reparto de las tomas</dt><dd>Organiza las tomas según tu despensa y los objetivos que hayas configurado. Intenta situarlas en tramos adecuados del recorrido.</dd>
     <dt>Bidones y agua</dt><dd>Recalcula el plan de bidones y propone recargas en puntos de agua conocidos, junto con las estimaciones de bebida y sodio cuando hay previsión de temperatura.</dd>
@@ -3554,7 +3570,8 @@ function tacticaStart(fromHeader = false) {
   const own = tacticaOwn(), F = fuel();
   if (!own.length) return tacticaRun('all', fromHeader);
   dialog.innerHTML = `<div class="dlg"><h3>Crear tu TactikVelo <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
-    <p class="tac-lead">Con tu ruta y el tiempo, TactikVelo decide qué comer, cuánto beber y dónde rellenar.</p>
+    <p class="tac-lead">Revisa la estrategia de la ruta y los avisos antes de actualizar la planificación.</p>
+    ${tacticWorkHtml()}
     <ul class="tac-gen" aria-label="Lo que genera"><li>Tomas</li><li>Agua</li><li>Bidones</li><li>Rellenos</li><li>Sodio</li></ul>
     <p class="tac-own"><span class="eyebrow">Tienes puesto a mano</span><b>${esc(own.join(', '))}</b></p>
     <p class="hint">Respeta tu despensa, tus bidones y las fuentes que descartes. Puedes deshacerlo justo después.</p>
@@ -3693,7 +3710,7 @@ function applyWorkPreference() {
   if (saved) fuel().strategy=workPreference(saved);
   else if (S.fuel) delete S.fuel.strategy;
 }
-function workSettings() {
+function workSettings({fromTactic=false}={}) {
   const id=S.id, original=workConfig();
   const base=S.feeding?withPlan(feedingPlan):[], total=routeWork()?.total;
   if (!S.fuel?.strategy && S.firstWorkChoice) {
@@ -3712,6 +3729,7 @@ function workSettings() {
     dialog.close();
     update();
     toast(ok?'Estrategia actualizada en Planner. Las versiones fijadas se conservan.':'Aplicada a la ruta. No se pudo guardar la preferencia.',!ok);
+    if(fromTactic) { dialog.innerHTML=tacticInfoHtml(); dialog.showModal(); }
   }, config=>{
     if (!config.enabled || !base.length) return '';
     const scenario=(label,tl)=>{
@@ -3742,13 +3760,14 @@ function climbWork(c) {
   return `<p class="hint">Entrada ${int(a)} kJ · <b>Subida +${int(b-a)} kJ</b> · Cima ${int(b)} kJ · Hasta meta ${int(curve.total-b)} kJ</p>`;
 }
 function workSummary() {
-  const curve=routeWork(), config=workConfig();
+  const curve=routeWork(), config=workConfig(), schedule=S.feeding?foodSchedule():null;
   return `<div class="wk-summary"><div><b>${curve?int(curve.total)+' kJ previstos':'Trabajo y avisos'}</b>
-    <p>${config.budget?'Objetivo '+config.budget+' kJ · ':''}${S.feeding?cadenceText(config):'Configurar estrategia'}</p></div>
-    <button class="btn small" type="button" data-act="work-settings">Ajustar kJ y avisos</button></div>`;
+    <p>${config.budget?'Objetivo '+config.budget+' kJ · ':''}${schedule?(schedule.dynamic?cadenceText(config):'Horario del plan'):'Configurar estrategia'}${schedule?' · '+schedule.count+' tomas previstas':''}</p></div>
+    <div class="wk-actions"><button class="btn small" type="button" data-act="work-settings">Ajustar kJ y avisos</button>
+    ${schedule&&!officialOnly()?'<button class="btn small" type="button" data-act="tactica-review-tomas">Ver tomas</button>':''}</div></div>`;
 }
 function workDetails() {
-  return workPlanHtml({points:S.track.points,tl:S.tl,slow:S.tlSlow,pace:S.pace,climbs:S.climbs,config:workConfig(),
+  return workPlanHtml({points:S.track.points,tl:S.tl,slow:S.tlSlow,pace:S.pace,climbs:S.climbs,config:workConfig(),open:isOpen('work-plan'),
     options:{...envFor(S.start),surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain}});
 }
 function mealSummary() {
@@ -6139,6 +6158,9 @@ document.addEventListener('click', async (e) => {
   if(act.startsWith('cloud-')){void cloudAction(act).catch(e=>{SYNC.error=true;SYNC.message=e.message;cloudRefresh();});return;}
   if (b.closest('#menu') && act !== 'goto') closeMenu();
   if (act === 'work-settings') return workSettings();
+  if (act === 'tactica-work-settings') return workSettings({fromTactic:true});
+  if (act === 'tactica-create-configured') { dialog.close(); return tacticaStart(); }
+  if (act === 'tactica-review-tomas') { if (dialog.open) dialog.close(); return goTo('f-tomas'); }
   if (act === 'file') document.getElementById('file').click();
   else if (act === 'install') installApp();
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
