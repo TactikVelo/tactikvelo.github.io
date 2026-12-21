@@ -982,7 +982,7 @@ try {
 
   // Dos dispositivos independientes: la nube es un servidor simulado, no una
   // cuenta real. Comprobar consentimiento, transferencia y conflicto de edición.
-  const cloudOrigin='https://tvtest.supabase.co', cloudCalls=[], cloudErrors=[];
+  const cloudOrigin='https://tvtest.supabase.co', cloudCalls=[], cloudErrors=[], cloudFullReads=[];
   let cloudRow=null;
   async function cloudPage(width,{beta=false,allowed=true,publicRegistration=false}={}){
     const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
@@ -1015,11 +1015,14 @@ try {
         return reply(200,[{revision:cloudRow.revision,generation:cloudRow.generation}]);
       }
       if(u.pathname!=='/rest/v1/tactikvelo_sync_v1')return reply(401,{});
-      if(method==='GET')return reply(200,cloudRow?[u.searchParams.get('select')==='revision,generation'?{revision:cloudRow.revision,generation:cloudRow.generation}:cloudRow]:[]);
+      if(method==='GET'){
+        if(u.searchParams.get('select')?.includes('snapshot'))cloudFullReads.push(width);
+        return reply(200,cloudRow?[u.searchParams.get('select')==='revision,generation'?{revision:cloudRow.revision,generation:cloudRow.generation}:cloudRow]:[]);
+      }
       if(method==='DELETE'){if(!cloudRow||u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation)return reply(200,[]);const removed=cloudRow;cloudRow=null;return reply(200,[{revision:removed.revision,generation:removed.generation}]);}
       return reply(400,{});
     });
-    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',"+(publicRegistration?'beta:false':beta?'beta:true':'pilot:true')+"};"}));
+    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',revisionGuard:'v1',"+(publicRegistration?'beta:false':beta?'beta:true':'pilot:true')+"};"}));
     await p.goto(origin);
     return {ctx,p};
   }
@@ -1054,6 +1057,16 @@ try {
   await syncNow(ca.p);
   assert.equal(cloudRow.snapshot.routes.length,1);
   assert.equal(cloudRow.snapshot.strategies.length,1);
+  // Actualizar de una versión anterior: la primera revisión debe volver
+  // a leerse completa antes de confiar en la garantía de inmutabilidad.
+  await ca.p.evaluate(async()=>{
+    const db=await import('./analytics-store.js'),id='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const meta=await db.get('syncmeta',id);delete meta.guarded;await db.put('syncmeta',meta);
+  });
+  const firstGuardRead=cloudFullReads.length;
+  await syncNow(ca.p);
+  assert.equal(cloudFullReads.length,firstGuardRead+1);
+  assert.equal(cloudRow.revision,1);
   const cb=await cloudPage(320);
   await cloudLogin(cb.p);
   await syncNow(cb.p);
@@ -1069,10 +1082,13 @@ try {
   }
   await rename(ca.p);
   await rename(cb.p);
+  const readsBefore=cloudFullReads.length;
   await syncNow(ca.p);
+  assert.equal(cloudFullReads.length,readsBefore,'una edición local sobre revisión conocida no descarga la biblioteca');
   assert.equal(cloudRow.snapshot.routes[0].name,'Edición móvil');
   await cb.p.locator('[data-act="cloud-sync"]').click();
   await cb.p.locator('.cloud-conflict').waitFor();
+  assert.ok(cloudFullReads.length>readsBefore,'si otro equipo ha cambiado la revisión, descargar y resolver conflicto');
   assert.equal((await stored())[0].name,'Edición ordenador');
   assert.equal(cloudRow.snapshot.routes[0].name,'Edición móvil');
   await cb.p.locator('[data-act="cloud-remote"]').click();

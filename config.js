@@ -12,5 +12,7 @@ export const SUPABASE_SYNC = Object.freeze({
   url: 'https://tmubzjoozqrkszrailbc.supabase.co',
   publishableKey: 'sb_publishable_QNgAauN2-w67v8iSaXlVqA_FpDupgBI',
   enabled: true,
-  beta: false
+  beta: false,
+  // Guard de revisiones instalado y verificado en Supabase (20261221172940).
+  revisionGuard: 'v1'
 });

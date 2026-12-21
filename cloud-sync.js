@@ -87,6 +87,28 @@ export async function mergeCloud(base,local,remote,{prefer=null}={}){
 }
 export const manifestEqual=(a,b)=>canonical(a)===canonical(b);
 
+// Fast path: if the remote version is exactly the last confirmed common revision,
+// every remote hash equals the common base. The normal three-way merge would
+// select the local record (including deletions) for every key. The server still
+// checks revision + generation atomically on write; no speculative local apply.
+// Only use with validated cloudCapture() and no unresolved conflict/recovery.
+export function knownCloudMerge(previous,available,before,{blocked=false}={}){
+  if(blocked||!previous||!available||!Number.isSafeInteger(previous.revision)||previous.revision<1||
+    previous.revision!==available.revision||!uid.test(previous.generation||'')||previous.generation!==available.generation)return null;
+  const base=previous.manifest, local=before?.manifest, snapshot=before?.snapshot;
+  const manifestValid=m=>m&&typeof m==='object'&&!Array.isArray(m)&&Object.values(m).every(v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v));
+  if(!manifestValid(base)||!manifestValid(local)||!snapshot)return null;
+  // Duplicate calibration keys would normally be collapsed by mergeCloud.
+  // Never bypass it if the captured snapshot is not in one-to-one correspondence.
+  const keys=entries(snapshot);
+  const count=snapshot.routes.length+snapshot.plans.length+snapshot.reports.length+snapshot.calibration.length;
+  if(keys.size!==count||keys.size!==Object.keys(local).length||[...keys.keys()].some(k=>!Object.hasOwn(local,k)))return null;
+  // A validated snapshot includes all referenced Analytics plans.
+  const planIds=new Set(snapshot.plans.map(p=>p.id));
+  if(snapshot.reports.some(r=>!planIds.has(r.planId)))return null;
+  return {snapshot,conflicts:[],localManifest:local,remoteManifest:base,manifest:local};
+}
+
 export class CloudChanged extends Error{constructor(){super('La copia ha cambiado en otro dispositivo. Vuelve a sincronizar.');this.name='CloudChanged';}}
 export class CloudAuth extends Error{constructor(){super('La sesión ha caducado. Identifícate de nuevo.');this.name='CloudAuth';}}
 /** REST sin SDK ni dependencias de red adicionales. Solo se admite la clave pública. */

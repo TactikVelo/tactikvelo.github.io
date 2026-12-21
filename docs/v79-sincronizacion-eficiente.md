@@ -1,0 +1,13 @@
+# v79 · Sincronización eficiente (fase 1)
+## Objetivo
+Cuando un dispositivo modifica una biblioteca sobre la última revisión remota confirmada, evitar descargar la instantánea completa antes de subir la versión local. Si la revisión o generación difiere, o existe conflicto/recuperación pendiente, se conserva la combinación de tres vías y la descarga de la copia remota. El RPC v2 sigue verificando la revisión y generación de manera atómica; no se altera el formato de copia ni la cuota.
+Con una biblioteca de prueba de 38,33 MiB, una edición local puede evitar descargar aproximadamente ese volumen de datos **sin compresión**; la subida completa sigue siendo necesaria. No constituye una medición de tráfico facturado ni una ganancia para todos los casos.
+
+## Seguridad y activación
+El guard de revisión se instaló en Supabase como migración `20261221172940_tactikvelo_revision_guard`. Se comprobó primero con dos cuentas sintéticas y DDL dentro de una transacción revertida; se repitió la prueba del RPC v2, escritura directa con incremento, rechazo de revisiones repetidas y antiguas, aislamiento por RLS, generación y acceso anónimo después de aplicar la migración. Tras ambos ensayos quedaron cero cuentas ficticias y la copia real se conservó. El trigger está activo y RLS sigue habilitada. Asesor de rendimiento limpio; persiste el aviso anterior de protección de contraseñas filtradas (el acceso de la app usa OTP).
+La configuración activa `revisionGuard: 'v1'`. El primer ciclo de cada instalación realiza comparación completa antes de registrar la garantía; no confía en revisiones de antes del cambio. En caso de modificación simultánea, el RPC rechaza la revisión anterior y el siguiente ciclo vuelve a leer la nube. El algoritmo nunca aplica cambios remotos a la biblioteca local sin la comprobación previa/posterior de ésta.
+Si se necesitara desactivar el camino rápido, poner `revisionGuard: false` y mantener instalado el trigger; si se retira, utilizar un identificador nuevo al reactivarlo.
+La prueba SQL de integración se conserva en `supabase/tests/tactikvelo_revision_guard.sql`; solo ejecutar con datos ficticios y ROLLBACK. La propuesta anterior queda como antecedente. No se contrató ningún servicio ni cambió la cuota.
+
+## Fase 2 (no implementada)
+Enviar únicamente cambios por registro con un RPC v3 compatible con v2. Validar delta, referencia entre ruta+estrategia, planes e informes, límites de bytes y revisiones atómicas; proteger contra eliminaciones y conflictos, no debilitar RLS. Medir costes en entorno de ensayo y mantener fallback completo. La fase 1 reduce descargas, no las subidas.
