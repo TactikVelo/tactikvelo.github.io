@@ -4594,11 +4594,11 @@ function displaySave(){
   if(raceSnapshot?.transfer?.code)persistEvent(raceSnapshot);
   return store.set(DISPLAY_KEY,displayState);
 }
-const displayFieldLabels=['','PULSO · ppm','CADENCIA · rpm','VELOCIDAD · km/h','ALTITUD · m','RESTANTE · km','TRANSCURRIDO','T. EST. REST.'];
+const displayFieldLabels=['','PULSO · ppm','CADENCIA · rpm','VELOCIDAD · km/h','ALTITUD · m','RESTANTE · km','TRANSCURRIDO','T. EST. REST.','TOTAL · kJ'];
 function displayStudioHtml(){
   return `<section class="display-studio" aria-label="Display Studio">
     <h4>Display Studio</h4>
-    <strong>Pantalla completa</strong>
+    <strong>Race Original · Pantalla completa</strong>
     <div class="studio-options">
       <label>Perfil<select id="studio-slot">${Object.entries(displayNames).map(([k,v])=>`<option value="${k}" ${k===displaySlot?'selected':''}>${v}</option>`).join('')}</select></label>
       <label>Aspecto<select id="studio-theme"><option value="dark" ${displayPrefs.theme==='dark'?'selected':''}>Oscuro</option><option value="light" ${displayPrefs.theme==='light'?'selected':''}>Claro</option></select></label>
@@ -4641,7 +4641,7 @@ function racePreviewHtml(plan, d, delta) {
     return `<path d="M${pos-1.6} ${y} L${pos} ${Math.max(0,y-3)} L${pos+1.6} ${y} Z" fill="currentColor"/>`;
   }).join(''):'';
 
-  const metricValues=['','—','—','—','—',km(plan.distance-d),raceClock(ref.t+delta),raceClock(Math.max(0,plan.total-ref.t))];
+  const metricValues=['','—','—','—','—',km(plan.distance-d),raceClock(ref.t+delta),raceClock(Math.max(0,plan.total-ref.t)),'—'];
   const cues = ['F','W'].map(type=>nextDisplayCue(display.cues,type,d)).filter(Boolean);
   const turn = raceSnapshot.fit.navigation?.turns.find(t=>t.d>=d && t.d-d<=200);
   const strip = turn ? `<div class="studio-turn"><span>${turnLabels[turn.dir]}</span><b>${distanceText(turn.d-d)}</b></div>` : '';
@@ -4711,7 +4711,11 @@ function studioCodeHtml(){
   const {code,error}=raceSnapshot.transfer;
   if(!code)return `<p class="warn">${esc(error)} El código TV1 sigue disponible.</p>`;
   const format=code.slice(0,3);
-  return `${raceSnapshot.transfer.decoded?.mapFields&&!raceSnapshot.displayData.work?'<p class="warn">La banda personalizada requiere Race Display v52. Para v51 selecciona Banda clásica.</p>':''}<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
+  const prefs=raceSnapshot.transfer.decoded;
+  const notice=prefs?.work?'':prefs?.fields?.includes(8)
+    ? 'El total de kJ en Race Original requiere Race Display v52.1. Si usas una versión anterior, elige otro campo.'
+    : prefs?.mapFields?'La banda personalizada requiere Race Display v52. Para v51 selecciona Banda clásica.':'';
+  return `${notice?`<p class="warn">${notice}</p>`:''}<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
     <p id="studio-code-status" role="status" class="hint race-info" hidden></p>
     <details class="race-code-manual"><summary>Ver código ${format}</summary><label class="race-guide-code">Configuración TD1 / TD2 / TD3<textarea id="studio-code" rows="3" readonly>${esc(code)}</textarea></label></details>`;
 }

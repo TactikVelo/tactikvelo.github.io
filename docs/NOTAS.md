@@ -550,6 +550,7 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Dos campos opcionales en pantalla completa, sin duplicar la distancia restante. Tres posiciones independientes para el mapa y vistas previas con el plan activo.
 - Trabajo mecánico simulado en la web y medido con potenciómetro en la banda v52. La banda clásica conserva los códigos anteriores.
 - [Configuración y compatibilidad](../garmin/race-display/CAMBIOS-v52.md).
+- Race Display v52.1 permite seleccionar el trabajo acumulado en cualquiera de los dos campos de Race Original. Conserva los ajustes de mapa y las configuraciones guardadas.
 
 ## v63 · Estrategia por kJ y Race Display v53
 
