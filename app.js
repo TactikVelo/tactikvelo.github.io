@@ -4,7 +4,7 @@ import { precisionStudy, precisionColors, precisionCalibration, precisionTimelin
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
 import { scheduleFuel } from './work-fuel.js';
 import { strategyFor, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
-import { savedRace, storeRace, removeRace, courseStops } from './race-event.js';
+import { savedRace, storeRace, createRace, removeRace, courseStops } from './race-event.js';
 import { openRaceMobile } from './race-mobile.js';
 import { showRaceSimulator } from './race-simulator.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON, plannerCoursePoints, confirmedTurn } from './fit.js';
@@ -24,7 +24,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v69';
+const APP_VERSION = 'v70';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -187,7 +187,7 @@ function exportSettings(saved) {
   }
   return exp;
 }
-const S = {
+const initialRouteState=()=>({
   id: null, name: '', raw: null, reversed: false, track: null, climbs: [], samples: [], tl: null, etas: [], along: null,
   surf: null, sLoading: false, sErr: '', sProg: '',
   eleSrc: 'file', dem: null, demLoading: false, demErr: '', fountains: null, fLoading: false, fErr: '', services: null, svLoading: false, svErr: '', svProg: '', svKind: 'todos', svQ: '', showServ: false,
@@ -203,7 +203,8 @@ const S = {
   charts: ['viento', 'temp', 'lluvia'], tCursor: null,
   profAxis: 'km', showFont: true, showKm: false, zoomOn: false, zoomW: 5, zoomLock: null,
   mapFood: true, mapWps: true, mapClimbs: true, mapArrows: true, windAnim: false, open: {},
-};
+});
+let S=initialRouteState();
 let meMarker = null;
 let map = null, mapLayer = null, arrowLayer = null, wallLayer = null, kmLayer = null, dirLayer = null, cursorMarker = null, fitted = false;
 
@@ -238,7 +239,7 @@ async function libraryInit(){
     LIB_READY=true;
   }catch{LIB_READY=false;}finally{
     LIB_LOADING=false;
-    if(dialog.open&&dialog.querySelector('.library-dlg'))document.getElementById('library-list').innerHTML=libraryListHtml();
+    if(dialog.open&&dialog.querySelector('.library-dlg'))refreshLibraryList();
     else if(!S.track&&!dialog.open)renderHome();
   }
 }
@@ -1210,12 +1211,17 @@ function persistEvent(snap){
     if(pairedSnapshot===snap)raceStorageNotice('No se pudo guardar en este dispositivo. Conserva los códigos antes de cerrar.');
   });
 }
+function readRaceScreen(screen){
+  const stored=store.get(DISPLAY_KEY,{});
+  const state=stored&&typeof stored==='object'?stored:{};
+  if(screen)state.terrain=screen.terrain;
+  const key=screen?.slot||state.slot;
+  const slot=Object.hasOwn(displayNames,key)?key:'race';
+  const prefs=normalizeDisplay(screen?.prefs||state.profiles?.[slot]||DISPLAY_PRESETS[slot]||DISPLAY_PRESETS.race);
+  return {state,slot,prefs};
+}
 function useRaceScreen(screen){
-  displayState=store.get(DISPLAY_KEY,{})||{};
-  if(screen)displayState.terrain=screen.terrain;
-  const slot=screen?.slot||displayState.slot;
-  displaySlot=Object.hasOwn(displayNames,slot)?slot:'race';
-  displayPrefs=normalizeDisplay(screen?.prefs||displayState.profiles?.[displaySlot]||DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);
+  ({state:displayState,slot:displaySlot,prefs:displayPrefs}=readRaceScreen(screen));
 }
 async function loadRacePair(id) {
   if(!dbAvailable()||(!LIB_LOADING&&!LIB_READY))return {saved:null,readError:true};
@@ -1574,15 +1580,7 @@ async function readFile(file) {
     }
   } catch (e) { toast(`No se ha podido leer el archivo: ${e.message}`, true); }
 }
-function openRoute(name, points, settings = null, {preserveStart=false,raceView=false}={}) {
-  if(SYNC.applying){toast('Guardando cambios sincronizados. Vuelve a abrir la ruta.');return;}
-  if(points.length>60000)throw Error('El track supera 60.000 puntos. Reduce el tamaño del archivo conservando los giros y vuelve a importarlo.');
-  if (S.id && S.track) saveLast();
-  ++raceLoad;
-  S.raceView=raceView; S.raceReadError=false; raceSnapshot=null; pairedSnapshot=null; raceWriteError='';
-  SMART_UNDO = null;
-  ROUTE_CTL.abort(); ROUTE_CTL = new AbortController(); // las consultas de la ruta anterior se cancelan
-  WEEK.loading = false; WEEK.err = '';
+function loadRouteInputs(name,points,settings,preserveStart,raceView) {
   const pts = Array.isArray(points[0]) ? points : points.map(p=>[p.lat,p.lon,p.ele??null]);
   const id = settings?.id || `r${Date.now().toString(36)}`;
   Object.assign(S, { id, name, raw: pts, exp: exportSettings(settings?.exp), simpCache: null,
@@ -1602,13 +1600,165 @@ function openRoute(name, points, settings = null, {preserveStart=false,raceView=
   }
   S.newWorkRoute=S.firstWorkChoice=!settings;
   if (S.newWorkRoute) applyWorkPreference();
-  saveRecent(id, name, pts, S.dem);
+}
+function openRoute(name, points, settings = null, {preserveStart=false,raceView=false}={}) {
+  if(SYNC.applying){toast('Guardando cambios sincronizados. Vuelve a abrir la ruta.');return;}
+  if(points.length>60000)throw Error('El track supera 60.000 puntos. Reduce el tamaño del archivo conservando los giros y vuelve a importarlo.');
+  if (S.id && S.track) saveLast();
+  ++raceLoad;
+  S.raceView=raceView; S.raceReadError=false; raceSnapshot=null; pairedSnapshot=null; raceWriteError='';
+  SMART_UNDO = null;
+  ROUTE_CTL.abort(); ROUTE_CTL = new AbortController(); // las consultas de la ruta anterior se cancelan
+  WEEK.loading = false; WEEK.err = '';
+  loadRouteInputs(name,points,settings,preserveStart,raceView);
+  saveRecent(S.id,name,S.raw,S.dem);
   fitted = false;
   build();
   // sin altitud en el archivo: se usa la del terreno
   if (!S.track.hasEle) { S.eleSrc = 'dem'; if (!S.dem) fetchDem(); else build(); }
   if (S.eleSrc === 'dem' && S.dem) build();
   render(); fetchWeather();
+}
+// Los códigos se cargan antes del toque. En móvil el portapapeles necesita
+// el gesto original, sin esperar una lectura de IndexedDB dentro del clic.
+const libraryCodes=new WeakMap();
+let libraryObserver;
+function refreshLibraryList(){
+  const list=document.getElementById('library-list');
+  libraryObserver?.disconnect();
+  list.innerHTML=libraryListHtml();
+  if(LIB_LOADING||!LIB_READY)return;
+  // Leer solo las preparaciones cercanas. Cada registro incluye un FIT y el
+  // recorrido completo, pero la fila conserva únicamente sus dos cadenas.
+  if(typeof IntersectionObserver==='function'){
+    libraryObserver=new IntersectionObserver((entries,observer)=>{
+      for(const entry of entries)if(entry.isIntersecting){
+        observer.unobserve(entry.target);
+        void loadLibraryCodes(entry.target.querySelector('[data-lib-route]'));
+      }
+    },{root:dialog,rootMargin:'500px 0px'});
+  }
+  for(const box of list.querySelectorAll('[data-lib-route]')){
+    if(libraryObserver)libraryObserver.observe(box.parentElement);
+    else void loadLibraryCodes(box);
+  }
+}
+function currentLibraryRow(box){
+  return dialog.open && box?.isConnected && !SYNC.applying && !LIB_REMOVED.has(box.dataset.libRoute);
+}
+function showLibraryCodes(box,snap){
+  const {plan,route,transfer}=snap;
+  if(snap.routeId!==box.dataset.libRoute)throw Error('Ruta distinta');
+  libraryCodes.set(box,{plan:plan.code,display:transfer.code});
+  box.hidden=false;
+  const time=Number.isFinite(route.start)?' · '+hm(route.start):'';
+  const settings=recentPlan(snap.routeId);
+  const changed=settings&&((settings.start&&settings.start!==route.start)||
+    (settings.exp?.reference&&settings.exp.reference!==raceMode(plan))||!!settings.reversed!==!!route.reversed);
+  box.innerHTML=`<small class="library-code-meta">Garmin · TV${esc(plan.id)} · ${esc(referenceLabel(raceMode(plan)))}${time}</small>
+    ${changed?'<small class="library-code-diff">Planner ha cambiado. Se copian los códigos guardados.</small>':''}
+    <div class="library-code-buttons">
+      <button class="btn small" data-act="lib-copy-plan" title="Casilla 1 · Código del plan">Copiar plan</button>
+      <button class="btn small" data-act="lib-copy-display" title="Casilla 2 · Configuración de pantalla">Copiar pantalla</button>
+    </div>
+    <small data-lib-copy-status role="status" hidden></small>`;
+}
+async function loadLibraryCodes(box){
+  if(!currentLibraryRow(box))return;
+  const id=box.dataset.libRoute;
+  try{
+    const saved=await savedRace(id);
+    if(!currentLibraryRow(box))return;
+    if(saved)return showLibraryCodes(box,saved);
+    if(recentPlan(id)?.stage!=='plan')return;
+    box.hidden=false;
+    box.innerHTML='<button class="btn small" data-act="lib-prepare">Preparar códigos Garmin</button>';
+  }catch{
+    if(currentLibraryRow(box)){
+      box.hidden=false;
+      box.textContent='No se han podido leer los códigos guardados. Revisa Race Display.';
+    }
+  }
+}
+// Solo para la primera preparación solicitada expresamente. Reutiliza el
+// cálculo del Planner con ajustes clonados, sin abrir la ruta, mover su fecha
+// ni guardar cambios en la estrategia activa. Este bloque es síncrono.
+function firstLibraryRace(route,settings){
+  if(route.pts.length>60000)throw Error('El recorrido requiere revisión.');
+  const active=S, memo=precisionMemo, key=BKEY, why=BWHY;
+  try{
+    S=initialRouteState();
+    S.raceView=true;
+    BKEY=BWHY=null;
+    loadRouteInputs(route.name,route.pts,{...structuredClone(settings),id:route.id,dem:route.dem},true,true);
+    build();
+    if(!S.track.hasEle&&S.dem){S.eleSrc='dem';build();}
+    const wxKey=wxKeyNow(), wx=savedWx(wxKey);
+    if(wx){S.wx=wx.json;S.wxKey=wxKey;S.wxStale=wx.at;retime();}
+    settleRefills();
+    const {state,slot,prefs}=readRaceScreen(), terrain=state.terrain!==false;
+    const snap=buildRacePair(plannerRaceMode(),terrain);
+    snap.transfer=studioTransfer(snap,prefs);
+    snap.route=eventRoute(snap);
+    snap.screen={slot,prefs,terrain};
+    snap.checks=[false,false,false];
+    return snap;
+  }finally{
+    S=active;precisionMemo=memo;BKEY=key;BWHY=why;
+  }
+}
+async function prepareLibraryCodes(button){
+  const box=button.closest('[data-lib-route]');
+  if(!currentLibraryRow(box)||button.disabled)return;
+  const id=box.dataset.libRoute;
+  button.disabled=true;
+  button.textContent='Preparando…';
+  try{
+    // Otra pestaña puede haber preparado la ruta desde que se abrió la lista.
+    const previous=await savedRace(id);
+    if(!currentLibraryRow(box))return;
+    if(previous)return showLibraryCodes(box,previous);
+    const route=libraryRoutes().find(r=>r.id===id), settings=recentPlan(id);
+    if(!route||settings?.stage!=='plan')throw Error('Falta el plan');
+    const snap=firstLibraryRace(route,settings);
+    await createRace(snap);
+    if(currentLibraryRow(box)){
+      showLibraryCodes(box,snap);
+      box.querySelector('button').focus({preventScroll:true});
+    }
+  }catch(error){
+    if(!currentLibraryRow(box))return;
+    if(error.name==='ConstraintError')return loadLibraryCodes(box);
+    box.textContent='No se han podido preparar los códigos. Revisa esta ruta en Race Display.';
+  }
+}
+async function copyLibraryCode(button,isPlan){
+  const box=button.closest('[data-lib-route]');
+  const pair=libraryCodes.get(box);
+  if(!pair||!currentLibraryRow(box))return;
+  const code=isPlan?pair.plan:pair.display;
+  const target=isPlan?'1 · Plan':'2 · Pantalla';
+  const request=++raceCopyRequest;
+  const current=()=>request===raceCopyRequest&&currentLibraryRow(box);
+  const status=box.querySelector('[data-lib-copy-status]');
+  dialog.querySelectorAll('[data-lib-copy-status]').forEach(el=>el.hidden=true);
+  dialog.querySelectorAll('.library-codes textarea').forEach(el=>el.remove());
+  try{
+    await navigator.clipboard.writeText(code);
+    if(!current())return;
+    status.textContent=`${code.slice(0,3)} copiado · Casilla ${target}`;
+  }catch{
+    if(!current())return;
+    status.textContent='Copia el texto seleccionado · Casilla '+target;
+    const field=document.createElement('textarea');
+    field.readOnly=true;
+    field.value=code;
+    field.setAttribute('aria-label','Código para la casilla '+target);
+    box.append(field);
+    field.focus();
+    field.select();
+  }
+  status.hidden=false;
 }
 function libraryListHtml(){
   const plans=libraryRoutes(),filter=LIB_FILTER,q=LIB_QUERY.toLocaleLowerCase('es');
@@ -1620,6 +1770,7 @@ function libraryListHtml(){
     (LIB_LOADING?'<p class="hint" role="status">Cargando biblioteca local…</p>':!LIB_READY||LIB_UNSAVED?'<p class="warn">No se ha podido confirmar toda la biblioteca local. Exporta una copia antes de cerrar.</p>':'');
   return count+(list.length?`<ul class="mini-list recent-list">${list.map(r=>`<li><div class="recent-info"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}${Number.isFinite(recentPlan(r.id)?.workKj)?' · '+int(recentPlan(r.id).workKj)+' kJ':''}${r.favorite?' · Favorita':''}${r.status?' · '+esc(r.status):''}</small></div>
     <button class="btn small recent-open" data-act="open-rec" data-id="${esc(r.id)}">Abrir</button><button class="iconbtn recent-remove" data-act="del-rec" data-id="${esc(r.id)}" aria-label="Quitar ${esc(r.name)}" title="Quitar ruta">${ic('close')}</button>
+    <section class="library-codes" data-lib-route="${esc(r.id)}" hidden></section>
     <details class="library-tools"><summary>Opciones</summary><div class="library-actions"><button class="btn small" data-act="lib-favorite" data-id="${esc(r.id)}" aria-pressed="${!!r.favorite}">${r.favorite?'Favorita':'Marcar favorita'}</button><button class="btn small" data-act="lib-duplicate" data-id="${esc(r.id)}">Duplicar</button><button class="btn small" data-act="lib-rename" data-id="${esc(r.id)}">Renombrar</button><select data-lib-status="${esc(r.id)}" aria-label="Estado de la ruta">${[['pendiente','Pendiente'],['competicion','Competición'],['realizada','Realizada']].map(([k,l])=>`<option value="${k}" ${(r.status||'pendiente')===k?'selected':''}>${l}</option>`).join('')}</select></div></details></li>`).join('')}</ul>` : '<p class="muted">'+(plans.length?'No hay rutas que coincidan.':'Aún no has planificado ninguna ruta en este dispositivo.')+'</p>');
 }
 async function exportBackup(){
@@ -1658,8 +1809,9 @@ function showRecent(){
   const backupOpen=!!dialog.querySelector('.library-backup[open]');
   dialog.innerHTML=`<div class="dlg library-dlg"><h3>Mis rutas <button class="linkbtn" data-act="close">Cerrar</button></h3>
     <div class="library-toolbar"><input type="search" id="lib-search" placeholder="Buscar ruta" aria-label="Buscar ruta" value="${esc(LIB_QUERY)}"><select id="lib-filter" aria-label="Filtrar rutas">${[['todas','Todas'],['favoritas','Favoritas'],['proximas','Próximas'],['competicion','Competiciones'],['realizada','Realizadas']].map(([k,l])=>`<option value="${k}" ${LIB_FILTER===k?'selected':''}>${l}</option>`).join('')}</select></div>
-    <div id="library-list">${libraryListHtml()}</div>
+    <div id="library-list"></div>
     <details class="library-backup"><summary>Copia y recuperación</summary><p class="hint">Guarda una copia privada o recupérala en otro dispositivo. No se envía a ningún servidor.</p><div class="library-actions"><button class="btn small" data-act="backup-export">Exportar copia</button><button class="btn small" data-act="backup-import">Importar copia</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div></details>${cloudLibraryEntry()}</div>`;
+  refreshLibraryList();
   for(const el of dialog.querySelectorAll('.library-tools'))if(openIds.includes(el.querySelector('[data-act="lib-favorite"]').dataset.id))el.open=true;
   if(backupOpen)dialog.querySelector('.library-backup').open=true;
   if(!dialog.open)dialog.showModal();
@@ -2019,15 +2171,18 @@ function renderPlan() {
   fetchFountains(false, sig).then(() => { if (!sig.aborted) { fetchSurface(false, sig); fetchServices(false, sig); } }); // firme y servicios a la vez
 }
 
-function update() {
-  if (!S.track) return;
-  ensureMud();
+function settleRefills() {
   // Acotar las iteraciones: al cambiar los bidones pueden cambiar los rellenos y viceversa.
   for (let i=0;i<3;i++) {
     syncBottles();
     if (!S.tlBase || JSON.stringify(refillStopList()) === S.stopsKey) break;
     retime();
   }
+}
+function update() {
+  if (!S.track) return;
+  ensureMud();
+  settleRefills();
   saveLast();
   if (BEST.open && dialog.open) renderBest();
   refreshRaceStatus();
@@ -4776,10 +4931,7 @@ function analyticsSavePicker(){
 let raceSnapshot = null, pairedSnapshot = null;
 const DISPLAY_KEY='tv-display-studio-v1';
 const displayNames={race:'Race',mtb:'MTB',road:'Road',endurance:'Endurance',personal1:'Personal 1',personal2:'Personal 2',personal3:'Personal 3'};
-let displayState=store.get(DISPLAY_KEY,{});
-if(!displayState||typeof displayState!=='object')displayState={};
-let displaySlot=Object.hasOwn(displayNames,displayState.slot)?displayState.slot:'race';
-let displayPrefs=normalizeDisplay(displayState.profiles?.[displaySlot]||DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);
+let {state:displayState,slot:displaySlot,prefs:displayPrefs}=readRaceScreen();
 function displaySave(){
   displayState={...displayState,slot:displaySlot,profiles:{...displayState.profiles,[displaySlot]:displayPrefs}};
   if(raceSnapshot?.transfer?.code)persistEvent(raceSnapshot);
@@ -4898,16 +5050,18 @@ function currentDisplayData(plan){
   ]:[];
   return {profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
 }
+function studioTransfer({plan,displayData,useTerrain},prefs=displayPrefs) {
+  const newView=prefs.layout==='kj'||prefs.autoClimb;
+  const work=displayData.work||(newView?displayData.viewWork:null);
+  const ranges=displayData.climbRanges||[];
+  const code=useTerrain?encodeTerrainDisplay(plan,prefs,displayData.profile,displayData.cues,displayData.terrain,work,ranges):encodeDisplay(plan,prefs,displayData.profile,displayData.cues,work,ranges);
+  return {code,decoded:decodeDisplay(code,plan)};
+}
 function prepareStudioTransfer(){
-  const {plan,displayData,useTerrain}=raceSnapshot;
   try{
-    const newView=displayPrefs.layout==='kj'||displayPrefs.autoClimb;
-    const work=displayData.work||(newView?displayData.viewWork:null);
-    const ranges=displayData.climbRanges||[];
-    const code=useTerrain?encodeTerrainDisplay(plan,displayPrefs,displayData.profile,displayData.cues,displayData.terrain,work,ranges):encodeDisplay(plan,displayPrefs,displayData.profile,displayData.cues,work,ranges);
-    if(raceSnapshot.transfer?.code && raceSnapshot.transfer.code!==code && raceSnapshot.checks)raceSnapshot.checks[1]=false;
-    const decoded=decodeDisplay(code,plan);
-    raceSnapshot.transfer={code,decoded};
+    const transfer=studioTransfer(raceSnapshot);
+    if(raceSnapshot.transfer?.code && raceSnapshot.transfer.code!==transfer.code && raceSnapshot.checks)raceSnapshot.checks[1]=false;
+    raceSnapshot.transfer=transfer;
     if(!raceSnapshot.route)persistEvent(raceSnapshot);
   }catch(e){
     raceSnapshot.transfer={error:e.message};
@@ -5097,6 +5251,9 @@ function setRaceReference(mode) {
 }
 function defaultRaceMode() {
   if(pairedSnapshot?.routeId===S.id)return raceMode(pairedSnapshot.plan);
+  return plannerRaceMode();
+}
+function plannerRaceMode(){
   return S.exp.reference||(FIT_VP==='slow'&&S.tlSlow?'slow':'central');
 }
 function openSharedRace(open) {
@@ -5109,11 +5266,14 @@ function openSharedRace(open) {
 }
 function prepareRacePair(mode, regenerate=false) {
   if(!regenerate && pairedSnapshot?.routeId===S.id && raceMode(pairedSnapshot.plan)===mode)return pairedSnapshot;
+  pairedSnapshot=buildRacePair(mode);
+  return pairedSnapshot;
+}
+function buildRacePair(mode,includeTerrain=displayState.terrain!==false) {
   const tl=requireTimeline(mode);
   const plan=raceForMode(mode,tl),displayData=currentDisplayData(plan),fit=exportFIT(mode,plan.id,displayData.work);
   let analytics=null;try{analytics=analyticsPlan(mode,'race',plan.id);}catch(e){toast('No se pudo preparar la referencia de Analytics.',true);}
-  pairedSnapshot={routeId:S.id,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(displayState.terrain!==false&&displayData.terrain)};
-  return pairedSnapshot;
+  return {routeId:S.id,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(includeTerrain&&displayData.terrain)};
 }
 function prepareRaceScreen(mode,regenerate=false) {
   raceSnapshot=prepareRacePair(mode,regenerate);
@@ -6363,7 +6523,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ' ' && e.target.classList?.contains('layersbtn')) { e.preventDefault(); e.target.click(); }
 });
 window.addEventListener('resize', () => { if (menuOpen()) closeMenu(); });
-dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null; START_PICK = null; if (!dialog.open) {raceSnapshot=null;++raceLoad;if(S.raceView&&S.track){dialog.innerHTML='';returnHome();}} });
+dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null; START_PICK = null; if (!dialog.open) {libraryObserver?.disconnect();raceSnapshot=null;++raceLoad;if(S.raceView&&S.track){dialog.innerHTML='';returnHome();}} });
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
   if (!k) return;
@@ -6435,6 +6595,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'install') installApp();
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
   else if (act === 'recent') showRecent();
+  else if (act === 'lib-copy-plan' || act === 'lib-copy-display') await copyLibraryCode(b,act==='lib-copy-plan');
+  else if (act === 'lib-prepare') await prepareLibraryCodes(b);
   else if (act === 'hub-race' || act === 'hub-analytics') hubChoose(act === 'hub-race' ? 'race' : 'analytics');
   else if (act === 'rd-return')hubChoose('race');
   else if (act === 'hub-routes') hubChoose('race',true);
@@ -6838,7 +7000,7 @@ document.addEventListener('click', async (e) => {
 });
 
 document.addEventListener('change', (e) => {
-  if(e.target.id==='lib-filter'){LIB_FILTER=e.target.value;document.getElementById('library-list').innerHTML=libraryListHtml();return;}
+  if(e.target.id==='lib-filter'){LIB_FILTER=e.target.value;refreshLibraryList();return;}
   if(e.target.dataset.libStatus){libraryMeta(e.target.dataset.libStatus,{status:e.target.value});showRecent();return;}
   if(e.target.id==='backup-file'){const file=e.target.files?.[0];e.target.value='';if(file)void importBackup(file);return;}
 
@@ -7055,7 +7217,7 @@ document.addEventListener('change', (e) => {
   else if (t.id === 'chart-add' && t.value) { S.charts.push(t.value); saveLast(); renderCharts(); }
 });
 document.addEventListener('input', (e) => {
-  if(e.target.id==='lib-search'){LIB_QUERY=e.target.value;document.getElementById('library-list').innerHTML=libraryListHtml();return;}
+  if(e.target.id==='lib-search'){LIB_QUERY=e.target.value;refreshLibraryList();return;}
   if (['race-pos','race-delay'].includes(e.target.id)) updateRacePreview();
   else if (e.target.id === 'expname') { S.exp.name = e.target.value; saveLast(); }
   else if (e.target.id === 'servq') { // el filtro solo oculta filas: no se rehace la lista para no perder el foco del teclado
