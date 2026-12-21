@@ -76,7 +76,7 @@ try {
     assert.equal(await recList.locator('li').count(),4);
     const recLayout=await recList.evaluate(list=>[...list.children].map(li=>{
       const rect=sel=>li.querySelector(sel).getBoundingClientRect();
-      const info=rect('.recent-info'), open=rect('.recent-open'), remove=rect('.recent-remove'), row=li.getBoundingClientRect();
+      const info=rect('.recent-info'), open=rect('.library-share-btn'), remove=rect('.library-more'), row=li.getBoundingClientRect();
       return {open:open.x,remove:remove.x,center:Math.abs(open.y+open.height/2-remove.y-remove.height/2),width:remove.width,touch:Math.min(open.height,remove.height),fits:info.right<=open.left+1&&open.right<=remove.left+1&&remove.right<=row.right+1&&li.scrollWidth<=li.clientWidth+1};
     }));
     assert.ok(recLayout.every(row=>Math.abs(row.open-recLayout[0].open)<=1&&Math.abs(row.remove-recLayout[0].remove)<=1&&row.center<=1&&row.width>=44&&row.touch>=44&&row.fits),'Recientes alineados sin desbordamiento a '+width+'px');
@@ -900,7 +900,9 @@ try {
   await bike.locator('#dialog [data-act="close"]').click();
   await bike.locator('#homebtn').click();
   await bike.locator('[data-act="recent"]').click();
-  await bike.locator('#dialog [data-act="del-rec"]').first().click();
+  await bike.locator('#dialog [data-act="lib-options"]').first().click();
+  bike.once('dialog',d=>d.accept());
+  await bike.locator('#dialog [data-act="lib-delete"]').first().click();
   await bike.locator('#dialog [data-act="close"]').click();
   assert.equal(await bike.locator('.welcome [data-act="resume"]').count(),0);
   assert.ok(await bike.locator('.hub-modules [data-act="file"]').isVisible());
@@ -932,12 +934,12 @@ try {
   await src.locator('#homebtn').click();
   await src.locator('[data-act="recent"]').click();
   const library=src.locator('#dialog .library-dlg');
-  await library.locator('.library-tools summary').first().click();
+  await library.locator('[data-act="lib-options"]').first().click();
   await library.locator('[data-act="lib-favorite"]').first().click();
   await library.locator('#lib-filter').selectOption('favoritas');
   assert.equal(await library.locator('.recent-list > li').count(),1);
   await library.locator('#lib-filter').selectOption('todas');
-  await library.locator('.library-tools summary').first().click();
+  if(!await library.locator('[data-act="lib-duplicate"]').first().isVisible())await library.locator('[data-act="lib-options"]').first().click();
   await library.locator('[data-act="lib-duplicate"]').first().click();
   await src.waitForFunction(()=>document.querySelectorAll('#dialog .recent-list > li').length===2);
   await library.locator('#lib-search').fill('copia');
@@ -1060,7 +1062,7 @@ try {
   assert.equal(cloudRow.revision,1);
   async function rename(p){
     await p.locator('#dialog [data-act="recent"]').click();
-    await p.locator('#dialog .library-tools summary').first().click();
+    await p.locator('#dialog [data-act="lib-options"]').first().click();
     await p.locator('#dialog [data-act="lib-rename"]').first().click();
     await p.locator('#dialog [data-act="cloud-open"]').click();
   }
