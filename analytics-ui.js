@@ -277,7 +277,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       ${Object.entries(current.terrain).map(([k,f])=>`<p class="hint">${esc(k)} · factor específico <b class="num">${f.toFixed(3)}</b></p>`).join('')}
       <h3>Motor 2.0 · validación cronológica</h3>
       <p class="hint">Cada prueba utiliza solo actividades anteriores. El ajuste experimental no modifica las referencias guardadas.</p>
-      ${[['General',validation.global],...Object.entries(validation.terrain)].map(([k,v])=>`<p class="hint"><b>${esc(k)}</b> · ${v.n} muestras · ${v.evaluated?`${v.evaluated} pruebas · error mediano ${Math.round(v.before*100)} % → ${Math.round(v.after*100)} % · ${v.validated?'mejora observada':'sin mejora'}`:'faltan muestras (mínimo 4)'}</p>`).join('')}
+      ${[['General',validation.global],...Object.entries(validation.terrain)].map(([k,v])=>`<p class="hint"><b>${esc(k)}</b> · ${v.n} muestras · ${v.evaluated?`${v.evaluated} pruebas · error mediano frente a ausencia de ajuste ${Math.round(v.before*100)} % → ${Math.round(v.after*100)} % · ${v.validated?'mejora observada':'sin mejora'}`:'faltan muestras (mínimo 4)'}</p>`).join('')}
       </section><section class="an-card"><h3>Valorar esta salida</h3>
       <label class="check"><input type="checkbox" id="an-comparable" ${comparable?'checked':''}> Misma bici, ritmo y condiciones comparables</label><label class="check"><input type="checkbox" id="an-group" ${group?'checked':''}> Actividad en grupo</label>
       <p class="hint">${reason||'Factor previsto tras registrar · '+next.factor.toFixed(3)}</p>

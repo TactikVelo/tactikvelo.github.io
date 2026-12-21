@@ -1,6 +1,6 @@
 // Motor de diagnóstico separado de los horarios de logística y de los avisos.
 // Todos los tiempos están en ms, las distancias en m. No modifica ningún plan.
-import { timeAt, gradeAt, pointAt, powerFor, windingFactors } from './lib/track.js';
+import { timeAt, gradeAt, powerFor, windingFactors } from './lib/track.js';
 const finite=Number.isFinite;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const median=a=>{ const x=[...a].sort((a,b)=>a-b); return x.length?(x[Math.floor((x.length-1)/2)]+x[Math.ceil((x.length-1)/2)])/2:null; };
@@ -52,7 +52,7 @@ function surfaceCoverage(segs,a,b) {
   }
   const known=Object.values(length).reduce((x,y)=>x+y,0)/(b-a);
   const dominant=kinds.reduce((x,k)=>length[k]>length[x]?k:x,'carretera');
-  return {known,dominant:known>=.9&&length[dominant]/(b-a)>=.85?dominant:null,trail:length.sendero/(b-a)};
+  return {known,dominant:known>=.9&&length[dominant]/(b-a)>=.85?dominant:null,asphalt:length.carretera/(b-a)>.999,trail:length.sendero/(b-a)};
 }
 export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=false,noise=0,stale=false,confirmed=false,calibration,activeCalibration,physics={}}) {
   const total=points?.at(-1)?.d;
@@ -88,7 +88,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
       if(bend[j]<1)turnMs+=ms;
       // Nunca extrapolar el viento de un punto sobre senderos, descensos o
       // curvas; el resultado es una sensibilidad experimental en asfalto.
-      if(validWeather&&s.dominant==='carretera'&&hasEle&&bend[j]===1&&speed>0){
+      if(validWeather&&s.asphalt&&hasEle&&bend[j]===1&&speed>0){
         const g=gradeAt(points,(points[j].d+points[j+1].d)/2,100);
         const opts={mass:finite(physics.mass)?physics.mass:80,crr:finite(physics.crr)?physics.crr:.0045,cda:finite(physics.cda)?physics.cda:.32,rho:1.225};
         const head=w.rel.head*.7/3.6,cross=w.rel.cross*.7/3.6;
@@ -128,12 +128,12 @@ export function arrivalForecast(points,t,d,now,observations=[],fixedAt=now){
   let actual=0,expected=0,metres=0;
   for(let i=1;i<observations.length;i++){
     const a=observations[i-1],b=observations[i],dt=b.t-a.t,dd=b.d-a.d;
-    if(!(dt>0&&dt<=45000&&dd>10&&dd/dt<.035&&a.d>=0&&b.d<=total)||dw.some(s=>s.d>=a.d&&s.d<=b.d))continue;
+    if(!(a.t>=now-600000&&b.t<=now&&dt>0&&dt<=45000&&dd>10&&dd/dt<.035&&a.d>=0&&b.d<=total)||dw.some(s=>s.d>=a.d&&s.d<=b.d))continue;
     const p=timeAt(points,t,b.d)-timeAt(points,t,a.d);
     if(!(p>0))continue;
     actual+=dt;expected+=p;metres+=dd;
   }
-  const adapted=metres>=1000&&actual>=120000&&expected>0;
+  const adapted=metres>=1000&&actual>=120000&&expected>0&&now-observations.at(-1)?.t<=45000;
   const ratio=adapted?clamp(actual/expected,.85,1.25):1;
   const spread=adapted?.12:.20;
   const eta=now+stops+moving*ratio;

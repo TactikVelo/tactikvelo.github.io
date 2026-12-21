@@ -27,6 +27,8 @@ test('estudio por sectores acotado y sin modificar líneas de tiempo',()=>{
  assert.equal(r.sectors.at(-1).b,10000);assert.ok(r.sectors.every(q=>q.level==='media'));
  const missing=precisionStudy({points,tl,slow,surfaces:[],weather:[],hasEle:false,calibration});
  assert.ok(missing.sectors.every(q=>q.level==='baja'));assert.equal(missing.windMs,0);assert.equal(missing.physics,null);
+ const mixed=precisionStudy({points,tl,slow,surfaces:[{d0:0,d1:1800,cls:'carretera'}],weather,hasEle:true,confirmed:true,calibration});
+ assert.equal(mixed.physics,null,'No extrapolar asfalto conocido a una parte de sector sin confirmar');
 });
 test('ETA sin extrapolar paradas y sin señal caducada',()=>{
  const t=Object.assign(points.map(p=>p.d*1000+(p.d>4500?300000:0)),{dw:[{d:4500,ms:300000,j:45}]});
@@ -37,4 +39,5 @@ test('ETA sin extrapolar paradas y sin señal caducada',()=>{
  assert.equal(arrivalForecast(null,null,0,now),null);
  const paused=arrivalForecast(points,t,2000,now,[{d:2000,t:now-30000},{d:2000,t:now}]);
  assert.equal(paused.adapted,false);assert.equal(paused.eta,now+8300000);
+ assert.equal(arrivalForecast(points,t,2000,now+90000,observations).adapted,false);
 });
