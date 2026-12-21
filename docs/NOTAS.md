@@ -573,7 +573,12 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 - Race kJ utiliza la curva de trabajo si existe. La vista automática se activa solo en rangos de subida del plan y con la navegación válida. Muestra trabajo previsto hasta cima y datos de trabajo total y referencia, sin inferir trabajo de un tramo que no se haya medido.
 - El formato V conserva los códigos antiguos y requiere v54 cuando se usa. [Guía](../garmin/race-display/CAMBIOS-v54.md).
 
-## v66 · Coherencia de referencias y registros
+## v66 · Comparador de Race Display en la web
+
+- Cuatro vistas del recorrido en Display Studio y selector directo en el simulador: Race Original, Race kJ, Subida y Mapa. «Mi pantalla» respeta la selección enviada, incluida la subida automática.
+- Cambiar de vista conserva el instante, la reproducción y las muestras acumuladas. No modifica los códigos, los campos guardados ni el FIT. Las vistas forzadas de trabajo pueden mostrar estimaciones del Planner aunque no se hayan incorporado al código; en el Edge real se necesita el código correspondiente. Garmin sigue en v54.
+
+## v67 · Coherencia de referencias y registros
 
 - Planner, mapa y documentos de ruta muestran el horario conservador del plan logístico. GPX con horas guarda esa misma referencia en Analytics; FIT y Race Display conservan la referencia elegida para cada preparación. Las tomas fijas mantienen su posición, con las horas de la referencia correspondiente. La exportación desactivada de comida también se respeta en los avisos fijos TD.
 - El margen de trabajo de cada escenario usa su propio coste previsto de la última subida. No se modifican las cantidades ni el reparto nutricional.

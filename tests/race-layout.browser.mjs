@@ -27,11 +27,11 @@ try{
  const canvas=page.locator('canvas');
  const label=()=>canvas.getAttribute('aria-label');
  const code=prefs=>encodeTerrainDisplay(plan,prefs,profile,[],terrain,work,ranges);
- async function load(prefs,effort='plan'){
+ async function load(prefs,effort='plan',options={}){
    await page.evaluate(async opts=>{
      const {createEdge850}=await import('./lib/edge850-v50.js');
      window.edge=await createEdge850(document.querySelector('canvas'),opts);
-   },{planCode:plan.code,displayCode:code(prefs),navigation:{points,turns:[]},effort});
+   },{planCode:plan.code,displayCode:code(prefs),navigation:{points,turns:[]},effort,...options});
  }
  async function at(d,options={}){
    return page.evaluate(({d,options})=>window.edge.render(window.edge.arrivalAt(d),options),{d,options});
@@ -52,6 +52,16 @@ try{
  await at(500);assert.doesNotMatch(await label(),/SUBIDA AUTOMATICA/);
  const climb=await at(1500);assert.match(await label(),/SUBIDA AUTOMATICA/);
  assert.equal(climb.workKj,original.workKj);
+ const manualOriginal=await at(1500,{layout:'original'});
+ assert.doesNotMatch(await label(),/SUBIDA AUTOMATICA|RACE kJ/);
+ assert.equal(manualOriginal.workKj,climb.workKj);
+ const manualKj=await at(1500,{layout:'kj'});
+ assert.match(await label(),/RACE kJ/);
+ assert.deepEqual(manualKj,manualOriginal);
+ await at(1500);assert.match(await label(),/SUBIDA AUTOMATICA/);
+ await at(3500,{layout:'climb'});assert.match(await label(),/SUBIDA AUTOMATICA/);
+ assert.match(await label(),/CIMA kJ EST. --/);
+ await at(1500);
  if(process.env.STUDIO_SCREENSHOTS)await canvas.screenshot({path:process.env.STUDIO_SCREENSHOTS+'/subida.png'});
  const map=await at(1500,{map:true});assert.match(await label(),/ESQUEMA/);
  assert.equal(map.workKj,climb.workKj);
@@ -63,6 +73,17 @@ try{
  await at(1500);assert.match(await label(),/VS. PLAN kJ --/);
  assert.match(await label(),/kJ PARC. --/);
  await at(3500);assert.match(await label(),/RACE kJ/);
+ // Comparar sin K1 ni rangos en el código no crea una configuración nueva.
+ const classic=encodeTerrainDisplay(plan,{fields:[8,3]},profile,[],terrain,null);
+ await load({},'plan',{displayCode:classic,route:{points,work,hasEle:true,stops:[{kind:'climb',d:3000}]}});
+ await at(1500,{layout:'kj'});
+ assert.match(await label(),/PLAN kJ 60/);
+ await at(1500,{layout:'climb'});
+ assert.match(await label(),/CIMA kJ EST. 60/);
+ await at(1500);assert.doesNotMatch(await label(),/RACE kJ|SUBIDA AUTOMATICA/);
+ await load({},'plan',{displayCode:classic});
+ await at(1500,{layout:'kj'});assert.match(await label(),/VS. PLAN kJ --/);
+ await at(1500,{layout:'kj',signal:'lost'});assert.match(await label(),/SIN GPS/);
  assert.deepEqual(errors,[]);
  console.log('Race Original, Race kJ, entrada y salida de subida, mapa y sensor verificados');
 }finally{await browser.close();}
