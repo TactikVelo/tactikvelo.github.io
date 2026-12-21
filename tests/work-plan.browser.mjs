@@ -44,12 +44,13 @@ try {
     const heading = planner.locator(':scope > summary');
     assert.equal(await planner.evaluate(el=>el.open),false);
     assert.ok(await heading.isVisible());
-    assert.match(await heading.innerText(),/Estrategia por trabajo.*kJ\/km/s);
+    assert.match(await heading.textContent(),/kJ previstos.*Detalles/s);
     assert.equal(await planner.locator('.tv-work-stats').isVisible(),false);
     assert.ok(await heading.evaluate(el=>el.scrollWidth <= el.clientWidth + 1));
     await heading.click();
     assert.equal(await planner.evaluate(el=>el.open),true);
     assert.ok(await planner.locator('.tv-work-stats').isVisible());
+    assert.match(await planner.textContent(),/Estrategia por trabajo.*kJ\/km/s);
     await planner.getByText('Comparar ritmos').click();
     await planner.getByText('Trabajo por sectores',{exact:false}).click();
     await planner.locator('.tv-work-sector summary').first().click();

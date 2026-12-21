@@ -24,7 +24,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v68';
+const APP_VERSION = 'v69';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -349,7 +349,7 @@ const arrivalMax = () => {
 };
 const rangeText = () => S.timeRange ? 'Rango: '+clockDuration(S.timeRange.fastTotalMs, Math.floor)+' – '+clockDuration(S.timeRange.slowTotalMs, Math.ceil) : '';
 const durationSub = () => '<span class="num time-range">'+rangeText()+'</span>'+(S.timeRange?.stopMinutes > 0 ? '<span class="num time-range">Mov. '+clockDuration(S.timeRange.baseTimeSec*1000)+' + '+int(S.timeRange.stopMinutes)+' min</span>' : '');
-const conservativeNote = () => '<p class="hint conservative-note">Calculado sobre el escenario conservador (<span class="num">'+clockDuration(planTotal(), Math.ceil)+'</span>) para cubrir imprevistos en terreno desconocido.</p>';
+const conservativeNote = () => '<p class="hint conservative-note">Tiempo conservador · <span class="num">'+clockDuration(planTotal(), Math.ceil)+'</span></p>';
 /** Paradas de rellenar de ahora ([{ d, min }]): solo con el avituallamiento activo y `refillMin` > 0. Se calculan con el tiempo base. */
 const refillStopList = () => withBase(() => (S.feeding && S.pace.refillMin > 0 ? R.refillDwells(refillsNow().map((r) => r.d), dwellsNow(), S.pace.refillMin) : []));
 /** Aire de cada tramo (viento de cara y densidad) según la previsión a la hora de paso; solo si la previsión es de estos puntos y este día. */
@@ -544,7 +544,7 @@ function briefingHtml() {
   };
   return `<section class="briefing" aria-label="Inventario de salida"><div class="briefing-head"><h3>Inventario de salida</h3><span class="num" data-briefing-progress>${rows.filter(r=>st.done[r.id]).length}/${rows.length}</span></div>
     ${briefingTotalsHtml(inv)}
-    ${workSummary()}
+    ${workSummary(true)}
     ${S.climbs.length?'<b>Última subida</b>'+climbWork(S.climbs.at(-1)):''}
     ${group('bici','En la bici')}
     ${inv.pockets.map(pk=>group(pk.key,pk.label)).join('')}
@@ -1938,7 +1938,7 @@ function headHeight() {
 }
 /** Estado abierto de un plegable; las claves nuevas (resumen, mapa…) arrancan abiertas. */
 const isOpen = (k, def = false) => (S.open[k] === undefined ? def : !!S.open[k]);
-const verTxt = (k, def) => (isOpen(k, def) ? 'Cerrar' : 'Ver');
+const detailTab = '<span class="ver">Detalles</span>';
 const openProfile = () => { for (const id of ['sec-mapa', 'profbox']) { const d = document.getElementById(id); if (d && !d.open) d.open = true; } };
 const closeBtn = (k) => `<button type="button" class="linkbtn closesec" data-act="sec-close" data-k="${k}">Cerrar esta sección ↑</button>`;
 function renderPlan() {
@@ -1949,10 +1949,10 @@ function renderPlan() {
   if (map) { map.remove(); map = null; }
   main.innerHTML = `
     <div id="top"></div>
-    <details class="sec" id="sec-resumen" data-sec="resumen" ${isOpen('resumen', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">01</span><span class="sect"><b>Salida</b><small><span class="when-open">Hora, viento, temperatura, lluvia, luz y puertos</span><span class="when-closed" id="s1sum"></span></small></span><span class="ver">${verTxt('resumen', true)}</span></summary><div id="s1"></div></details>
-    <details class="sec" id="sec-mapa" data-sec="mapa" ${isOpen('mapa', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">02</span><span class="sect"><b>Mapa, perfil y subidas</b><small><span class="when-open">Colorea por viento, temperatura, firme o precisión</span><span class="when-closed" id="s2sum"></span></small></span><span class="ver">${verTxt('mapa', true)}</span></summary>
+    <details class="sec" id="sec-resumen" data-sec="resumen" ${isOpen('resumen', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">01</span><span class="sect"><b>Salida</b><small><span class="when-open">Hora, viento, temperatura, lluvia, luz y puertos</span><span class="when-closed" id="s1sum"></span></small></span>${detailTab}</summary><div id="s1"></div></details>
+    <details class="sec" id="sec-mapa" data-sec="mapa" ${isOpen('mapa', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">02</span><span class="sect"><b>Mapa, perfil y subidas</b><small><span class="when-open">Colorea por viento, temperatura, firme o precisión</span><span class="when-closed" id="s2sum"></span></small></span>${detailTab}</summary>
     <details class="card2 sub fsub" id="mapcard" data-sec="submapa" ${isOpen('submapa', true) ? 'open' : ''}>
-      <summary class="subhead"><h3>El mapa<small class="fsum" id="mapsum"></small></h3><span class="ver">${verTxt('submapa', true)}</span></summary>
+      <summary class="subhead"><h3>El mapa<small class="fsum" id="mapsum"></small></h3>${detailTab}</summary>
       <div class="subbody">
       <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['track', 'Track'], ['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme'], ['precision', 'Precisión']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
       <div id="legend" class="legend"></div>
@@ -1964,7 +1964,7 @@ function renderPlan() {
       </div>
     </details>
     <details class="card2 sub fsub" id="profbox" data-sec="subperfil" ${isOpen('subperfil', true) ? 'open' : ''}>
-      <summary class="subhead"><h3>El perfil<small class="fsum" id="profsum"></small></h3><span class="ver">${verTxt('subperfil', true)}</span></summary>
+      <summary class="subhead"><h3>El perfil<small class="fsum" id="profsum"></small></h3>${detailTab}</summary>
       <div class="subbody">
       <div id="rangebar"></div>
       <div class="prof-tools"><div class="tg"><span class="lbl">Eje</span><div class="seg mini" id="profaxis"></div></div><div class="tg"><span class="lbl">Color</span><div class="seg mini" id="profcolor"></div></div><button class="btn small icon-only prof-full" data-act="prof-full" aria-label="Perfil a pantalla completa" title="Pantalla completa">${ic('expand')}</button></div>
@@ -2104,7 +2104,7 @@ function riskHtml() {
   const li = (r) => `<li class="risk ${r.level}"><span class="rl"><b>${r.level === 'bad' ? 'Peligro' : 'Aviso'}</b> ${esc(r.text)}</span>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}<span class="ra">${RISK_GO[r.ref] ? `<button type="button" class="linkbtn small" data-act="goto" data-to="${RISK_GO[r.ref][0]}">${RISK_GO[r.ref][1]}</button>` : ''}<button type="button" class="linkbtn small" data-act="risk-off" data-id="${esc(r.id)}" data-l="${r.level}">Ocultar</button></span></li>`;
   const bad = L.filter((r) => r.level === 'bad').length, warn = L.length - bad;
   const chips = `${bad ? `<b class="rc bad">${bad} peligro${bad === 1 ? '' : 's'}</b>` : ''}${warn ? `<b class="rc warn">${warn} aviso${warn === 1 ? '' : 's'}</b>` : ''}`;
-  return `<details class="riskbar" data-sec="risk" data-lvl="${bad ? 'bad' : 'warn'}" ${isOpen('risk', false) ? 'open' : ''}><summary aria-label="Avisos de seguridad: ${bad ? `${bad} de peligro` : ''}${bad && warn ? ' y ' : ''}${warn ? `${warn} de aviso` : ''}"><span class="rchips">${chips}</span><span class="rtop">${esc(L[0].text)}</span></summary><ul class="risks">${L.map(li).join('')}</ul></details>`;
+  return `<details class="riskbar" data-sec="risk" data-lvl="${bad ? 'bad' : 'warn'}" ${isOpen('risk', false) ? 'open' : ''}><summary aria-label="Avisos de seguridad: ${bad ? `${bad} de peligro` : ''}${bad && warn ? ' y ' : ''}${warn ? `${warn} de aviso` : ''}"><span class="rchips">${chips}</span><span class="rtop">${esc(L[0].text)}</span>${detailTab}</summary><ul class="risks">${L.map(li).join('')}</ul></details>`;
 }
 // Ayuda contextual: la «i» comparte la línea del título o control asociado.
 const infoOpen = new Set();
@@ -2192,8 +2192,8 @@ function dashboardTacticHtml() {
 /** Las ayudas se abren a demanda; no ocupan una línea en la portada. */
 function viewInfoHtml() {
   return `<div class="dlg dashboard-help"><h3>¿Qué TactikVelo quieres? <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
-    <dl><dt>Sencilla</dt><dd>Para consultar el recorrido de un vistazo: distancia, desnivel, horario, ritmo, previsión resumida, mapa, perfil, fuentes y servicios. Si ya hay estrategia, puedes consultar su resumen en Brífing y en la información de estrategia.</dd>
-    <dt>Rápida</dt><dd>Para preparar la salida habitual con la información esencial, avituallamiento resumido, bidones, puntos de agua, servicios, inventario y exportación. Oculta gráficas y ajustes detallados para reducir el desplazamiento.</dd>
+    <dl><dt>Sencilla</dt><dd>Para consultar el recorrido de un vistazo: distancia, desnivel, horario, ritmo, previsión resumida, mapa, perfil, paradas, fuentes y servicios. Si ya hay estrategia, puedes consultar su resumen en Brífing y en la información de estrategia.</dd>
+    <dt>Rápida</dt><dd>Para preparar la salida habitual con la información esencial, avituallamiento resumido, paradas, bidones, puntos de agua, servicios, inventario y exportación. Oculta gráficas y ajustes detallados para reducir el desplazamiento.</dd>
     <dt>Completa</dt><dd>Para revisar la planificación a fondo: meteorología y gráficas, despensa y tomas, paradas, agua, servicios, totales, inventario, exportación y comparación de rutas.</dd></dl>
     <p class="hint">Cambiar de modo solo cambia lo que se muestra. No borra la ruta, los ajustes ni la estrategia.</p></div>`;
 }
@@ -2370,15 +2370,9 @@ function renderTop() {
       ${S.range ? `<p class="hint">Solo el tramo del km ${km(S.range[0])} al ${km(S.range[1])} de ${km(S.full.distance)} km. <button class="linkbtn" data-act="range-off">Volver a la ruta entera</button></p>` : ''}
       ${gridRuta}
       ${workSummary()}
-      ${workDetails()}
       ${precisionHtml()}
-      <details class="fact"><summary><b>¿Cómo se calculan los kJ?</b></summary>
-        <p>En Planner estimamos la potencia y el tiempo de cada tramo según tu ritmo, el perfil, el firme y el viento disponible. En el Garmin, el potenciómetro mide lo que pedaleas. Un minuto a 300 W suma 18 kJ.</p>
-        <p>El pulso te ayuda a interpretar el esfuerzo. En una bajada a 0 W puede seguir alto mientras los kJ se mantienen. Si se pierde la señal de potencia, se muestra el trabajo parcial.</p>
-      </details>
       ${confidenceHtml()}
       ${deadlineCompact()}
-      ${withPlan(routeStopsHtml)}
       ${fitStatusHtml()}
 `;
   const panelTiempo = `
@@ -3326,6 +3320,7 @@ function savePoi(kind,id,minutes,refill) {
   if (prev) Object.assign(prev,w); else S.wps.push(w);
   if (changed && S.feeding) fuel().tomas=null;
   S.wps.sort((a,b)=>a.d-b.d);
+  S.open['group-route']=true;
   S.open[kind==='water'?'f-agua':'f-serv']=true;
   retime(); update();
   return true;
@@ -3353,7 +3348,7 @@ function fountainsPickerHtml() {
     const act = isAv || f.check.status==='dry' ? '' : k >= 0 ? `<button class="btn small" data-act="refill-del" data-i="${k}">Quitar relleno</button>` : `<button class="btn small" data-act="refill-add" data-d="${f.d}">Rellenar aquí</button>`;
     return `<li class="tappable${isAv ? ' avoided' : ''}${k >= 0 ? ' used' : ''}"><button class="sv-item" data-act="fuente-go" data-d="${f.d}"><b>km ${km(f.d)} · ${esc(f.name || f.kind)}</b><small class="muted">${hm(at(f.d))} · ${f.off < 30 ? 'en la ruta' : `a ${int(f.off)} m de la ruta`}${f.name ? ` · ${f.kind.toLowerCase()}` : ''}${f.unsure ? ' · puede no tener agua siempre' : ''}</small></button>${add}${act}<button type="button" class="chipbtn fav" data-act="fuente-avoid" data-d="${f.d}" aria-pressed="${isAv}">${isAv ? 'Usarla' : 'No usar'}</button><div class="source-check"><small class="muted">${f.check.at ? (f.check.status==='dry'?'Sin agua':f.check.status==='expired'?'Comprobación antigua':'Operativa según tu registro')+' · '+new Date(f.check.at).toLocaleDateString('es-ES') : 'Sin comprobar'} · no acredita potabilidad</small><div class="row"><button class="btn small" data-act="source-check" data-id="${f.id}" data-v="working">Operativa hoy</button><button class="btn small" data-act="source-check" data-id="${f.id}" data-v="dry">Sin agua</button><button class="linkbtn" data-act="source-check" data-id="${f.id}" data-v="unknown">Borrar estado</button></div></div></li>`;
   };
-  return `<details class="card2 sub fsub" data-sec="f-agua" ${isOpen('f-agua', false) ? 'open' : ''}><summary class="subhead"><h3>Puntos de agua<span data-info-anchor="fuentes-osm"></span><small class="fsum">${sum}</small></h3><span class="ver">${verTxt('f-agua', false)}</span></summary><div class="cbody">
+  return `<details class="card2 sub fsub" data-sec="f-agua" ${isOpen('f-agua', false) ? 'open' : ''}><summary class="subhead"><h3>Puntos de agua<span data-info-anchor="fuentes-osm"></span><small class="fsum">${sum}</small></h3>${detailTab}</summary><div class="cbody">
     ${savedPoiRows('water')}
     ${S.wps.filter(w=>w.poi?.category==='water').map(w=>{const check=R.waterVerification(sourceChecks()[w.poi.id]);return `<div class="source-check"><small class="muted">${esc(w.name)} · ${check.status==='dry'?'Sin agua':check.status==='working'?'Operativa según tu registro':'Sin confirmar'} · no acredita potabilidad</small><div class="row"><button class="btn small" data-act="source-check" data-id="${esc(w.poi.id)}" data-v="working">Operativa hoy</button><button class="btn small" data-act="source-check" data-id="${esc(w.poi.id)}" data-v="dry">Sin agua</button><button class="linkbtn" data-act="source-check" data-id="${esc(w.poi.id)}" data-v="unknown">Borrar estado</button></div></div>`;}).join('')}
     ${S.fLoading ? '<p class="hint">Buscando fuentes de agua en OpenStreetMap… (puede tardar unos segundos por cada 30 km)</p>' : ''}
@@ -3377,7 +3372,7 @@ function servicesPickerHtml() {
     const hide = q && !`${v.name} ${R.SERVICE_KINDS[v.kind]}`.toLowerCase().includes(q) ? ' hidden' : '';
     return `<li class="tappable${k >= 0 ? ' used' : ''}"${hide}><button class="sv-item" data-act="fuente-go" data-d="${v.d}"><b>km ${km(v.d)} · ${esc(v.name)}</b><small class="muted">${hm(at(v.d))} · ${v.off < 30 ? 'en la ruta' : `a ${int(v.off)} m de la ruta`} · ${R.SERVICE_KINDS[v.kind].toLowerCase()}${v.hours ? ` · ${esc(v.hours)}` : ''}</small></button>${act}</li>`;
   };
-  return `<details class="card2 sub fsub" data-sec="f-serv" ${isOpen('f-serv', false) ? 'open' : ''}><summary class="subhead"><h3>Servicios<span data-info-anchor="servicios-offline"></span><small class="fsum">${sum}</small></h3><span class="ver">${verTxt('f-serv', false)}</span></summary><div class="cbody">
+  return `<details class="card2 sub fsub" data-sec="f-serv" ${isOpen('f-serv', false) ? 'open' : ''}><summary class="subhead"><h3>Servicios<span data-info-anchor="servicios-offline"></span><small class="fsum">${sum}</small></h3>${detailTab}</summary><div class="cbody">
     ${savedPoiRows('service')}
     <p id="svstatus" class="hint">${S.svLoading && S.svProg ? `<em>${esc(S.svProg)}</em>` : ''}</p>
     ${S.svErr ? `<p class="warn">${esc(S.svErr)}</p><button class="linkbtn" data-act="serv-reload">Volver a buscar</button>` : ''}
@@ -3407,7 +3402,7 @@ function climbMini(c) {
 const KIND_TXT = { cara: 'de cara', lateral: 'lateral', favor: 'a favor', poco: 'poco viento' };
 function renderClimbs() {
   const el = document.getElementById('climbs');
-  const head = (n, total = n) => `<summary class="subhead"><h3>Subidas<small class="fsum">${n !== total ? `${n} de ${total}` : n} ${total === 1 ? 'subida' : 'subidas'}</small></h3><span class="ver">${verTxt('subclimbs', true)}</span></summary>`;
+  const head = (n, total = n) => `<summary class="subhead"><h3>Subidas<small class="fsum">${n !== total ? `${n} de ${total}` : n} ${total === 1 ? 'subida' : 'subidas'}</small></h3>${detailTab}</summary>`;
   if (!S.climbs.length) { el.innerHTML = `${head(0)}<div class="subbody"><p class="hint">Sin subidas: nada que suba 20 m o más al 3 % o más.</p></div>`; return; }
   const list = shown();
   const n = (w) => R.climbFilter(S.climbs, w).length;
@@ -3607,7 +3602,7 @@ function tacticaRun(mode, fromHeader = false) {
   if (meanTemp() !== null) { F.mlh = null; F.naTarget = null; }   // sin previsión no hay con qué sustituir lo tuyo
   F.naAuto = F.naAuto || meanTemp() !== null || !(F.naTarget > 0); F.bottlesMode = 'smart'; BKEY = null;
   if (F.refillWith === 'igual' || F.refillWith === 'agua') F.refillWith = F.refillPowder ? 'igual' : 'agua';   // por defecto, agua; con polvo si lo marcas
-  SMART_SHOWN = S.id; S.open['f-plan'] = true; S.open.avit = true; TAC_AT[S.id] = Date.now();
+  SMART_SHOWN = S.id; S.open['f-plan'] = false; S.open.avit = true; TAC_AT[S.id] = Date.now();
   if (!S.fountains) fetchFountains();
   update();
   const tk = feeding(), mv = tk.filter((x) => x.moved).length, w = refillsNow().length, na = naTargetNow(), nb = R.bottleSpans(drinkObj(), planTotal()).filter((x) => !x.dry).length;
@@ -3771,15 +3766,23 @@ function climbWork(c) {
   const a=workAt(curve,c.start), b=workAt(curve,c.end);
   return `<p class="hint">Entrada ${int(a)} kJ · <b>Subida +${int(b-a)} kJ</b> · Cima ${int(b)} kJ · Hasta meta ${int(curve.total-b)} kJ</p>`;
 }
-function workSummary() {
-  const curve=routeWork(), config=workConfig(), schedule=S.feeding?foodSchedule():null;
-  return `<div class="wk-summary"><div><b>${curve?int(curve.total)+' kJ previstos':'Trabajo y avisos'}</b>
-    <p>${config.budget?'Objetivo '+config.budget+' kJ · ':''}${schedule?(schedule.dynamic?cadenceText(config):'Horario del plan'):'Configurar estrategia'}${schedule?' · '+schedule.count+' tomas previstas':''}</p></div>
+function workSummary(briefing = false) {
+  const config = workConfig(), schedule = S.feeding ? foodSchedule() : null;
+  const cadence = schedule?.dynamic ? cadenceText(config) : schedule ? 'Horario del plan' : '';
+  const summary = [config.budget ? 'Objetivo ' + config.budget + ' kJ' : '', cadence,
+    schedule ? schedule.count + ' tomas previstas' : ''].filter(Boolean).join(' · ');
+  const controls = `<div class="work-controls">
+    ${summary ? '<p>' + esc(summary) + '</p>' : ''}
     <div class="wk-actions"><button class="btn small" type="button" data-act="work-settings">Ajustar kJ y avisos</button>
-    ${schedule&&!officialOnly()?'<button class="btn small" type="button" data-act="tactica-review-tomas">Ver tomas</button>':''}</div></div>`;
-}
-function workDetails() {
-  return workPlanHtml({points:S.track.points,tl:S.tl,slow:S.tlSlow,pace:S.pace,climbs:S.climbs,config:workConfig(),open:isOpen('work-plan'),
+    ${schedule && !officialOnly() ? '<button class="btn small" type="button" data-act="tactica-review-tomas">Ver tomas</button>' : ''}</div>
+  </div>`;
+  if (briefing) {
+    const curve = routeWork();
+    return `<details class="planner-detail" data-sec="briefing-work" ${isOpen('briefing-work') ? 'open' : ''}>
+      <summary><b>${curve ? '<span class="num">' + int(curve.total) + ' kJ</span> previstos' : 'Trabajo y avisos'}</b><span>Detalles</span></summary>
+      ${controls}</details>`;
+  }
+  return workPlanHtml({points:S.track.points,tl:S.tl,slow:S.tlSlow,pace:S.pace,climbs:S.climbs,config,controls,open:isOpen('work-plan'),
     options:{...envFor(S.start),surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain}});
 }
 // El estudio de precisión no cambia el horario fijado, las tomas ni los códigos.
@@ -3803,9 +3806,10 @@ function precisionHtml(){
   const c=p.calibration.global;
   const routeKey=precisionRouteKey();
   const frozen=precisionA?.key===routeKey?precisionA:null;
-  return `<details class="fact precision-panel" data-sec="precision-engine" ${isOpen('precision-engine')?'open':''}>
-    <summary><b>Precisión y comparar escenarios</b><span class="s1-value">${int(p.highCoverage*100)} % datos de calidad alta</span></summary>
+  return `<details class="planner-detail precision-panel" data-sec="precision-engine" ${isOpen('precision-engine')?'open':''}>
+    <summary><b>${frozen ? 'Comparación con plan A' : 'Precisión y escenarios'}</b><span>Detalles</span></summary>
     <div class="precision-body">
+      <p class="hint">Hay datos de calidad alta en el <b class="num">${int(p.highCoverage*100)} %</b> del recorrido.</p>
       <table class="precision-table"><thead><tr><th>Referencia</th><th>Tiempo</th><th>Trabajo previsto</th></tr></thead><tbody>
       ${row('Central',p.central,p.work)}${row('Conservadora',p.slow,p.slowWork)}${row('Motor 2.0 · prueba',p.refined,null)}${frozen?row('Plan A fijado',frozen.total,frozen.work):''}
       </tbody></table>
@@ -3818,15 +3822,18 @@ function precisionHtml(){
       <p class="hint">Validación histórica: ${c.validated?'ajuste experimental con mejora observada en '+c.evaluated+' pruebas cronológicas':c.n<4?'faltan actividades comparables (mínimo 4)':'sin mejora en las pruebas; se conserva el ajuste actual'}.</p>
       <div class="legend">${Object.entries(precisionColors).map(([k,color])=>sw(color,k+' · '+(count[k]||0)+' tramos')).join('')}</div>
       <button class="btn small" data-act="precision-map">Ver mapa de precisión</button>
-      <details><summary>Tramos con incertidumbre</summary><ul class="precision-sectors">${p.sectors.filter(q=>q.level!=='alta').slice(0,20).map(q=>`<li><b>km ${km(q.a)}–${km(q.b)}</b> · ${esc(q.reasons.join(' · '))}</li>`).join('')||'<li>Sin incidencias de calidad detectadas.</li>'}</ul></details>
+      <details class="planner-detail"><summary><b>Tramos con incertidumbre</b><span>Detalles</span></summary><ul class="precision-sectors">${p.sectors.filter(q=>q.level!=='alta').slice(0,20).map(q=>`<li><b>km ${km(q.a)}–${km(q.b)}</b> · ${esc(q.reasons.join(' · '))}</li>`).join('')||'<li>Sin incidencias de calidad detectadas.</li>'}</ul></details>
     </div></details>`;
 }
 function mealSummary() {
   const c=workConfig(), result=foodSchedule();
   const text=(result.dynamic?cadenceText(c):'Horario del plan')+(S.tlSlow?' · Referencia conservadora':' · Referencia central');
-  return `<div class="wk-summary"><div><b>Avisos de comida</b><p>${text}</p>
-    ${c.enabled&&result.reason?`<p role="status">${esc(result.reason)}</p>`:''}</div>
-    <button class="btn small" type="button" data-act="work-settings">Por kJ o tiempo</button></div>`;
+  return `<details class="planner-detail" data-sec="meal-alerts" ${isOpen('meal-alerts') ? 'open' : ''}>
+    <summary><b>Avisos de comida</b><span>Detalles</span></summary>
+    <div class="work-controls"><p>${esc(text)}</p>
+      ${c.enabled && result.reason ? `<p role="status">${esc(result.reason)}</p>` : ''}
+      <button class="btn small" type="button" data-act="work-settings">Por kJ o tiempo</button>
+    </div></details>`;
 }
 // Generar una sola cesta según la previsión de avituallamiento. Para preparar
 // cada escenario, repartir esa misma cesta sobre su línea de tiempo.
@@ -4131,8 +4138,18 @@ function chartPick(ev) {
 /** Sección 4: objetivo, despensa, bidones, plan por toma, totales y lista para llevar. */
 /** Bloque plegable dentro de una sección: abre el bloque y cierra el anterior (salvo el primero). */
 const FA_INFO = { hidratos:'tactica', paradas:'paradas-vacio paradas-modo', pasa:'ficha', enlace:'enlace' };
-const FA = (k, t, def, first = false, sum = '', group = '') => `${first ? '' : FZ}${group ? `<p class="fgroup">${group}</p>` : ''}<details class="card2 sub fsub" data-sec="f-${k}" ${isOpen(`f-${k}`, def) ? 'open' : ''}><summary class="subhead"><h3>${t}${FA_INFO[k] ? `<span data-info-anchor="${FA_INFO[k]}"></span>` : ''}${sum ? `<small class="fsum">${sum}</small>` : ''}</h3><span class="ver">${verTxt(`f-${k}`, def)}</span></summary><div class="subbody">`;
+const FA = (k, t, def, first = false, sum = '') => `${first ? '' : FZ}<details class="card2 sub fsub" data-sec="f-${k}" ${isOpen(`f-${k}`, def) ? 'open' : ''}><summary class="subhead"><h3>${t}${FA_INFO[k] ? `<span data-info-anchor="${FA_INFO[k]}"></span>` : ''}${sum ? `<small class="fsum">${sum}</small>` : ''}</h3>${detailTab}</summary><div class="subbody">`;
 const FZ = '</div></details>';
+function fuelGroup(key, title, body) {
+  return `<details class="planner-detail fgroup" data-sec="${key}" ${isOpen(key) ? 'open' : ''}>
+    <summary><b>${title}</b><span>Detalles</span></summary>${body}
+  </details>`;
+}
+function onRouteHtml(bottles = '') {
+  const stops = withPlan(routeStopsHtml);
+  const resources = officialOnly() ? '' : bottles + fountainsPickerHtml() + servicesPickerHtml();
+  return fuelGroup('group-route', 'En la ruta', stops + resources);
+}
 /** Hoja de ruta vertical: subidas, tomas, rellenos, paradas y meta en el orden en que los encuentras, con la hora y el tiempo de cada punto. */
 /** Datos de la hoja de ruta, los mismos para la sección 4 y la vista rápida. */
 function hojaRutaInput(tomas) {
@@ -4204,14 +4221,14 @@ function planReportHtml(m, { drink, mlh, F, runKm, holders, nB, spans, tC, naDri
   rows.push(li(`<b>Agua:</b> bebes ${int(mlh)} ml/h${F.mlh ? ' (los tuyos)' : tC !== null ? ` (orientativo: ${int(tC)} °C de media y sudor ${sw})` : ' (sin previsión de temperatura: valor por defecto)'}, así que necesitas ${nf1.format(w.need / 1000)} l.${nB ? ` Bidones: ${spans.length} en total, ${Math.min(startN, spans.length)} al salir${spans.length > startN ? ` y ${spans.length - startN} más en ruta` : ''}${w.refills.length ? `. Los rellenas en ${rf}` : ''}.${w.over > 0 ? ` En la bici caben ${holders}.` : ''}${runKm !== null ? ` <span class="bad">Aun así te quedas sin agua hacia el km ${km(runKm)}${w.refills.length ? '' : ': no ha encontrado dónde rellenar'}.</span>` : ''}` : ' No llevas bidones: añade al menos uno.'}`));
   if (nB && F.bottlesMode === 'smart' && BWHY) rows.push(li(`<b>Bidones:</b> ${startN === 1 ? 'sale 1 contigo' : `salen ${startN} contigo`}, de ${BWHY.ml} ml (a ${int(mlh)} ml/h duran ${durShort(BWHY.durMin * 60000)} cada uno). Cada uno lleva ${int(F.bottles[0].hc)} g de hidratos y ${int(F.bottles[0].na)} mg de sodio${w.refills.length ? (F.refillWith === 'agua' ? '; los rellenos son de agua' : F.refillWith === 'igual' ? `; los rellenos llevan polvo: ${powderSachets()?.n ?? 0} sobres` : '') : ''}. En total la bebida te da ${int(m.hc.drink)} g/h de hidratos y ${int(naDrinkH)} mg/h de sodio; lo demás lo ponen las tomas y las pastillas.`));
   rows.push(li(`<b>Sodio:</b> ${m.na.target ? `objetivo ${int(m.na.target)} mg/h${F.naAuto ? ' (orientativo)' : ' (el tuyo)'}; el plan da ${int(m.na.perH)} mg/h.` : 'sin objetivo (salida corta o sin previsión); el plan da lo que traen la comida y la bebida.'}`));
-  return `${FA('plan', 'Qué ha decidido el plan', true, true, `${int(m.hc.total)} g/h · ${m.tomas.n} toma${m.tomas.n === 1 ? '' : 's'} · ${m.water.refills.length} relleno${m.water.refills.length === 1 ? '' : 's'}`)}
+  return `${FA('plan', 'Resumen del plan', false, true, `${int(m.hc.total)} g/h · ${m.tomas.n} toma${m.tomas.n === 1 ? '' : 's'} · ${m.water.refills.length} relleno${m.water.refills.length === 1 ? '' : 's'}`)}
     <ul class="plan-rep">${rows.join('')}</ul>
-    <p class="hint">No ha tocado lo que decides tú: ${go('f-bidones', 'bidones')} · ${go('f-despensa', 'despensa')} · ${go('f-paradas', 'paradas')} · ${go('f-hidratos', 'objetivo de hidratos')}.</p>`;
+    <p class="hint">Ajustar · ${go('f-bidones', 'bidones')} · ${go('f-despensa', 'despensa')} · ${go('f-paradas', 'paradas')} · ${go('f-hidratos', 'objetivo de hidratos')}.</p>${FZ}`;
 }
-/** Ruta → Paradas: un único editor de paradas en todos los modos. */
+/** Un único editor de paradas en el apartado 04, con o sin estrategia. */
 function routeStopsHtml() {
   const sts = stations(), F = fuel();
-  return `${FA('paradas', 'Paradas y avituallamientos', sts.length > 0 || officialOnly(), true, sts.length ? `${sts.length} parada${sts.length === 1 ? '' : 's'}` : 'ninguna')}
+  return `${FA('paradas', 'Paradas y avituallamientos', false, true, sts.length ? `${sts.length} parada${sts.length === 1 ? '' : 's'}` : '')}
     ${officialToggleHtml()}
     ${officialOnly() ? officialStopsHtml() : ordinaryStopsHtml(sts, F)}
     ${FZ}`;
@@ -4252,6 +4269,7 @@ function officialStopsHtml() {
 function officialPanelHtml() {
   const hrs = planTotal() / 3600000;
   return `<div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${officialGph()} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(officialGph()*hrs)} g · ${nf1.format(mlPerHour()*hrs/1000)} l</b><small>Modo oficial</small></div></div>
+    ${onRouteHtml()}
     ${conservativeNote()}
     <div class="official-panel"><h4>AVITUALLAMIENTO POR TRAMOS</h4>${officialLegsHtml()}
     <details class="fact"><summary><b>09 // INVENTARIO DE SALIDA</b></summary>${officialLegsHtml()}</details></div>`;
@@ -4288,7 +4306,7 @@ function fuelHtmlPlan(tomas) {
   const hp = hourPat(), hpOn = !!F.hourOn, hpUse = hpOn && !F.tomas && hp.slots.some((x) => x.items.some((i) => byId[i.id]?.on));
   const hpHc = hp.slots.reduce((a, sl) => a + sl.items.reduce((b, it) => b + (byId[it.id]?.on ? byId[it.id].hc || 0 : 0) * it.n, 0), 0);
   const hpGone = [...new Set(hp.slots.flatMap((x) => x.items).filter((it) => !byId[it.id]?.on).map((it) => byId[it.id]?.name || 'un alimento borrado'))];
-  const hourHtml = `${FA('hora', 'Mi hora tipo', hpOn, false, !hpOn ? 'sin usar' : !hpUse ? 'no se aplica' : `${hp.slots.length} toma${hp.slots.length === 1 ? '' : 's'} cada hora`)}
+  const hourHtml = `${FA('hora', 'Mi hora tipo', false, false, !hpOn ? 'sin usar' : !hpUse ? 'no se aplica' : `${hp.slots.length} toma${hp.slots.length === 1 ? '' : 's'} cada hora`)}
     <label class="check"><input type="checkbox" data-hour="on" ${hpOn ? 'checked' : ''}> Usar lo que tomo cada hora (se repite toda la salida)</label>
     ${hpOn ? `<div class="hslots">${hp.slots.map((sl, k) => `<div class="hslot"><div class="hs-h"><label class="inline">A los <select data-hmin="${k}" aria-label="Minuto de la toma ${k + 1}">${Array.from({ length: 12 }, (_, m) => m * 5).concat(sl.min % 5 ? [sl.min] : []).sort((x, y) => x - y).map((m) => `<option value="${m}" ${sl.min === m ? 'selected' : ''} ${m !== sl.min && hp.slots.some((o) => o.min === m) ? 'disabled' : ''}>${m}${m !== sl.min && hp.slots.some((o) => o.min === m) ? ' (ya usado)' : ''}</option>`).join('')}</select> min</label>
         <button class="chipbtn" data-act="hour-del-slot" data-s="${k}">Quitar esta toma</button></div>
@@ -4301,23 +4319,21 @@ function fuelHtmlPlan(tomas) {
       ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
       ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que actualices la estrategia en la portada.</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
       <label class="check"><input type="checkbox" data-hour="terrain" ${hp.terrain ? 'checked' : ''}> Mover cada toma hasta 8 min para no caer en una bajada ni en una rampa dura</label>` : '<p class="hint">Si solo llevas dos o tres alimentos, defines una hora y se repite: así sabes qué toca a cada minuto.</p>'}`;
-  const repartoFA = `${FA('reparto', 'Reparto de las tomas', true, false, F.tomas ? 'a mano' : hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'reparto inteligente' : `cada ${S.every} min`)}`;
+  const repartoFA = `${FA('reparto', 'Reparto de las tomas', false, false, F.tomas ? 'a mano' : hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'reparto inteligente' : `cada ${S.every} min`)}`;
   const nT = `${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g`;
   const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano: tus cambios de despensa y de objetivo no llegan a las tomas hasta que actualices la estrategia en la portada. Sus horas no se mueven si cambia el tiempo de la ruta (paradas, viento).</span>`
     : TAC_AT[S.id] ? `<span class="fb-st">TactikVelo creado ${hm(TAC_AT[S.id])} · ${nT}</span>` : `<span class="fb-st">Plan al día · ${nT}</span>`;
-  return `
+  const score = `
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
-    ${conservativeNote()}
-    ${mealSummary()}
-    <div class="fuelbar">${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'TactikVelo'}</button>` : ''}${fbSt}</div>
-    ${planHtml}
-    ${FA('hidratos', 'Hidratos por hora', true, !planOn, `${S.gph} g/h`, 'Ajustes del plan')}
+    ${conservativeNote()}`;
+  const settings = `${mealSummary()}
+    ${FA('hidratos', 'Hidratos por hora', false, true, `${S.gph} g/h`)}
     ${carbHtml()}
     <div class="opts">${opts.map(([v, a, b]) => `<button data-gph="${v}" class="${S.gph === v ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}
       <button data-act="gph-manual" class="${![40, 80, 100].includes(S.gph) ? 'on' : ''}"><b>Manual</b><small>${![40, 80, 100].includes(S.gph) ? `${S.gph} g/h` : 'Tu cantidad'}</small></button></div>
     <p class="hint info" data-info="tactica">Un toque y el plan se rehace: tomas, bebida y bidones. El sodio sale de la temperatura de la ruta, no de la intensidad.</p>
 
-    ${FA('despensa', 'Tu despensa', true, false, `${onFoods.length} alimento${onFoods.length === 1 ? '' : 's'}`)}
+    ${FA('despensa', 'Tu despensa', false, false, `${onFoods.length} alimento${onFoods.length === 1 ? '' : 's'}`)}
     <p><button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button><span data-info-anchor="despensa"></span></p>
     ${eatable.some((f) => f.on)
       ? `<div class="pantry">${eatable.filter((f) => f.on).map((f) => `<div class="food on"><span class="fi">${foodIc(f)}</span><span><b>${esc(f.name)}</b><small>${f.hc ? `${f.hc} g HC` : f.kind === 'sales' ? `${f.na} mg sodio` : f.caf ? `${f.caf} mg cafeína` : 'sin cantidad'}</small></span><button class="food-x" data-act="pantry-toggle" data-id="${esc(f.id)}" aria-label="Quitar ${esc(f.name)} de la despensa">✕</button></div>`).join('')}</div>
@@ -4337,8 +4353,8 @@ function fuelHtmlPlan(tomas) {
     ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
     ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Actualiza la estrategia en la portada para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
-
-    ${FA('bidones', 'Bidones', true, false, `${F.bottles.length} ${F.bottles.length === 1 ? 'bidón' : 'bidones'} · ${nf1.format(drink.need / 1000)} l en total`)}
+    ${FZ}`;
+  const bottles = `${FA('bidones', 'Bidones', false, true, `${F.bottles.length} ${F.bottles.length === 1 ? 'bidón' : 'bidones'} · ${nf1.format(drink.need / 1000)} l`)}
     ${(() => {
       const sm = drinkMode() === 'smart', w = sm ? smartWaterNow() : null, sip = Math.max(50, Math.round(mlh / 4 / 10) * 10);
       const warns = !w ? '' : w.warnings.map((x) => x.kind === 'sin-fuente' ? `<li class="warn-inline">Sin punto de agua conocido hacia el km ${km(runKm ?? R.distAtTime(S.track.points, S.tl.t, x.ms))}: busca un pueblo, un bar o una gasolinera${S.fountains ? '' : ', o busca antes las fuentes en el bloque «Fuentes de agua»'}.</li>` : '<li class="warn-inline">Entre rellenos tus bidones no llegan: añade bidones o pon más grandes.</li>').join('');
@@ -4394,10 +4410,11 @@ function fuelHtmlPlan(tomas) {
     <div class="refadd"><label>O en otro punto: km<span class="unit"><input id="refill-km" type="number" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" placeholder="p. ej. 40" style="width:5rem"> km</span></label>
       <button class="btn small" data-act="refill-pick">+ Añadir relleno</button></div>
 
-    ${FZ}
-    ${fountainsPickerHtml()}
-    ${servicesPickerHtml()}
-    ${FA('totales', 'Totales y sodio', true, true, `${int(tot.hc)} g de hidratos · ${int(tot.na)} mg de sodio`, 'Resultado')}
+    ${FZ}`;
+  const route = onRouteHtml(bottles);
+  const warning = runKm === null ? '' : `<button class="linkbtn bad" data-act="goto" data-to="f-bidones">Falta agua a partir del km ${km(runKm)} · Revisar bidones</button>`;
+  if (S.view === 'sencilla') return score + warning + route;
+  const result = `${FA('totales', 'Totales y sodio', false, true, `${int(tot.hc)} g de hidratos · ${int(tot.na)} mg de sodio`)}
     <div class="fuelsum">
       <div class="reco"><div class="lbl">Recomendado para esta salida</div>
       <div class="sodio">
@@ -4423,7 +4440,7 @@ function fuelHtmlPlan(tomas) {
       ${tot.low.length ? `<p class="warn-inline">Te quedas corto en la hora ${tot.low.map((h) => `${h + 1}ª`).join(', ')} (menos del 80 % de lo previsto).</p>` : ''}
       ${tot.caf > cafMax() ? `<p class="warn-inline">Más de ${int(cafMax())} mg de cafeína: mucho para una sola salida.</p>` : ''}
     </div>
-    ${FA('tomas', 'Tus tomas, una por una', true, false, `${tomas.length} toma${tomas.length === 1 ? '' : 's'}`)}
+    ${FA('tomas', 'Tus tomas, una por una', false, false, `${tomas.length} toma${tomas.length === 1 ? '' : 's'}`)}
     ${feedTimelineHtml(tomas, F)}
     <label class="check"><input type="checkbox" id="feedmap" ${S.feedOnMap ? 'checked' : ''}> Ver las tomas en el perfil (en el mapa, con el botón de capas)</label>
     ${hojaRutaHtml(tomas)}
@@ -4433,7 +4450,13 @@ function fuelHtmlPlan(tomas) {
     ${invHtml(invData())}
     <div class="info-line"><button class="btn small" data-act="pack-copy">Copiar la lista</button><span data-info-anchor="guia-alimentos"></span></div>
     <p class="hint info" data-info="guia-alimentos">Guía orientativa: los gramos son los habituales de cada alimento; cámbialos por los de tu marca en «Elegir y editar». El sodio y lo que bebes varían mucho de una persona a otra.</p>
-    ${FZ}
+    ${FZ}`;
+  return `${score}${warning}
+    <div class="fuelbar">${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer</button>` : ''}${fbSt}</div>
+    ${planHtml}
+    ${fuelGroup('group-settings', 'Ajustes del plan', settings)}
+    ${route}
+    ${fuelGroup('group-result', 'Resultado', result)}
     <button class="linkbtn" data-act="feed-off">Quitar el avituallamiento</button>`;
 }
 /** Panel para cambiar una toma: hora, alimentos (+/−), añadir alimento o quitarla. */
@@ -4474,7 +4497,14 @@ function pantrySheet() {
 function renderRest() { renderRest0(); if (S.enruta) erFill(); }
 function renderRest0() {
   const el = document.getElementById('rest');
-  if (S.view === 'sencilla') { el.dataset.vista=S.view; el.innerHTML=`<details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit?'open':''}><summary class="sechead"><span class="sect"><b>En la ruta</b></span><span class="ver">Ver</span></summary>${officialOnly()?officialPanelHtml():fountainsPickerHtml()+servicesPickerHtml()}</details>`; return; }
+  if (S.view === 'sencilla') {
+    el.dataset.vista = S.view;
+    el.innerHTML = `<details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}>
+      <summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b></span>${detailTab}</summary>
+      ${S.feeding ? fuelHtml(feeding()) : onRouteHtml()}
+    </details>`;
+    return;
+  }
   el.dataset.vista = S.view;   // «rapida» esconde por CSS lo pesado (QUICK_HIDDEN); no cambia ningún ajuste
   let wxHtml;
   if (S.wxErr) wxHtml = `<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
@@ -4488,17 +4518,17 @@ function renderRest0() {
     </tbody></table></div></details>`;
 
   const tomas = S.feeding ? feeding() : [];
-  const avit = S.feeding ? fuelHtml(tomas) : `${conservativeNote()}<div class="avit-empty"><span class="eyebrow">Tu salida dura</span><b class="num">${dur(planTotal())}</b>
+  const avit = S.feeding ? fuelHtml(tomas) : `${onRouteHtml()}${conservativeNote()}<div class="avit-empty"><span class="eyebrow">Tu salida dura</span><b class="num">${dur(planTotal())}</b>
       <ol class="steps"><li><span class="num">01</span>Objetivo de hidratos por hora</li><li><span class="num">02</span>Lo que llevas: despensa y bidones</li><li><span class="num">03</span>Qué tomar y cuándo, en la hoja de ruta</li></ol>
-      <button class="btn ghost block" data-act="feed-on" style="margin-top:.5rem">Ajustarlo yo primero</button></div>${fountainsPickerHtml()}${servicesPickerHtml()}`;
+      <button class="btn ghost block" data-act="feed-on" style="margin-top:.5rem">Ajustarlo yo primero</button></div>`;
 
   const exportName = S.exp.name || S.name.slice(0, 15), usedF = usedFountains();
   const keepList = document.getElementById('fpick')?.scrollTop;
   const sq = document.activeElement?.id === 'servq' ? { a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd } : null; // el campo se rehace: guardo el cursor
   el.innerHTML = `
-    <details class="sec" id="sec-tiempo" data-sec="tiempo" ${S.open.tiempo ? 'open' : ''}><summary class="sechead"><span class="stepb">03</span><span class="sect"><b>Tiempo en la ruta</b><small>Viento, temperatura, lluvia, humedad y UV, kilómetro a kilómetro</small></span><span class="ver">${S.open.tiempo ? 'Cerrar' : 'Ver'}</span></summary>${wxHtml}${closeBtn('tiempo')}</details>
-    <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${avit}${closeBtn('avit')}</details>
-    <details class="sec" id="sec-export" data-sec="export" ${S.open.export ? 'open' : ''}><summary class="sechead"><span class="stepb">05</span><span class="sect"><b>Al ciclocomputador y compartir</b><small>Con las tomas y tus waypoints como avisos al llegar</small></span><span class="ver">${S.open.export ? 'Cerrar' : 'Ver'}</span></summary>
+    <details class="sec" id="sec-tiempo" data-sec="tiempo" ${S.open.tiempo ? 'open' : ''}><summary class="sechead"><span class="stepb">03</span><span class="sect"><b>Tiempo en la ruta</b><small>Viento, temperatura, lluvia, humedad y UV, kilómetro a kilómetro</small></span>${detailTab}</summary>${wxHtml}${closeBtn('tiempo')}</details>
+    <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span>${detailTab}</summary>${avit}${closeBtn('avit')}</details>
+    <details class="sec" id="sec-export" data-sec="export" ${S.open.export ? 'open' : ''}><summary class="sechead"><span class="stepb">05</span><span class="sect"><b>Al ciclocomputador y compartir</b><small>Con las tomas y tus waypoints como avisos al llegar</small></span>${detailTab}</summary>
     <p>Descarga la ruta con tus waypoints para Garmin Connect, Wahoo, Karoo, iGPSport y otros.</p>
     ${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}${turnSuffix(w)}</b><small class="muted">km ${wpKm(w)} · ${hm(at(w.d))}</small>${editTurnButton(w,i)}</div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
     ${wpCleanHtml()}
@@ -4535,7 +4565,7 @@ function renderRest0() {
       <div class="row"><button class="btn" data-act="link-copy">${ic('link')} Copiar enlace</button><button class="btn" data-act="link-share">Compartir enlace</button></div>
       ${FZ}
     </div></details>
-    <details class="sec" id="sec-compare" data-sec="compare" ${S.open.compare ? 'open' : ''}><summary class="sechead"><span class="stepb">06</span><span class="sect"><b>Después de la salida</b><small>Compara lo previsto con lo que has hecho y calibra el tiempo</small></span><span class="ver">${S.open.compare ? 'Cerrar' : 'Ver'}</span></summary>
+    <details class="sec" id="sec-compare" data-sec="compare" ${S.open.compare ? 'open' : ''}><summary class="sechead"><span class="stepb">06</span><span class="sect"><b>Después de la salida</b><small>Compara lo previsto con lo que has hecho y calibra el tiempo</small></span>${detailTab}</summary>
       <div class="an-planner-tools"><button class="btn primary" data-act="analytics-open">Abrir Analytics</button><button class="btn" data-act="analytics-save">Guardar referencia</button></div>
       <p class="hint">Analytics compara con la referencia guardada o exportada. Para una ruta antigua, puedes reconstruirla con los ajustes actuales.</p>
       <button class="btn" data-act="analytics-legacy">Reconstruir referencia para Analytics</button>
@@ -5775,14 +5805,9 @@ function goTo(id) {
   if (S.enruta) enrutaExit();
   closeMenu();
   if (id === 'top') { window.scrollTo(0, 0); return; }
-  if (id === 'f-paradas') {
-    store.set('tv-toptab', 'ruta'); S.open['f-paradas'] = true; renderTop();
-    const d = document.querySelector('#tp-ruta [data-sec="f-paradas"]');
-    d?.scrollIntoView({block:'start'}); d?.querySelector('summary')?.focus({preventScroll:true}); return;
-  }
   const key = MENU_SUBS[id] || id;
   const sec = id.startsWith('sec-') ? id.slice(4) : MENU_SUBS[id] ? 'mapa' : /^f-(pasa|enlace|equipo)$/.test(id) ? 'export' : 'avit';
-  if (['tiempo', 'avit', 'export', 'compare'].includes(sec)) { const wasQuick = S.view === 'rapida', stay = wasQuick && !R.quickHides(key) && !R.quickHides(id.startsWith('sec-') ? sec : id); S.view = S.view==='sencilla' && ['f-agua','f-serv'].includes(id) ? 'sencilla' : stay ? 'rapida' : 'completa'; if (wasQuick && !stay) toast('Pasamos a la vista completa para ver eso'); S.open[sec] = true; if (!id.startsWith('sec-')) S.open[key] = true; update(); }
+  if (['tiempo', 'avit', 'export', 'compare'].includes(sec)) { const wasQuick = S.view === 'rapida', stay = wasQuick && !R.quickHides(key) && !R.quickHides(id.startsWith('sec-') ? sec : id); S.view = S.view==='sencilla' && (['f-paradas','f-agua','f-serv'].includes(id) || (S.feeding && id==='f-bidones')) ? 'sencilla' : stay ? 'rapida' : 'completa'; if (wasQuick && !stay) toast('Pasamos a la vista completa para ver eso'); S.open[sec] = true; if (!id.startsWith('sec-')) S.open[key] = true; update(); }
   const find = () => (id.startsWith('sec-') ? document.getElementById(id) : document.querySelector(`[data-sec="${key}"]`) || document.getElementById(id));
   const el = find() || document.getElementById(`sec-${sec}`); if (!el) return;
   for (let d = el; d; d = d.parentElement?.closest('details')) d.open = true;
@@ -6186,7 +6211,6 @@ dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
   if (!k) return;
-  const v = d.querySelector(':scope > summary .ver'); if (v) v.textContent = d.open ? 'Cerrar' : 'Ver';
   if (S.open[k] !== d.open) { S.open[k] = d.open; saveLast(); store.set('tv-open', S.open); }   // y se recuerda para las próximas rutas
   // al abrir lo que contiene el mapa, Leaflet recalcula su tamaño y encuadra si aún no lo había hecho
   if (map && (d.contains(document.getElementById('map')))) {
@@ -6393,7 +6417,7 @@ document.addEventListener('click', async (e) => {
     // sale de la pantalla completa antes de plegar, para no dejar la página bloqueada sin nada a la vista
     closePfull();
     document.querySelector('.map-wrap.full')?.classList.remove('full'); document.body.classList.remove('noscroll');
-    document.querySelectorAll(open ? 'details.sec, details.sub' : 'details.sec').forEach((d) => { d.open = open; });
+    document.querySelectorAll(open ? 'details.sec, details.fgroup, details.sub' : 'details.sec').forEach((d) => { d.open = open; });
     if (!open) window.scrollTo({ top: 0 });
   }
   else if (act === 'prof-full') openPfull();
@@ -6493,7 +6517,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'chart-more') { for (const k of ['humedad', 'uv']) if (!S.charts.includes(k)) S.charts.push(k); saveLast(); renderCharts(); }
   else if (act === 'chart-all') { S.charts = Object.keys(CHARTS); saveLast(); renderCharts(); }
   else if (act === 'retry') { S.wxKey = ''; fetchWeather(); }
-  else if (act === 'feed-on') { S.feeding = true; S.exp.tomas = true; update(); }
+  else if (act === 'feed-on') { S.feeding = true; S.open['group-settings'] = true; S.open['f-hidratos'] = true; S.exp.tomas = true; update(); }
   else if (act === 'sweat') { store.set(K_SWEAT, b.dataset.v); update(); }
   else if (act === 'na-auto') { const F = fuel(); F.naAuto = true; F.naTarget = null; update(); }
   else if (act === 'fuel-auto') { if (confirm('¿Volver al plan automático? Se pierden los cambios que has hecho en las tomas.')) { fuel().tomas = null; update(); } }
@@ -6646,7 +6670,10 @@ document.addEventListener('change', (e) => {
   else if (t.id === 'ridefile' && t.files[0]) { readRide(t.files[0]); t.value = ''; }
   else if (t.dataset.officialOnly !== undefined) {
     const F=fuel(); if (t.checked) { F.officialPreviousFeeding=S.feeding; F.officialMlh ??=withPlan(mlPerHour); F.officialGph ??=S.gph; F.officialCapacity ??=officialCapacity(); SMART_UNDO=null; F.officialOnly=true; S.feeding=true; } else { F.officialOnly=false; S.feeding=F.officialPreviousFeeding ?? true; }
+    S.open['group-route']=true;
+    S.open['f-paradas']=true;
     retime(); update();
+    document.querySelector('[data-official-only]')?.focus();
   }
   else if (t.dataset.officialRate) {
     const key=t.dataset.officialRate, v=Number(t.value);

@@ -64,9 +64,30 @@ try {
     const box=page.locator('#tp-ruta');
     const noOverflow=async element=>assert.ok(await element.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Ancho de trabajo a '+width);
     await noOverflow(box);
+    const cards=box.locator(':scope > details');
+    assert.equal(await cards.count(),3);
+    const rows=await cards.evaluateAll(nodes=>nodes.map(el=>{
+      const head=el.querySelector(':scope > summary'), title=head.querySelector('b'), tab=head.querySelector(':scope > span');
+      const style=getComputedStyle(el), tabBox=tab.getBoundingClientRect();
+      return {open:el.open, border:style.borderLeftWidth, height:el.getBoundingClientRect().height,
+        fits:head.scrollWidth<=head.clientWidth+1 && title.getBoundingClientRect().right<=tabBox.left+1,
+        tab:tab.textContent, right:tabBox.right, sign:getComputedStyle(tab,'::after').content};
+    }));
+    for (const row of rows) {
+      assert.ok(!row.open && row.fits && row.height<=44 && row.border==='1px',JSON.stringify(row));
+      assert.ok(Math.abs(row.right-rows[0].right)<1);
+      assert.equal(row.tab,'Detalles');
+      assert.match(row.sign,/\+/);
+    }
+    assert.equal(await box.locator('[data-act="work-settings"]').isVisible(),false);
     const workFold=box.locator('.tv-work');
     assert.equal(await workFold.evaluate(el=>el.open),false);
     await workFold.locator(':scope > summary').click();
+    assert.ok(await workFold.locator('[data-act="work-settings"]').isVisible());
+    assert.match(await workFold.locator(':scope > summary > span').evaluate(el=>getComputedStyle(el,'::after').content),/−/);
+    await workFold.getByText('¿Cómo se calculan los kJ?').click();
+    assert.ok(await workFold.getByText(/Un minuto a 300 W/).isVisible());
+    await noOverflow(workFold);
     await page.waitForFunction(()=>JSON.parse(localStorage['tv-open']||'{}')['work-plan']===true);
     await page.locator('#tt-ruta').focus();
     await page.locator('#tt-ruta').press('ArrowRight');
@@ -151,6 +172,7 @@ try {
     }
     // Una revisión debe dejar intactos el FIT y el TD hasta que se acepte.
     const revise=async(live)=>{
+      if (!await workFold.evaluate(el=>el.open)) await workFold.locator(':scope > summary').click();
       await act('work-settings',box);
       await form.locator('[value="time"]').check();
       await form.locator('[name=firstMin]').fill('21');

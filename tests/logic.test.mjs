@@ -1763,7 +1763,7 @@ test('vista rápida: la lista de bloques escondidos coincide con el CSS y deja a
   const fs = await import('node:fs');
   const css = fs.readFileSync(new URL('../css/estilo.css', import.meta.url), 'utf8');
   for (const k of R.QUICK_HIDDEN) assert.ok(k === 'compare' ? css.includes('#sec-compare') : css.includes(`data-sec="${k}"`), `falta la regla CSS de ${k}`);
-  for (const k of ['f-hidratos', 'f-bidones', 'f-lista', 'f-equipo', 'f-pasa', 'f-agua', 'tiempo']) assert.equal(R.quickHides(k), false, `${k} debe verse en la vista rápida`);
+  for (const k of ['f-hidratos', 'f-bidones', 'f-paradas', 'f-lista', 'f-equipo', 'f-pasa', 'f-agua', 'tiempo']) assert.equal(R.quickHides(k), false, `${k} debe verse en la vista rápida`);
   assert.equal(R.quickHides('f-despensa'), true);
   const hay = R.clothingTips([{ temp: 4, feels: 2, wind: 10, eta: 0, d: 0 }, { temp: 5, feels: 3, wind: 10, eta: 1800000, d: 15000 }, { temp: 6, feels: 4, wind: 10, eta: 3600000, d: 30000 }], { totalMs: 5400000, minMin: 60 });
   assert.ok(hay.length > 0, 'con 90 min y minMin 60 hay recomendaciones de ropa');

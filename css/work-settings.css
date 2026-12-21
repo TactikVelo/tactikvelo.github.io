@@ -1,9 +1,9 @@
 .wk-form {display:grid;gap:14px;min-width:0;color:var(--navy)}
 .wk-form h3,.wk-form p,.wk-form label,.wk-form input,.wk-form fieldset {margin:0}
-.wk-form p,.wk-summary p,.wk-transfer {font-size:var(--fs-3);color:var(--muted);line-height:1.45}
-.wk-form h3,.wk-summary {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wk-form p,.work-controls p,.wk-transfer {font-size:var(--fs-3);color:var(--muted);line-height:1.45}
+.wk-form h3 {display:flex;align-items:center;justify-content:space-between;gap:10px}
 .wk-form fieldset {border:1px solid var(--line);padding:10px;min-width:0}
-.wk-form legend,.wk-summary b {font-weight:800;font-family:var(--font-display);font-size:1.05rem}
+.wk-form legend {font-weight:800;font-family:var(--font-display);font-size:1.05rem}
 .wk-form legend {padding:0 6px}
 .wk-form p.wk-total {font:700 .9rem var(--mono);background:var(--navy);color:var(--volt);padding:10px}
 .wk-choice,.wk-fields {display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));margin:6px 0}
@@ -17,12 +17,12 @@
 .wk-form input[type=number] {width:100%;min-width:0;display:block;margin:4px 0 6px;font:700 1rem var(--mono);padding:7px;min-height:44px}
 .wk-form .wk-check {display:flex;align-items:flex-start;gap:10px;font-size:.93rem}
 .wk-check input {flex:none;width:21px;height:21px;accent-color:var(--navy)}
-.wk-summary,.wk-transfer {border-left:3px solid var(--navy);background:var(--bg);padding:10px;margin:10px 0;flex-wrap:wrap}
-.wk-summary p {margin:4px 0 0}
-.wk-summary>div {flex:1 1 11rem;min-width:0}
-.wk-summary .btn {min-height:42px}
+.wk-transfer {border-left:3px solid var(--navy);background:var(--bg);padding:10px;margin:10px 0;flex-wrap:wrap}
+.work-controls {padding:.45rem 0}
+.work-controls p {margin:0 0 .4rem}
+.work-controls .btn {min-height:42px}
 .wk-form [hidden] {display:none!important}
 .wk-form label.wk-check {flex-direction:row;align-items:flex-start}
 .wk-preview:not(:empty) {display:block;white-space:pre-line;font-size:var(--fs-2);line-height:1.55;border-left:3px solid var(--meteo);padding:6px 8px;background:var(--bg);margin-bottom:8px}
 
-.wk-summary > .wk-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 6px; }
+.work-controls .wk-actions { display: flex; flex-wrap: wrap; gap: 6px; }
