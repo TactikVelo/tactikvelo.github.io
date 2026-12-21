@@ -18,14 +18,14 @@ import { buildCard } from './card.js';
 import { buildWhatsappCard } from './share-card.js';
 import { PACING_URL, GARMIN_STORE_ID } from './config.js';
 import * as appConfig from './config.js';
-import { CLOUD_MAX_MIB, cloudUsage, cloudRetryDelay, cloudReady, createCloudClient, checkedBackup, emptyBackup, mergeCloud, makeManifest, manifestEqual, canonical } from './cloud-sync.js';
+import { CLOUD_MAX_MIB, cloudUsage, cloudRetryDelay, knownCloudMerge, cloudReady, createCloudClient, checkedBackup, emptyBackup, mergeCloud, makeManifest, manifestEqual, canonical } from './cloud-sync.js';
 import { storeListing, fitForSharing, shareFit } from './garmin-transfer.js';
 import { buildCheatSheet } from './chuleta.js';
 import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v78';
+const APP_VERSION = 'v79';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2063,29 +2063,32 @@ async function cloudCycle({prefer=null,manual=false,restore=null}={}){
     if(c.who()?.id!==user.id)throw Error('La cuenta ha cambiado. Identifícate de nuevo.');
     await routeDB.bindCloudLibrary(user.id);
     const available=await c.peek();
-    if(previous&&(available?.revision||0)===previous.revision&&(available?.generation||null)===(previous.generation||null)&&manifestEqual(before.manifest,previous.manifest)&&!SYNC.conflict){
+    if(previous&&(available?.revision||0)===previous.revision&&(available?.generation||null)===(previous.generation||null)&&manifestEqual(before.manifest,previous.manifest)&&!SYNC.conflict&&(!CLOUD_CONFIG.revisionGuard||previous.guarded===CLOUD_CONFIG.revisionGuard)){
       SYNC.last=previous.at;SYNC.message='Biblioteca al día.';SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);return;
     }
-    const remote=available===null?null:await c.read();
-    const cloud=remote?.snapshot||emptyBackup(),rev=remote?{revision:remote.revision,generation:remote.generation}:null;
-    const resetBase=!!previous?.revision&&(!remote||remote.generation!==previous.generation);
-    if(resetBase){
-      const recovery=canonical([user.id,previous.revision,previous.generation,rev]);
-      cloudConsent(false);
-      if(!manual||restore!==recovery){
-        SYNC.recovery=recovery;SYNC.conflict=null;SYNC.remote=null;
-        throw Error('La copia de nube fue eliminada o recreada. Se conservan tus rutas locales. Confirma la recuperación para combinar las bibliotecas desde cero.');
+    let rev=available,result=knownCloudMerge(previous,available,before,{blocked:!CLOUD_CONFIG.revisionGuard||previous?.guarded!==CLOUD_CONFIG.revisionGuard||!!(SYNC.conflict||SYNC.recovery)});
+    if(!result){
+      const remote=available===null?null:await c.read();
+      const cloud=remote?.snapshot||emptyBackup();rev=remote?{revision:remote.revision,generation:remote.generation}:null;
+      const resetBase=!!previous?.revision&&(!remote||remote.generation!==previous.generation);
+      if(resetBase){
+        const recovery=canonical([user.id,previous.revision,previous.generation,rev]);
+        cloudConsent(false);
+        if(!manual||restore!==recovery){
+          SYNC.recovery=recovery;SYNC.conflict=null;SYNC.remote=null;
+          throw Error('La copia de nube fue eliminada o recreada. Se conservan tus rutas locales. Confirma la recuperación para combinar las bibliotecas desde cero.');
+        }
+      }else SYNC.recovery=null;
+      const base=resetBase?{}:previous?.manifest||{};
+      const merged=await mergeCloud(base,before.snapshot,cloud);
+      result=merged;
+      if(merged.conflicts.length){
+        const token=canonical([rev,merged.localManifest,merged.remoteManifest]);
+        const old=SYNC.conflict;
+        SYNC.conflict={items:merged.conflicts,token};SYNC.remote=cloud;cloudConsent(false);
+        if(!prefer||old?.token!==token){SYNC.message='Revisa las versiones antes de elegir.';return;}
+        result=await mergeCloud(base,before.snapshot,cloud,{prefer});
       }
-    }else SYNC.recovery=null;
-    const base=resetBase?{}:previous?.manifest||{};
-    const merged=await mergeCloud(base,before.snapshot,cloud);
-    let result=merged;
-    if(merged.conflicts.length){
-      const token=canonical([rev,merged.localManifest,merged.remoteManifest]);
-      const old=SYNC.conflict;
-      SYNC.conflict={items:merged.conflicts,token};SYNC.remote=cloud;cloudConsent(false);
-      if(!prefer||old?.token!==token){SYNC.message='Revisa las versiones antes de elegir.';return;}
-      result=await mergeCloud(base,before.snapshot,cloud,{prefer});
     }
     // Al volver de la petición, no aplicar si alguien ha abierto otra pantalla o hecho cambios.
     if(!cloudMayApply()||!manifestEqual(before.manifest,(await cloudCapture()).manifest))throw Error('La biblioteca cambió durante la sincronización. Vuelve a intentarlo.');
@@ -2093,7 +2096,7 @@ async function cloudCycle({prefer=null,manual=false,restore=null}={}){
     if(!manifestEqual(result.manifest,result.remoteManifest))version=await c.write(rev,result.snapshot);
     if(!cloudMayApply()||!manifestEqual(before.manifest,(await cloudCapture()).manifest))throw Error('La biblioteca local cambió. Se conserva; vuelve a sincronizar.');
     if(!manifestEqual(result.manifest,before.manifest))await cloudApply(before,result.snapshot);
-    await routeDB.put('syncmeta',{id:user.id,revision:version?.revision||0,generation:version?.generation||null,manifest:result.manifest,at:Date.now()});
+    await routeDB.put('syncmeta',{id:user.id,revision:version?.revision||0,generation:version?.generation||null,manifest:result.manifest,guarded:CLOUD_CONFIG.revisionGuard||null,at:Date.now()});
     SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=Date.now();SYNC.message='Biblioteca sincronizada.';SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);
   }catch(e){SYNC.error=true;SYNC.message=e.message;SYNC.retryAt=Date.now()+cloudRetryDelay(++SYNC.failures);if(!c.who()||e.name==='CloudLibraryOwner'){cloudConsent(false,user.id);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;}}
   finally{SYNC.busy=false;cloudRefresh();if(dialog.open&&dialog.querySelector('.cloud-capacity'))void cloudMeasure();}

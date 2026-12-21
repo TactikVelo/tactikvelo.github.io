@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CLOUD_MAX_BYTES,cloudUsage,cloudRetryDelay,cloudReady,emptyBackup,checkedBackup,makeManifest,mergeCloud,manifestEqual,createCloudClient,CloudChanged} from '../cloud-sync.js';
+import {CLOUD_MAX_BYTES,cloudUsage,cloudRetryDelay,knownCloudMerge,cloudReady,emptyBackup,checkedBackup,makeManifest,mergeCloud,manifestEqual,createCloudClient,CloudChanged} from '../cloud-sync.js';
 const route=(id,name=id)=>({id,name,at:1,pts:[[41,1,100],[41.01,1,105]]});
 const snap=(routes=[],strategies=[])=>({...emptyBackup(),routes,strategies});
 const strategy=id=>({id,stage:'plan',start:1,pace:{profile:'road_endurance'},wps:[]});
@@ -186,3 +186,30 @@ test('Capacidad v54 conserva diez rutas extensas, estrategias y referencias',()=
  test('Reintentos automáticos espaciados y limitados',()=>{
  assert.deepEqual([0,1,2,3,4,8].map(cloudRetryDelay),[0,120000,240000,480000,900000,900000]);assert.equal(cloudRetryDelay(NaN),0);
  });
+
+test('Revisión remota conocida: omite descarga y produce el mismo manifiesto que una combinación completa',async()=>{
+ const generation='11111111-2222-4333-8444-555555555555';
+ const baseline=snap([route('a'),route('b')],[strategy('a'),strategy('b')]);
+ const previous={revision:7,generation,manifest:await makeManifest(baseline)};
+ const available={revision:7,generation};
+ for(const edited of [snap([route('a','Nueva A'),route('b')],[strategy('a'),strategy('b')]),snap([route('a'),route('c')],[strategy('a'),strategy('c')]),snap([],[])]){
+   const snapshot=checkedBackup(edited),manifest=await makeManifest(snapshot),before={snapshot,manifest};
+   const fast=knownCloudMerge(previous,available,before),slow=await mergeCloud(previous.manifest,snapshot,baseline);
+   assert.ok(fast);assert.deepEqual(fast.manifest,slow.manifest);assert.deepEqual(fast.remoteManifest,slow.remoteManifest);
+   assert.deepEqual(fast.snapshot.routes,slow.snapshot.routes);assert.deepEqual(fast.snapshot.strategies,slow.snapshot.strategies);
+   assert.equal(knownCloudMerge(previous,{...available,revision:8},before),null);
+   assert.equal(knownCloudMerge(previous,{...available,generation:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'},before),null);
+   assert.equal(knownCloudMerge(previous,null,before),null);
+   assert.equal(knownCloudMerge(previous,available,before,{blocked:true}),null);
+   assert.equal(knownCloudMerge({...previous,manifest:{}},available,{snapshot,manifest:{bad:'0'.repeat(64)}}),null);
+ }
+});
+test('Revisión conocida: calibraciones duplicadas y referencias huérfanas deben usar la combinación normal',async()=>{
+ const generation='11111111-2222-4333-8444-555555555555',available={revision:1,generation};
+ const previous={...available,manifest:{}};
+ const row={key:'demo',id:'a',ratio:1};
+ const snapshot={...emptyBackup(),calibration:[row,row]};
+ assert.equal(knownCloudMerge(previous,available,{snapshot,manifest:await makeManifest(snapshot)}),null);
+ const orphan={...emptyBackup(),reports:[{id:'a',planId:'missing'}]};
+ assert.equal(knownCloudMerge(previous,available,{snapshot:orphan,manifest:await makeManifest(orphan)}),null);
+});

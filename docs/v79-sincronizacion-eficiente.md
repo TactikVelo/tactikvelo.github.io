@@ -1,0 +1,15 @@
+# v79 · Sincronización eficiente (fase 1, candidata)
+## Objetivo
+Cuando un dispositivo modifica una biblioteca sobre la última revisión remota confirmada, evitar descargar la instantánea completa antes de subir la versión local. Si la revisión o generación difiere, o existe conflicto/recuperación pendiente, se conserva la combinación de tres vías y la descarga de la copia remota. El RPC v2 sigue verificando la revisión y generación de manera atómica; no se altera el formato de copia ni la cuota.
+Con una biblioteca de prueba de 38,33 MiB, una edición local puede evitar descargar aproximadamente ese volumen de datos **sin compresión**; la subida completa sigue siendo necesaria. No constituye una medición de tráfico facturado ni una ganancia para todos los casos.
+
+## Seguridad y activación
+La tabla actual permite UPDATE directo al propietario. La aplicación normal incrementa la revisión, pero un cliente externo podría dejarla igual. Por este motivo el cliente optimizado queda **desactivado** con `revisionGuard: false`. No confiar en la revisión hasta imponer su invariante en base de datos. Se ha preparado `v79-revision-guard-propuesta.sql` como candidata, no como migración aplicada. El trigger conserva RLS y privilegios actuales; exige revisión inicial 1, genera generación en el servidor, prohíbe cambiar propietario/generación y exige incremento exacto de una revisión. No altera filas existentes. El test de tabla temporal se encuentra en `v79-revision-guard-verificacion.sql`; no ejecutarlo contra una tabla real. Su ejecución quedó pendiente de autorización, por lo que la protección SQL no está validada.
+1. Ejecutar el test temporal en entorno de ensayo. Aplicar una migración registrada en ensayo y comprobar RLS, RPC v2, borrado/recreación, compatibilidad de versiones y concurrencia. No usar bibliotecas reales como datos de prueba.
+2. Tras verificar, desplegar el guard en producción con ventana breve y bloqueo acotado; comprobar asesores y prueba controlada. Mantener el guard si se desactiva la optimización.
+3. Cambiar config a `revisionGuard: 'v1'` solo tras confirmar el guard. El primer ciclo de cada instalación realiza comparación completa antes de registrar el nuevo identificador de garantía; así no se confía en revisiones de antes del cambio. Si se retira el trigger, desactivar primero la optimización y utilizar un identificador nuevo al reactivarla.
+4. Si hay modificación simultánea, el RPC rechaza la revisión anterior y el siguiente ciclo vuelve a leer la nube. El algoritmo nunca aplica cambios remotos a la biblioteca local sin la comprobación previa/posterior de ésta.
+5. PR base v78; integración reconciliada con main antes de publicar. Verificar versión y caché antes de fusionar.
+
+## Fase 2 (no implementada)
+Enviar únicamente cambios por registro con un RPC v3 compatible con v2. Validar delta, referencia entre ruta+estrategia, planes e informes, límites de bytes y revisiones atómicas; proteger contra eliminaciones y conflictos, no debilitar RLS. Medir costes en entorno de ensayo y mantener fallback completo. La fase 1 reduce descargas, no las subidas.
