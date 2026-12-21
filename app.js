@@ -6975,7 +6975,12 @@ document.addEventListener('click', async (e) => {
     // sale de la pantalla completa antes de plegar, para no dejar la página bloqueada sin nada a la vista
     closePfull();
     document.querySelector('.map-wrap.full')?.classList.remove('full'); document.body.classList.remove('noscroll');
-    document.querySelectorAll(open ? 'details.sec, details.fgroup, details.sub' : 'details.sec').forEach((d) => { d.open = open; });
+    document.querySelectorAll(open ? 'details.sec, details.fgroup, details.sub' : 'details.sec').forEach((d) => {
+      if (d.dataset.sec) S.open[d.dataset.sec] = open;
+      d.open = open;
+    });
+    // Persistir antes de que un refresco asíncrono vuelva a generar los plegables.
+    saveLast(); if (!S.raceView) store.set('tv-open', S.open);
     if (!open) window.scrollTo({ top: 0 });
   }
   else if (act === 'prof-full') openPfull();
