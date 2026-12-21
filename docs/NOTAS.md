@@ -572,3 +572,8 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 - Display Studio permite Race Original o Race kJ, con subida automática independiente y banda de mapa sin cambios. Race Original conserva los campos y el diseño de desfase, potencia, NP y velocidad media.
 - Race kJ utiliza la curva de trabajo si existe. La vista automática se activa solo en rangos de subida del plan y con la navegación válida. Muestra trabajo previsto hasta cima y datos de trabajo total y referencia, sin inferir trabajo de un tramo que no se haya medido.
 - El formato V conserva los códigos antiguos y requiere v54 cuando se usa. [Guía](../garmin/race-display/CAMBIOS-v54.md).
+
+## v66 · Comparador de Race Display en la web
+
+- Cuatro vistas del recorrido en Display Studio y selector directo en el simulador: Race Original, Race kJ, Subida y Mapa. «Mi pantalla» respeta la selección enviada, incluida la subida automática.
+- Cambiar de vista conserva el instante, la reproducción y las muestras acumuladas. No modifica los códigos, los campos guardados ni el FIT. Las vistas forzadas de trabajo pueden mostrar estimaciones del Planner aunque no se hayan incorporado al código; en el Edge real se necesita el código correspondiente. Garmin sigue en v54.

@@ -57,7 +57,8 @@ try{
     await panel.locator('[data-act="studio-kj"]').click();
     assert.deepEqual(decodeDisplay(await field.inputValue(),plan).mapFields,[0,1,3]);
     await panel.locator('#studio-screens canvas[aria-label*="TRABAJO kJ"]').waitFor({timeout:5000});
-    assert.equal(await panel.locator('#studio-screens canvas').count(),2);
+    assert.equal(await panel.locator('#studio-screens canvas').count(),4);
+    assert.deepEqual(await panel.locator('#studio-screens [data-preview-view]').evaluateAll(nodes=>nodes.map(n=>n.dataset.previewView)),['original','kj','climb','map']);
     const slots=panel.locator('[data-studio-field]');
     const initial=decodeDisplay(first,plan).fields;
     for(const i of [0,1]){
@@ -67,7 +68,7 @@ try{
       assert.equal(saved.fields[1-i],initial[1-i]);
       assert.deepEqual(saved.mapFields,[0,1,3]);
       assert.match(await panel.locator('#studio-transfer .warn').innerText(),/v52\.1/);
-      const screen=panel.locator('#studio-screens canvas[aria-label*="TOTAL kJ"]');
+      const screen=panel.locator('#studio-screens [data-preview-view="original"] canvas[aria-label*="TOTAL kJ"]');
       const map=panel.locator('#studio-screens canvas[aria-label*="TRABAJO kJ"]');
       await screen.waitFor({timeout:5000});
       await map.waitFor({timeout:5000});

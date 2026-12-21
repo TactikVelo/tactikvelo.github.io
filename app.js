@@ -23,7 +23,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v65';
+const APP_VERSION = 'v66';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -4637,6 +4637,7 @@ function displayStudioHtml(){
     <button class="btn small" data-act="studio-classic">Banda clásica · v51</button>
     <p class="hint race-info">Los kJ indican trabajo mecánico acumulado. El Planner lo estima y el Edge lo calcula con potenciómetro. Un asterisco o «PARC.» indica datos incompletos.</p>
     <div class="studio-screens" id="studio-screens"></div>
+    <p class="hint race-info">Comparación de diseños. El código enviado conserva el diseño elegido y los ajustes de subida. Simula en la web para reproducir cada vista con tu recorrido.</p>
     <div class="studio-footer"><span id="studio-save-status" role="status">Los cambios se guardan en este dispositivo.</span><button class="btn small" data-act="studio-reset">Restablecer</button></div>
     <p class="hint race-info">La simulación utiliza vatios de prueba. En una salida real necesitas potenciómetro para ver potencia y NP. Puedes añadir dos campos opcionales.</p>
   </section>`;
@@ -5039,28 +5040,21 @@ async function renderRaceStart() {
     image.append(canvas);
     caption.textContent=(edge.dark?'Oscuro':'Claro')+' · '+(transfer.decoded.profile.length?'Perfil visible':'Sin perfil');
     if(!screens)return;
-    for(const map of [false,true]){
-      const preview=document.createElement('canvas'), panel=document.createElement('div');
-      preview.width=420;preview.height=600;
-      const sim=await createEdge850(preview,{planCode:plan.code,displayCode:transfer.code,navigation:raceSnapshot.fit?.navigation});
+    const options={planCode:plan.code,displayCode:transfer.code,route:raceSnapshot.route,navigation:raceSnapshot.fit?.navigation};
+    const firstClimb=(raceSnapshot.displayData?.climbRanges||transfer.decoded.view?.climbs||[])[0];
+    for(const [layout,title] of [['original','Race Original'],['kj','Race kJ'],['climb','Subida'],['map','Mapa']]){
+      const preview=document.createElement('canvas'),panel=document.createElement('div');
+      preview.width=420;preview.height=600;panel.dataset.previewView=layout;
+      const sim=await createEdge850(preview,options);
       if(!current())return;
-      panel.textContent=map?'Mapa':transfer.decoded.view?.layout==='kj'?'Race kJ':'Race Original';
-      if(map&&!sim.hasMap)panel.textContent='Mapa sin trazado disponible';
+      panel.textContent=title;
+      if(layout==='map'&&!sim.hasMap)panel.textContent='Mapa sin trazado disponible';
       else{
-        sim.render(Math.max(1,Math.floor(sim.duration/4)),{map});
+        const second=layout==='climb'&&firstClimb?sim.arrivalAt((firstClimb.start+firstClimb.end)/2):Math.max(1,Math.floor(sim.duration/4));
+        sim.render(second,{layout,map:layout==='map'});
         panel.append(preview);
       }
       screens.append(panel);
-    }
-    const climb=transfer.decoded.view?.autoClimb&&transfer.decoded.view.climbs[0];
-    if(climb){
-      const preview=document.createElement('canvas'),panel=document.createElement('div');
-      preview.width=420;preview.height=600;
-      const sim=await createEdge850(preview,{planCode:plan.code,displayCode:transfer.code,navigation:raceSnapshot.fit?.navigation});
-      if(!current())return;
-      panel.textContent='Subida automática';
-      sim.render(sim.arrivalAt((climb.start+climb.end)/2),{});
-      panel.append(preview);screens.append(panel);
     }
   }catch{
     if(current())caption.textContent='Vista previa no disponible. Puedes seguir copiando los códigos.';

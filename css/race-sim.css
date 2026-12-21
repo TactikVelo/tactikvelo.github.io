@@ -110,3 +110,14 @@
   .sim-energy .sim-heading { font-size:.73rem; }
   .sim-energy strong { font-size:.9rem; }
 }
+
+/* Comparación visual de diseños sin modificar Display Studio. */
+#race-simulator .sim-layouts { grid-auto-flow:row; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+#race-simulator .sim-layouts button { border:1px solid var(--line); padding:3px 4px; white-space:normal; line-height:1.15; }
+#race-simulator .sim-layouts button:nth-child(-n+2) { grid-column:span 2; }
+#race-simulator .sim-layouts [aria-pressed=true] { border-color:var(--navy); }
+.sim-compare-note { margin:0; color:var(--muted); font:550 .78rem/1.35 var(--font); }
+@media(max-width:480px) {
+  #race-simulator .sim-layouts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #race-simulator .sim-layouts button:nth-child(-n+2) { grid-column:auto; }
+}
