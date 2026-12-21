@@ -1133,3 +1133,5 @@ try {
 
 // El simulador también se verifica en la ejecución de navegador de CI.
 await import('./race-simulator.browser.mjs');
+await import('./mtb-simulator.browser.mjs');
+await import('./mtb-planner.browser.mjs');
