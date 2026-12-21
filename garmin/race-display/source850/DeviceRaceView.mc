@@ -135,15 +135,6 @@ class DeviceRaceView extends RaceView {
         dc.fillPolygon([[233,43],[243,43],[213,145],[203,145]]);
         dc.fillPolygon([[248,43],[252,43],[222,145],[218,145]]);
         digits(dc,110,93,signedTime(diff),"",64,204,BLACK);
-        if(studio.work!=null){
-            centerText(dc,328,64,lab,done?"EN META":diff < -10?"ADELANTADO":diff>10?"RETRASADO":"EN TIEMPO",BLACK);
-            centerText(dc,328,95,lab,workTotal()+(npIncomplete?" kJ PARC.":" kJ"),BLACK);
-            var offset=workDifference();
-            var text=offset+" VS. PLAN";
-            if(widthOf(dc,lab,text)>172){text=offset+" PLAN";}
-            centerText(dc,328,124,lab,text,BLACK);
-            return;
-        }
         centerText(dc,328,76,lab,done?"EN META":"VS. PLAN",BLACK);
         caption(dc,328,108,diff < -10?"ADELANTADO":diff>10?"RETRASADO":"EN TIEMPO",BLACK,171);
     }
@@ -373,7 +364,7 @@ class DeviceRaceView extends RaceView {
         var extra=kinds.size()==0 && !studioInvalid && studio.profile.size()==24?100:0;
         rect(dc,0,257,420,167+extra,dark?0x0C1828:0xEFF5FA);
         startLabel(dc,75,278,"PERFIL","h",blue,ink,160);
-        if(studio.work!=null){centerText(dc,194,278,lab,workTarget(),ink);}
+        if(studio.work!=null && studio.layout!=0){centerText(dc,194,278,lab,workTarget(),ink);}
         if(gain!=null){
             var count=studio.summits.size();
             caption(dc,334,278,count.format("%d")+(count==1?" SUBIDA":" SUBIDAS"),ink,162);
@@ -560,6 +551,41 @@ class DeviceRaceView extends RaceView {
         rect(dc,0,558,420,42,NIGHT);
         infoBar(dc,changed?"AJUSTES TRAS REINICIO":"GUARDA Y SINCRONIZA","l",LIME);
     }
+    function energyCell(dc as Graphics.Dc,x as Number,y as Number,label as String,value as String,color as Number,small as Boolean) as Void {
+        centerText(dc,x,y+14,lab,label,color);
+        digits(dc,x,y+48,value,"",small?35:45,196,color);
+    }
+    function energyView(dc as Graphics.Dc,r as RacePlan,mode as Number,kinds as Array<Number>,turn as Number) as Void {
+        var diff=delta;if(diff==null){return;}
+        var ref=reference;
+        rect(dc,0,43,210,90,tint());rect(dc,210,43,210,90,terrain);
+        energyCell(dc,105,47,"VS. TIEMPO",signedTime(diff),BLACK,true);
+        energyCell(dc,315,47,"VS. PLAN kJ",workDifference(),ink,false);
+        rect(dc,0,133,420,2,rule);
+        energyCell(dc,105,137,mode==2?"CIMA kJ EST.":fieldLabel(8),mode==2?summitWorkText():workTotal(),ink,false);
+        energyCell(dc,315,137,mode==2?"km A CIMA":"PLAN kJ",mode==2?summitDistanceText():plannedWorkText(),ink,false);
+        rect(dc,0,226,420,2,rule);
+        energyCell(dc,105,230,"POT. 3 s W",actual==null?"--":actual.format("%d"),ink,false);
+        energyCell(dc,315,230,"OBJETIVO W",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink,false);
+        rect(dc,0,319,420,2,rule);
+        energyCell(dc,105,323,mode==2?fieldLabel(8):"CIMA kJ EST.",mode==2?workTotal():summitWorkText(),blue,true);
+        energyCell(dc,315,323,mode==2?"PLAN kJ":"km A CIMA",mode==2?plannedWorkText():summitDistanceText(),ink,true);
+        rect(dc,209,135,2,274,rule);
+        rect(dc,0,410,420,2,rule);
+        centerText(dc,210,421,lab,mode==2?"SUBIDA AUTOMATICA":"RACE kJ",muted);
+        graph(dc,r,progress,false,430,472);
+        rect(dc,0,473,420,3,rule);
+        if(turn!=0 && kinds.size()>0){cueRow(dc,progress,false,kinds);}
+        else if(turn!=0){turnPanel(dc,turn,false);}
+        else if(kinds.size()>0){cueRow(dc,progress,false,kinds);}
+        else{
+            centerText(dc,210,499,lab,"TRABAJO PREVISTO HASTA META",muted);
+            var spec=studio.work;
+            var remaining=spec==null?"--":Math.floor(RaceView.maxValue(0,spec.points[spec.points.size()-1]-spec.plannedKj(progress))+0.5).toNumber().format("%d");
+            digits(dc,210,538,remaining," kJ",35,392,ink);
+        }
+        footer(dc,r,false,false,kinds.size()>0?turn:0);
+    }
     function onUpdate(dc as Graphics.Dc) as Void {
         if(dc.getWidth()!=420 || dc.getHeight()!=600){
             RaceView.onUpdate(dc);
@@ -577,6 +603,8 @@ class DeviceRaceView extends RaceView {
         if(!started){startPanel(dc,r);return;}
         var kinds=pendingKinds();
         var turn=turnKind();
+        var mode=strategyMode();
+        if(mode!=0){energyView(dc,r,mode,kinds,turn);return;}
         var grow=!lost && !done && !studioInvalid && kinds.size()==0 && turn==0 && studio.profile.size()==24;
         if(lost){unlinked(dc);}
         else{

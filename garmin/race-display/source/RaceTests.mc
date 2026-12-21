@@ -670,3 +670,21 @@ function raceTimedIntake(logger as Test.Logger) as Boolean {
     Test.assert(v.intake.count==0 && !v.workValid);
     return true;
 }
+
+(:test)
+function presentationV54(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var settings=new DisplaySettings();
+    Test.assert(settings.load("TD1X7783D0V30200DW015O02BC03UWV2R",p));
+    Test.assertEqual(3,settings.layout);
+    Test.assertEqual(-1,settings.activeClimb(499.0));
+    Test.assertEqual(0,settings.activeClimb(500.0));
+    Test.assertEqual(-1,settings.activeClimb(1500.0));
+    Test.assertEqual(2,settings.activeClimb(3000.0));
+    Test.assertEqual(5000,settings.nextTop(3100.0));
+    Test.assert(settings.load("TD1X7780D06YJ",p));
+    Test.assertEqual(0,settings.layout);
+    Test.assertEqual(-1,settings.activeClimb(510.0));
+    return true;
+}

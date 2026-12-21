@@ -19,7 +19,7 @@ export function normalizeDisplay(value, preserveLegacy=false) {
   let b=valid(value?.fields?.[1])?value.fields[1]:2;
   if(a && a===b)b=0;
   const mapFields=mapSlots(value);
-  return {...(mapFields.join('')==='012'?{}:{mapFields}),fields:[a,b].map(x=>!preserveLegacy&&x===5?0:x),profile:value?.profile!==false,theme:value?.theme==='light'?'light':'dark'};
+  return {...(value?.layout==='kj'?{layout:'kj'}:{}),...(value?.autoClimb===true?{autoClimb:true}:{}),...(mapFields.join('')==='012'?{}:{mapFields}),fields:[a,b].map(x=>!preserveLegacy&&x===5?0:x),profile:value?.profile!==false,theme:value?.theme==='light'?'light':'dark'};
 }
 export function displayProfile(points, hasEle) {
   if(!hasEle||points.length<2)return [];
@@ -134,15 +134,24 @@ function encodeCurves(curves,capacity){
   return encoded;
 }
 
-export function encodeDisplay(plan,prefs,profile,cues,work=null){
-  return encodeTerrainDisplay(plan,prefs,profile,cues,null,work);
+export function encodeDisplay(plan,prefs,profile,cues,work=null,ranges=[]){
+  return encodeTerrainDisplay(plan,prefs,profile,cues,null,work,ranges);
 }
-export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null){
+export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,ranges=[]){
   const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length===24?profile:[];
   const ordered=displayCues(cues,plan.distance);
   if(ordered.length>160)throw Error('Demasiados puntos para Display Studio (máximo 160). Reduce los avisos o divide el recorrido.');
   if(!/^[A-Z0-9]{3}$/.test(plan.id)||nums.some(n=>!Number.isInteger(n)||n<0||n>35))throw Error('Datos de pantalla inválidos');
-  const header=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+(p.mapFields?'M'+p.mapFields.join(''):'');
+  const view=(p.layout==='kj'?1:0)+(p.autoClimb?2:0);
+  let presentation='';
+  if(view){
+    const climbs=Array.isArray(ranges)?ranges.map(c=>({start:Math.round(c.start),end:Math.round(c.end)}))
+      .filter(c=>Number.isInteger(c.start)&&Number.isInteger(c.end)&&c.start>=0&&c.end>c.start&&c.end<=plan.distance)
+      .sort((a,b)=>a.start-b.start):[];
+    if(climbs.length>40||climbs.some((c,i)=>i&&c.start<climbs[i-1].end))throw Error('Subidas incompatibles con la pantalla v54');
+    presentation='V'+view+enc(climbs.length,2)+climbs.map(c=>enc(c.start,4)+enc(c.end,4)).join('');
+  }
+  const header=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+(p.mapFields?'M'+p.mapFields.join(''):'')+presentation;
   const marks=ordered.map(c=>c.type+enc(c.d,4)).join('');
   const curves=[];
   let settings='',peaks='';
@@ -173,12 +182,24 @@ export function decodeDisplay(code,plan) {
   const fields=[+code[6],+code[7]];
   if(fields[0]&&fields[0]===fields[1])throw Error('Campos repetidos');
   const profileEnd=code[9]==='1'?34:10, end=code.length-3;
-  let start=profileEnd,mapFields,work;
+  let start=profileEnd,mapFields,work,view;
   if(start<end&&code[start]==='M'){
     const band=code.slice(start+1,start+4);
     if(start+4>end||!/^[0-7]{3}$/.test(band)||new Set(band).size!==3)throw Error('Banda de mapa inválida');
     mapFields=[...band].map(Number);
     start+=4;
+  }
+  if(start<end&&code[start]==='V'){
+    const mode=Number(code[start+1]),size=parseInt(code.slice(start+2,start+4),36);
+    if(start+4>end||![1,2,3].includes(mode)||!Number.isInteger(size)||size>40||start+4+size*8>end)throw Error('Vista v54 inválida');
+    const climbs=[];
+    start+=4;
+    for(let i=0;i<size;i++,start+=8){
+      const a=parseInt(code.slice(start,start+4),36),b=parseInt(code.slice(start+4,start+8),36);
+      if(a<(climbs.at(-1)?.end??0)||b<=a||b>plan.distance)throw Error('Subida v54 inválida');
+      climbs.push({start:a,end:b});
+    }
+    view={layout:mode&1?'kj':'original',autoClimb:!!(mode&2),climbs};
   }
   if(start<end&&code[start]==='K'){
     const parsed=readWork(code,start,end,plan.distance);
@@ -217,7 +238,7 @@ export function decodeDisplay(code,plan) {
     if(!['F','W'].includes(type)||d>=plan.distance||d<(cues.at(-1)?.d??0)||cues.some(c=>c.d===d&&c.type===type))throw Error('Punto de pantalla inválido');
     cues.push({type,d});
   }
-  return {fields,...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(work?{work}:{}),...(terrain?{terrain}:{})};
+  return {fields,...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(work?{work}:{}),...(terrain?{terrain}:{})};
 }
 export function nextDisplayCue(cues,type,d) {
   return cues.find(c=>c.type===type&&c.d>=d)??null;

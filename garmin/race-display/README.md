@@ -1,4 +1,6 @@
-# TactikVelo Race Display v53 · Garmin
+# TactikVelo Race Display v54 · Garmin
+
+**[Diseños Race Original, Race kJ y subida automática](CAMBIOS-v54.md)**
 
 **[Trabajo frente al plan y avisos por kJ o por tiempo](CAMBIOS-v53.md)**
 

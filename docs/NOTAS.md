@@ -566,3 +566,9 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 El trabajo mecánico medido suma los vatios de cada intervalo válido multiplicados por los segundos activos y divididos por 1000. Un minuto a 300 W suma 18 kJ. El pulso aporta contexto sobre el esfuerzo. Un tramo a 0 W conserva el acumulado y una pérdida de señal deja la medición incompleta.
 
 [Guía de Race Display v53 y pruebas en el Edge](../garmin/race-display/CAMBIOS-v53.md) · [Pantalla del simulador web](../icons/race-display-v53.png)
+
+## v64 · Race Display v54
+
+- Display Studio permite Race Original o Race kJ, con subida automática independiente y banda de mapa sin cambios. Race Original conserva los campos y el diseño de desfase, potencia, NP y velocidad media.
+- Race kJ utiliza la curva de trabajo si existe. La vista automática se activa solo en rangos de subida del plan y con la navegación válida. Muestra trabajo previsto hasta cima y datos de trabajo total y referencia, sin inferir trabajo de un tramo que no se haya medido.
+- El formato V conserva los códigos antiguos y requiere v54 cuando se usa. [Guía](../garmin/race-display/CAMBIOS-v54.md).

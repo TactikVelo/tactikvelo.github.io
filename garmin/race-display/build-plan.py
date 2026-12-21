@@ -107,6 +107,20 @@ def validate_display(display, code):
         if version == 'TD3' or i+4 > end or len(set(band)) != 3 or any(c not in '01234567' for c in band):
             raise ValueError('Banda de mapa inválida.')
         i += 4
+    if i < end and display[i] == 'V':
+        if version == 'TD3' or i+4 > end or display[i+1] not in '123':
+            raise ValueError('Vista v54 inválida.')
+        size = int(display[i+2:i+4], 36)
+        i += 4
+        if size > 40 or i+size*8 > end:
+            raise ValueError('Longitud de subidas v54 inválida.')
+        last_top = 0
+        for _ in range(size):
+            start, top = int(display[i:i+4], 36), int(display[i+4:i+8], 36)
+            if start < last_top or top <= start or top > distance:
+                raise ValueError('Subida v54 inválida.')
+            last_top = top
+            i += 8
     if version != 'TD3' and i < end and display[i] == 'K':
         i = validate_work(display, i, end, distance)
     kinds = ('F', 'D', 'R') if version == 'TD3' else ('F', 'W')

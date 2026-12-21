@@ -23,7 +23,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v63';
+const APP_VERSION = 'v64';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -4598,7 +4598,12 @@ const displayFieldLabels=['','PULSO · ppm','CADENCIA · rpm','VELOCIDAD · km/h
 function displayStudioHtml(){
   return `<section class="display-studio" aria-label="Display Studio">
     <h4>Display Studio</h4>
-    <strong>Race Original · Pantalla completa</strong>
+    <strong>Pantalla completa</strong>
+    <div class="studio-options">
+      <label>Diseño<select id="studio-layout"><option value="original" ${displayPrefs.layout!=='kj'?'selected':''}>Race Original</option><option value="kj" ${displayPrefs.layout==='kj'?'selected':''}>Race kJ</option></select></label>
+      <label class="studio-toggle"><input type="checkbox" id="studio-autoclimb" ${displayPrefs.autoClimb?'checked':''}> Subida automática</label>
+    </div>
+    <p class="hint race-info">Race kJ y subida automática requieren v54. Los campos opcionales se usan en Race Original. En la vista kJ, las comparaciones necesitan curva de trabajo y potenciómetro.</p>
     <div class="studio-options">
       <label>Perfil<select id="studio-slot">${Object.entries(displayNames).map(([k,v])=>`<option value="${k}" ${k===displaySlot?'selected':''}>${v}</option>`).join('')}</select></label>
       <label>Aspecto<select id="studio-theme"><option value="dark" ${displayPrefs.theme==='dark'?'selected':''}>Oscuro</option><option value="light" ${displayPrefs.theme==='light'?'selected':''}>Claro</option></select></label>
@@ -4645,6 +4650,21 @@ function racePreviewHtml(plan, d, delta) {
   const cues = ['F','W'].map(type=>nextDisplayCue(display.cues,type,d)).filter(Boolean);
   const turn = raceSnapshot.fit.navigation?.turns.find(t=>t.d>=d && t.d-d<=200);
   const strip = turn ? `<div class="studio-turn"><span>${turnLabels[turn.dir]}</span><b>${distanceText(turn.d-d)}</b></div>` : '';
+  const climb=display.view?.autoClimb?display.view.climbs.find(c=>d>=c.start&&d<c.end):null;
+  if(climb||display.view?.layout==='kj'){
+    const summit=climb?.end??terrain.summits.find(x=>x>d)??display.view.climbs.find(x=>x.end>d)?.end;
+    const planned=workAt(display.work,d);
+    const top=summit==null?null:workAt(display.work,summit);
+    return `<div class="race-display studio-device ${displayPrefs.theme==='dark'?'studio-dark':'studio-light'}" aria-label="Vista de trabajo estimado">
+      <div class="race-brand"><span>${climb?'SUBIDA AUTOMÁTICA':'RACE kJ'}</span><span class="race-target">OBJETIVO <strong>${raceClock(plan.total)}</strong></span></div>
+      <div class="race-delta ${v.tone}"><span>DIFERENCIA PLAN · ESTIM.</span><strong>${v.value}</strong><span class="race-state">${v.status}</span></div>
+      <div class="race-metrics"><div><small>TOTAL kJ · REAL</small><b>—</b></div><div><small>PLAN kJ · EST.</small><b>${planned==null?'—':int(planned)}</b></div></div>
+      <div class="race-metrics"><div><small>POTENCIA · W</small><b>—</b></div><div><small>PLAN TRAMO · W</small><b>${ref.w<0?'—':ref.w}</b></div></div>
+      <div class="race-metrics"><div><small>CIMA kJ EST.</small><b>${planned==null||top==null?'—':int(Math.max(0,top-planned))}</b></div><div><small>HASTA CIMA · km</small><b>${summit==null?'—':km(summit-d)}</b></div></div>
+      <div class="race-progress"><progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress></div>
+      ${strip}
+    </div>`;
+  }
   return `<div class="race-display studio-device ${displayPrefs.theme==='dark'?'studio-dark':'studio-light'}" aria-label="Simulación del campo Garmin">
     <div class="race-brand"><span>TACTIK<b>VELO</b></span><span class="race-target">OBJETIVO <strong>${raceClock(plan.total)}</strong></span></div>
     <div class="race-delta ${v.tone}"><span>DIFERENCIA PLAN · ESTIM.</span><strong>${v.value}</strong><span class="race-state">${v.status}</span></div>
@@ -4672,7 +4692,8 @@ function racePreviewHtml(plan, d, delta) {
 function currentDisplayData(plan){
   const tl=plan.mode==='slow'?S.tlSlow:S.tl, config=workConfig();
   const schedule=S.feeding?foodSchedule(tl):null;
-  const curve=config.live?routeWork(tl):null;
+  const predicted=routeWork(tl);
+  const curve=config.live?predicted:null;
   const dynamic=!!(curve && S.exp.tomas && schedule?.dynamic);
   const last=S.climbs.at(-1);
   const added=curve && last ? Math.max(0,config.reserve-(workAt(curve,last.end)-workAt(curve,last.start))) : 0;
@@ -4683,12 +4704,15 @@ function currentDisplayData(plan){
     ...usedWaterNow().map(q=>({type:'W',d:q.d})),
     ...picksNow().map(q=>({type:'W',d:q.d}))
   ]:[];
-  return {profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:{}),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
+  return {profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
 }
 function prepareStudioTransfer(){
   const {plan,displayData,useTerrain}=raceSnapshot;
   try{
-    const code=useTerrain?encodeTerrainDisplay(plan,displayPrefs,displayData.profile,displayData.cues,displayData.terrain,displayData.work):encodeDisplay(plan,displayPrefs,displayData.profile,displayData.cues,displayData.work);
+    const newView=displayPrefs.layout==='kj'||displayPrefs.autoClimb;
+    const work=displayData.work||(newView?displayData.viewWork:null);
+    const ranges=displayData.climbRanges||[];
+    const code=useTerrain?encodeTerrainDisplay(plan,displayPrefs,displayData.profile,displayData.cues,displayData.terrain,work,ranges):encodeDisplay(plan,displayPrefs,displayData.profile,displayData.cues,work,ranges);
     if(raceSnapshot.transfer?.code && raceSnapshot.transfer.code!==code && raceSnapshot.checks)raceSnapshot.checks[1]=false;
     const decoded=decodeDisplay(code,plan);
     raceSnapshot.transfer={code,decoded};
@@ -4712,7 +4736,9 @@ function studioCodeHtml(){
   if(!code)return `<p class="warn">${esc(error)} El código TV1 sigue disponible.</p>`;
   const format=code.slice(0,3);
   const prefs=raceSnapshot.transfer.decoded;
-  const notice=prefs?.work?'':prefs?.fields?.includes(8)
+  const notice=prefs?.view?('Las vistas Race kJ y Subida requieren Race Display v54. Vuelve a copiar TD1/TD2.'+
+    (!prefs.work?' Sin curva de trabajo: solo podrás ver el total medido. Revisa el plan en Planner.':'')+
+    (prefs.view.autoClimb&&!prefs.view.climbs.length?' No hay subidas detectadas en esta preparación. La pantalla seleccionada se mantiene.':'')):prefs?.work?'':prefs?.fields?.includes(8)
     ? 'El total de kJ en Race Original requiere Race Display v52.1. Si usas una versión anterior, elige otro campo.'
     : prefs?.mapFields?'La banda personalizada requiere Race Display v52. Para v51 selecciona Banda clásica.':'';
   return `${notice?`<p class="warn">${notice}</p>`:''}<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
@@ -4733,6 +4759,8 @@ function studioRefresh(save=true){
   box.querySelector('#studio-slot').value=displaySlot;
   box.querySelector('#studio-theme').value=displayPrefs.theme;
   box.querySelectorAll('[data-map-field]').forEach(x=>x.value=mapSlots(displayPrefs)[+x.dataset.mapField]);
+  box.querySelector('#studio-layout').value=displayPrefs.layout||'original';
+  box.querySelector('#studio-autoclimb').checked=!!displayPrefs.autoClimb;
   box.querySelector('#studio-profile').checked=displayPrefs.profile;
   box.querySelectorAll('[data-studio-field]').forEach(x=>x.value=displayPrefs.fields[+x.dataset.studioField]);
   dialog.querySelector('#studio-terrain-format').checked=raceSnapshot.useTerrain;
@@ -4997,13 +5025,23 @@ async function renderRaceStart() {
       preview.width=420;preview.height=600;
       const sim=await createEdge850(preview,{planCode:plan.code,displayCode:transfer.code,navigation:raceSnapshot.fit?.navigation});
       if(!current())return;
-      panel.textContent=map?'Mapa':'En carrera';
+      panel.textContent=map?'Mapa':transfer.decoded.view?.layout==='kj'?'Race kJ':'Race Original';
       if(map&&!sim.hasMap)panel.textContent='Mapa sin trazado disponible';
       else{
         sim.render(Math.max(1,Math.floor(sim.duration/4)),{map});
         panel.append(preview);
       }
       screens.append(panel);
+    }
+    const climb=transfer.decoded.view?.autoClimb&&transfer.decoded.view.climbs[0];
+    if(climb){
+      const preview=document.createElement('canvas'),panel=document.createElement('div');
+      preview.width=420;preview.height=600;
+      const sim=await createEdge850(preview,{planCode:plan.code,displayCode:transfer.code,navigation:raceSnapshot.fit?.navigation});
+      if(!current())return;
+      panel.textContent='Subida automática';
+      sim.render(sim.arrivalAt((climb.start+climb.end)/2),{});
+      panel.append(preview);screens.append(panel);
     }
   }catch{
     if(current())caption.textContent='Vista previa no disponible. Puedes seguir copiando los códigos.';
@@ -6701,6 +6739,8 @@ document.addEventListener('change', (e) => {
   }
   else if(t.id==='studio-terrain-format'&&raceSnapshot){raceSnapshot.useTerrain=Boolean(t.checked&&raceSnapshot.displayData.terrain);displayState.terrain=raceSnapshot.useTerrain;studioRefresh();}
   else if(t.id==='studio-theme'){displayPrefs=normalizeDisplay({...displayPrefs,theme:t.value});studioRefresh();}
+  else if(t.id==='studio-layout'){displayPrefs=normalizeDisplay({...displayPrefs,layout:t.value});studioRefresh();}
+  else if(t.id==='studio-autoclimb'){displayPrefs=normalizeDisplay({...displayPrefs,autoClimb:t.checked});studioRefresh();}
   else if(t.id==='studio-profile'){displayPrefs={...displayPrefs,profile:t.checked};studioRefresh();}
   else if(t.hasAttribute('data-map-field'))changeMapSlot(+t.dataset.mapField,+t.value);
   else if(t.hasAttribute('data-studio-field')){

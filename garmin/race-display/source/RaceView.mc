@@ -459,6 +459,42 @@ class RaceView extends WatchUi.DataField {
         writeSummary(dc,x,y+labelHeight/2.0,label,color,width-8,labelHeight);
         writeValue(dc,x,y+labelHeight+1+valueHeight/2.0,value,color,width-8,valueHeight);
     }
+    function strategyMode() as Number {
+        if(!started || studioInvalid || changed || !verified || reference==null || delta==null ||
+           paused || stopIndex>=0 || finishTime!=null){return 0;}
+        if(studio.activeClimb(progress)>=0){return 2;}
+        return studio.layout%2;
+    }
+    function plannedWorkText() as String {
+        var spec=studio.work;
+        return spec==null?"--":Math.floor(spec.plannedKj(progress)+0.5).toNumber().format("%d");
+    }
+    function summitWorkText() as String {
+        var spec=studio.work;var top=studio.nextTop(progress);
+        return spec==null||top==null?"--":Math.floor(RaceView.maxValue(0,spec.plannedKj(top.toFloat())-spec.plannedKj(progress))+0.5).toNumber().format("%d");
+    }
+    function summitDistanceText() as String {
+        var top=studio.nextTop(progress);
+        return top==null?"--":((top-progress)/1000.0).format("%.1f");
+    }
+    function strategyPanel(dc as Graphics.Dc,w as Number,h as Number,mode as Number,ink as Number) as Void {
+        var kinds=pendingKinds(),turn=turnKind(),ref=reference;
+        rect(dc,0,0,w,h*0.075,NAVY);
+        writeSummary(dc,w/2,h*0.0375,(replay!=null?replayTitle()+" ":"")+(mode==2?"SUBIDA":"RACE kJ"),WHITE,w-8,h*0.07);
+        rect(dc,0,h*0.08,w/2,h*0.16,tint());
+        pair(dc,w/4,h*0.08,w/2,h*0.16,"VS. TIEMPO",difference(),NAVY);
+        pair(dc,w*3/4,h*0.08,w/2,h*0.16,"VS. PLAN kJ",workDifference(),ink);
+        pair(dc,w/4,h*0.245,w/2,h*0.16,mode==2?"CIMA kJ EST.":fieldLabel(8),mode==2?summitWorkText():workTotal(),ink);
+        pair(dc,w*3/4,h*0.245,w/2,h*0.16,mode==2?"km A CIMA":"PLAN kJ",mode==2?summitDistanceText():plannedWorkText(),ink);
+        pair(dc,w/4,h*0.41,w/2,h*0.15,"POT. 3 s W",actual==null?"--":actual.format("%d"),ink);
+        pair(dc,w*3/4,h*0.41,w/2,h*0.15,"OBJETIVO W",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink);
+        pair(dc,w/4,h*0.565,w/2,h*0.17,mode==2?fieldLabel(8):"CIMA kJ EST.",mode==2?workTotal():summitWorkText(),ink);
+        pair(dc,w*3/4,h*0.565,w/2,h*0.17,mode==2?"PLAN kJ":"km A CIMA",mode==2?plannedWorkText():summitDistanceText(),ink);
+        if(turn!=0){
+            if(kinds.size()>0){turnLine(dc,w,h*0.79,h*0.10,turn,ink);cueStrip(dc,w,h*0.84,h*0.16,ink,kinds,0);}
+            else{turnLine(dc,w,h*0.86,h*0.19,turn,ink);}
+        }else{cueStrip(dc,w,h*0.75,h*0.20,ink,kinds,0);}
+    }
     function workTotal() as String {
         return workValid?Math.floor(workKj+0.5).toNumber().format("%d"):"--";
     }
@@ -620,6 +656,8 @@ class RaceView extends WatchUi.DataField {
             }else{writeValue(dc,w/2,h/2,value,NAVY,w-8,h-8);}
             return;
         }
+        var selectedView=strategyMode();
+        if(selectedView!=0){strategyPanel(dc,w,h,selectedView,ink);return;}
         var kinds=pendingKinds();
         var turn=turnKind();
         var expanded=kinds.size()==0 && turn==0 && !studioInvalid && studio.profile.size()==24 &&
@@ -642,9 +680,9 @@ class RaceView extends WatchUi.DataField {
                                 10+(w-20)*j/23,h*(0.62+extra-(0.125+extra)*studio.profile[j]/35.0));
                 }
             }
-            if(up!=null || studio.work!=null){
+            if(up!=null || (studio.work!=null && studio.layout!=0)){
                 var info=up==null?"":studio.summits.size().format("%d")+" SUBIDAS";
-                if(studio.work!=null){info+=(up!=null?" / ":"")+workTarget();}
+                if(studio.work!=null && studio.layout!=0){info+=(up!=null?" / ":"")+workTarget();}
                 writeSummary(dc,w/2,h*(0.662+extra),info,ink,w-12,h*0.07);
             }
             if(!expanded){cueStrip(dc,w,h*0.71,h*0.15,ink,kinds,turn);}
@@ -666,7 +704,7 @@ class RaceView extends WatchUi.DataField {
             pair(dc,w*3/4,h*0.39,w/2,h*0.18,"PLAN TRAMO",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink);
             cueStrip(dc,w,h*0.59,h*0.18,ink,kinds,turn);
             if(turn!=0 && kinds.size()>0){turnLine(dc,w,h*0.83,h*0.10,turn,ink);}
-            else{writeSummary(dc,w/2,h*0.83,studio.work!=null?workSummary(dc,w-12):"OBJETIVO "+clock(route.total),ink,w-12,h*0.07);}
+            else{writeSummary(dc,w/2,h*0.83,"OBJETIVO "+clock(route.total),ink,w-12,h*0.07);}
             var compactBottom=studioInvalid?"REVISA PANTALLA":changed?"AJUSTES TRAS RESET":finishTime!=null?"META":paused?"PAUSA":stopIndex>=0?"PARADA PLANIFICADA":ref==null?"REVISA NAVEGACION":(progress/1000.0).format("%.1f")+" / "+(route.distance/1000.0).format("%.1f")+" km";
             writeSummary(dc,w/2,h*0.95,compactBottom,studioInvalid?(studio.dark?AMBER:0x9B4000):ink,w-12,h*0.09);
             return;
@@ -675,7 +713,7 @@ class RaceView extends WatchUi.DataField {
         rect(dc,0,0,w,h*0.075,NAVY);
         writeSummary(dc,w/4,h*0.0375,replay!=null?replayTitle():!started && route!=null?"TV"+route.id:"TACTIKVELO",WHITE,w/2-8,h*0.07);
         if(route!=null){writeSummary(dc,w*3/4,h*0.0375,"META "+clock(route.total),WHITE,w/2-8,h*0.07);}
-        writeSummary(dc,w/2,h*0.102,studio.work!=null?workSummary(dc,w-12):"DIFERENCIA PLAN · ESTIM.",ink,w-12,h*0.05);
+        writeSummary(dc,w/2,h*0.102,"DIFERENCIA PLAN · ESTIM.",ink,w-12,h*0.05);
         if(delta==null){
             writeSummary(dc,w/2,h*0.182,status,ink,w-16,h*0.10);
         }else{
