@@ -41,7 +41,8 @@ try {
     await page.locator('#change').click();
     await dialog.locator('[data-act="race-open"]').click();
     await dialog.locator('.race-preview-panel > summary').click();
-    return decodeRacePlan(await dialog.locator('#race-code-text').inputValue());
+    const code = await dialog.locator('#race-code-text').inputValue();
+    return { code, id: decodeRacePlan(code).id };
   }
   async function openFit() {
     await dialog.locator('[data-act="race-back"]').click();
@@ -55,7 +56,8 @@ try {
     assert.equal(await sim.locator('.sim-id').textContent(), 'TV' + id);
     await sim.locator('[data-sim-turn]').click();
     assert.match(await canvas.getAttribute('aria-label'), direction);
-    const map = sim.getByRole('button', { name: 'Mapa', exact: true });
+    // La vista de mapa del Edge y el mapa web son controles distintos.
+    const map = sim.locator('[data-sim-view="map"]');
     await map.click();
     assert.equal(await map.getAttribute('aria-pressed'), 'true');
     const description = await canvas.getAttribute('aria-label');
@@ -133,9 +135,16 @@ try {
   assert.match(await preview.textContent(), /izq/i);
   await openFit();
   assert.deepEqual(await linkedFit(plan.id, 'IZQ'), first);
-  await dialog.locator('[data-act="race-fit-refresh"]').click();
+  await dialog.locator('[data-act="rd-compare"]').click();
+  assert.match(await page.locator('.rd-diff').innerText(), /Han cambiado los giros del trayecto/);
+  await page.locator('.rd-diff [data-keep]').click();
+  assert.ok(await dialog.locator('.race-update').isVisible());
+  assert.deepEqual(await linkedFit(plan.id, 'IZQ'), first);
+  await dialog.locator('[data-act="rd-compare"]').click();
+  await page.locator('.rd-diff [data-accept]').click();
   assert.ok(await dialog.locator('.race-update').isHidden());
-  await linkedFit(plan.id, 'DER');
+  const updated = await linkedFit(plan.id, 'DER');
+  assert.notDeepEqual(updated, first);
   await dialog.locator('[data-act="llevar"]').click();
   await dialog.locator('[data-act="race-open"]').click();
   await dialog.locator('.race-preview-panel > summary').click();
@@ -153,6 +162,22 @@ try {
   await submit.click();
   assert.match(await form.locator('#wp-error').textContent(), /Ya hay un giro/);
   await form.locator('[data-act="close"]').click();
+
+  // La preparación se recupera con sus giros, aunque TV1 sea idéntico al inicial.
+  await page.locator('#homebtn').click();
+  await page.reload();
+  await page.locator('.welcome [data-act="hub-race"]').click();
+  await dialog.locator('[data-act="rd-fit"]').click();
+  assert.deepEqual(await linkedFit(plan.id, 'DER'), updated);
+  await dialog.locator('[data-act="rd-home"]').click();
+  await dialog.locator('[data-act="race-open"]').click();
+  assert.equal(await dialog.locator('#race-code-text').inputValue(), plan.code);
+  await checkSimulator(plan.id, /DERECHA/);
+  // Desde Race Display, editar el giro vuelve a abrir Planner sobre la misma ruta.
+  await dialog.locator('.race-navigation > summary').click();
+  await dialog.locator('.race-navigation [data-act="add-turn"]').click();
+  await page.locator('#maphint').waitFor({ state: 'visible' });
+  assert.ok(await dialog.isHidden());
   assert.deepEqual(errors, []);
   console.log('Giro MTB comprobado desde el mapa hasta el FIT vinculado, incluido el cambio de dirección.');
 } finally {
