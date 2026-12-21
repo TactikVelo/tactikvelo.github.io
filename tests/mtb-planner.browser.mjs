@@ -93,6 +93,7 @@ try {
   await submit.click();
   assert.ok(await form.locator('#wp-error').isVisible(), 'La salida no puede usarse como cruce');
   await km.fill('1.237');
+  assert.ok(await form.locator('#wp-error').isHidden(), 'Corregir el km retira el aviso anterior');
   await submit.click();
   await dialog.waitFor({ state: 'hidden' });
 
@@ -141,6 +142,17 @@ try {
   await seek(1157);
   assert.match(await preview.textContent(), /der/i);
   await checkSimulator(plan.id, /DERECHA/);
+
+  // El acceso directo de la guía lleva al mapa, también con un plan ya preparado.
+  await dialog.locator('.race-navigation > summary').click();
+  await dialog.locator('.race-navigation [data-act="add-turn"]').click();
+  await page.locator('#maphint').waitFor();
+  await page.locator('#map').click({ position: { x: 120, y: 133 } });
+  await turn.selectOption('RECTO');
+  await km.fill('1.237');
+  await submit.click();
+  assert.match(await form.locator('#wp-error').textContent(), /Ya hay un giro/);
+  await form.locator('[data-act="close"]').click();
   assert.deepEqual(errors, []);
   console.log('Giro MTB comprobado desde el mapa hasta el FIT vinculado, incluido el cambio de dirección.');
 } finally {

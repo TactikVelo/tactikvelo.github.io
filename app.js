@@ -5045,6 +5045,7 @@ function wpDialog(d, initialType = null, index = -1, passes = []) {
   describe();
   dialog.showModal();
   direction.addEventListener('change', describe);
+  form.querySelector('#wpkm').addEventListener('input',()=>{ error.hidden=true; });
   form.querySelectorAll('[data-pass]').forEach(button=>button.addEventListener('click',()=>{
     form.querySelector('#wpkm').value=(Number(button.dataset.pass)/1000).toFixed(3);
     error.hidden=true;
