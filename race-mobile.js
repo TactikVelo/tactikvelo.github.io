@@ -1,3 +1,4 @@
+import { arrivalForecast } from './precision-engine.js';
 // Mapa de consulta. No toca el mapa, el cursor ni los ajustes de la ruta abierta en Planner.
 import { indexAt, pointAt, timeAt, routePos, nearestD } from './logic.js';
 import { workAt } from './work-plan.js';
@@ -192,6 +193,7 @@ export function openRaceMobile({route, focusD, onExit}) {
       <small class="rm-offline" role="status" hidden>Falta cartografía · Trazado disponible</small>
       <div class="rm-read"><strong></strong><span></span><b></b></div>
       <div class="rm-next"></div>
+      <p class="hint rm-arrival" hidden></p>
       ${hasWork ? `<div class="rm-work">
         ${work ? '<b></b><small></small><progress aria-label="Trabajo previsto completado"></progress>' : ''}
         ${meals.length ? '<span></span>' : ''}
@@ -326,9 +328,21 @@ export function openRaceMobile({route, focusD, onExit}) {
   // se conserva el último punto consultado y se explica el motivo.
   const gps = find('[data-rm-gps]');
   let watch = null, generation = 0, stale, previous, lastFix;
+  let observations=[];
+  const etaBox=find('.rm-arrival');
+  const etaTime=ms=>new Date(ms).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+  function clearArrival(){observations=[];etaBox.hidden=true;}
+  function updateArrival(d,now,timestamp){
+    if(!observations.length||now-observations.at(-1).t>=10000)observations.push({d,t:now});
+    observations=observations.filter(o=>now-o.t<=600000);
+    const f=arrivalForecast(points,times,d,now,observations,timestamp);
+    if(!f){etaBox.hidden=true;return;}
+    etaBox.hidden=false;etaBox.textContent='Llegada orientativa '+etaTime(f.eta)+' · '+etaTime(f.lower)+'–'+etaTime(f.upper)+(f.adapted?' · según tramo observado':' · según horario pendiente');
+  }
   function stopGps(message = 'Seguimiento detenido.') {
     if (watch === null && gps.getAttribute('aria-pressed') === 'false') return;
     generation++;
+    clearArrival();
     clearTimeout(stale);
     if (watch !== null) {
       navigator.geolocation.clearWatch(watch);
@@ -342,7 +356,7 @@ export function openRaceMobile({route, focusD, onExit}) {
     if (watch !== null) return stopGps();
     if (!navigator.geolocation) { notice.textContent='GPS no disponible. Puedes explorar el perfil.'; return; }
     const current = ++generation;
-    previous = null;
+    previous = null;clearArrival();
     notice.textContent = 'Buscando señal GPS…';
     gps.setAttribute('aria-pressed','true');
     gps.innerHTML = icon('gps') + 'Parar GPS';
@@ -352,15 +366,15 @@ export function openRaceMobile({route, focusD, onExit}) {
         clearTimeout(stale);
         const now = Date.now();
         if (coords.accuracy > 100 || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude) || now - timestamp > 30000) {
-          notice.textContent = 'Señal GPS imprecisa. Se conserva el último punto.';
+          clearArrival();notice.textContent = 'Señal GPS imprecisa. Se conserva el último punto.';
           return;
         }
         const pos = routePos(sampled(),coords.latitude,coords.longitude,{prevD:previous,dtMs:previous===null ? 0 : now-lastFix,maxOff:100});
-        if (!pos || pos.outside) { notice.textContent='Fuera del recorrido. Se conserva el último punto.'; return; }
+        if (!pos || pos.outside) { clearArrival();notice.textContent='Fuera del recorrido. Se conserva el último punto.'; return; }
         show(pos.d,true,previous===null);
-        previous = pos.d; lastFix = now;
+        previous = pos.d; lastFix = now;updateArrival(pos.d,now,timestamp);
         notice.textContent = 'GPS activo · Quedan ' + km(total-pos.d);
-        stale = setTimeout(()=>{notice.textContent='Sin señal GPS reciente. Se conserva el último punto.';},30000);
+        stale = setTimeout(()=>{clearArrival();notice.textContent='Sin señal GPS reciente. Se conserva el último punto.';},30000);
       }, e=>{
         if (generation !== current) return;
         stopGps(e.code===1 ? 'Ubicación denegada. Puedes consultar el mapa sin GPS.' : 'GPS sin señal. Puedes volver a intentarlo.');

@@ -320,3 +320,14 @@ dialog.pfull::backdrop { background: var(--bg); }
 dialog.qv { padding: 0; border: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; background: var(--bg); color: var(--text); }
 dialog.qv::backdrop { background: var(--bg); }
 dialog.qv[open] { display: flex; flex-direction: column; }
+
+/* Comparador y mapa de precisión. */
+#modes{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+#modes button:nth-child(4){border-left:0} #modes button:nth-child(n+4){border-top:1px solid var(--line)}
+.precision-body{min-width:0;display:grid;gap:.55rem;padding:.5rem 0}
+.precision-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.8rem}
+.precision-table th,.precision-table td{text-align:left;padding:.4rem .25rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.precision-table th:first-child{width:44%}.precision-table td{text-align:right}
+.precision-sectors{margin:.5rem 0;padding-left:1.2rem;font-size:.85rem}
+.precision-sectors li{margin:.3rem 0}
+.precision-table th,.precision-table td{white-space:normal;word-break:normal;overflow-wrap:anywhere}

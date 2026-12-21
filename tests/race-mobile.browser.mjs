@@ -61,11 +61,13 @@ try {
     await gps.click();
     await page.evaluate(()=>window.fix({lat:41.008,lon:1.004}));
     assert.match(await status.innerText(),/Quedan 2,0 km/);
+    assert.match(await modal.locator('.rm-arrival').innerText(),/Llegada orientativa/);
     // A mitad de un tramo recto sin vértices también hay recorrido.
     await page.evaluate(()=>window.fix({lat:41.012,lon:1.002}));
     assert.match(await status.innerText(),/Quedan 1,5 km/);
     await page.evaluate(()=>window.fix({lat:42,lon:1}));
     assert.match(await status.innerText(),/Fuera del recorrido/);
+    assert.ok(await modal.locator('.rm-arrival').isHidden());
     assert.match(await read.innerText(),/1,5 km/);
     await page.evaluate(()=>window.deny());
     assert.match(await status.innerText(),/denegada/);

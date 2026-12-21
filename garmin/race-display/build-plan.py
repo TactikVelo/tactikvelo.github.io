@@ -87,6 +87,37 @@ def validate_work(display, i, end, distance):
     return i
 
 
+POSITION_STEPS = (1, 5, 10, 25, 50)
+
+
+def position_step(char):
+    if char not in '01234':
+        raise ValueError('Resolución v55 inválida.')
+    return POSITION_STEPS[int(char)]
+
+
+def read_delta(display, i, end):
+    number, factor = 0, 1
+    for k in range(5):
+        if i >= end:
+            break
+        digit = int(display[i], 36)
+        i += 1
+        number += (digit % 18) * factor
+        if digit < 18:
+            if k and digit == 0:
+                break
+            return number, i
+        factor *= 18
+    raise ValueError('Posición compacta v55 inválida.')
+
+
+def expand_position(units, step, distance):
+    if units > (distance + step - 1) // step:
+        raise ValueError('Posición compacta fuera del recorrido.')
+    return min(distance, units * step)
+
+
 def validate_display(display, code):
     """Verificar los mismos códigos de pantalla que el lector del dispositivo."""
     if not code or not 13 <= len(display) <= 837 or not re.fullmatch(r"TD[123][A-Z0-9]{3}[0-8]{2}[DL][01][A-Z0-9]*", display):
@@ -107,20 +138,43 @@ def validate_display(display, code):
         if version == 'TD3' or i+4 > end or len(set(band)) != 3 or any(c not in '01234567' for c in band):
             raise ValueError('Banda de mapa inválida.')
         i += 4
+    compact_view, tops = False, []
     if i < end and display[i] == 'V':
-        if version == 'TD3' or i+4 > end or display[i+1] not in '123':
-            raise ValueError('Vista v54 inválida.')
-        size = int(display[i+2:i+4], 36)
-        i += 4
-        if size > 40 or i+size*8 > end:
-            raise ValueError('Longitud de subidas v54 inválida.')
+        if version == 'TD3' or i+4 > end or display[i+1] not in '123456':
+            raise ValueError('Vista inválida.')
+        compact_view = display[i+1] in '456'
         last_top = 0
-        for _ in range(size):
-            start, top = int(display[i:i+4], 36), int(display[i+4:i+8], 36)
-            if start < last_top or top <= start or top > distance:
-                raise ValueError('Subida v54 inválida.')
-            last_top = top
-            i += 8
+        if compact_view:
+            if i+5 > end:
+                raise ValueError('Subidas compactas incompletas.')
+            step = position_step(display[i+2])
+            size = int(display[i+3:i+5], 36)
+            i += 5
+            if size < 1 or i+size*2 > end:
+                raise ValueError('Subidas compactas v55 inválidas.')
+            previous = 0
+            for _ in range(size):
+                gap, i = read_delta(display, i, end)
+                length, i = read_delta(display, i, end)
+                a, b = previous+gap, previous+gap+length
+                start = expand_position(a, step, distance)
+                top = expand_position(b, step, distance)
+                if start < last_top or top <= start:
+                    raise ValueError('Subida compacta inválida.')
+                tops.append(top)
+                last_top, previous = top, b
+        else:
+            size = int(display[i+2:i+4], 36)
+            i += 4
+            if size > 40 or i+size*8 > end:
+                raise ValueError('Longitud de subidas v54 inválida.')
+            for _ in range(size):
+                start, top = int(display[i:i+4], 36), int(display[i+4:i+8], 36)
+                if start < last_top or top <= start or top > distance:
+                    raise ValueError('Subida v54 inválida.')
+                tops.append(top)
+                last_top = top
+                i += 8
     if version != 'TD3' and i < end and display[i] == 'K':
         i = validate_work(display, i, end, distance)
     kinds = ('F', 'D', 'R') if version == 'TD3' else ('F', 'W')
@@ -140,7 +194,7 @@ def validate_display(display, code):
         adaptive = display[i] == 'B'
         n = int(display[i+1:i+3], 36) if adaptive else 24
         i += 3 if adaptive else 1
-        if not 2 <= n <= 56 or i + n*(8 if adaptive else 4) + 3 > end:
+        if not 2 <= n <= 56 or i + n*(8 if adaptive else 4) + 1 > end:
             raise ValueError(f"Longitud incorrecta de terreno {version}.")
         last_d = last_gain = -1
         for j in range(n):
@@ -155,17 +209,41 @@ def validate_display(display, code):
                 raise ValueError(f"Desnivel {version} inválido.")
             last_gain = gain
             i += 4
-        count = int(display[i+1:i+3], 36)
-        if display[i] != 'C' or count > 160 or i+3+count*4 != end:
-            raise ValueError(f"Número de cimas {version} inválido.")
-        i += 3
-        last = 0
-        for _ in range(count):
-            d = int(display[i:i+4], 36)
-            if not last < d <= distance:
-                raise ValueError(f"Cima {version} inválida.")
-            last = d
+        if display[i] == 'G':
+            if version == 'TD3' or not compact_view or not tops or i+1 != end:
+                raise ValueError('Cimas compartidas v55 inválidas.')
+            i += 1
+        elif display[i] == 'E':
+            if version == 'TD3' or i+4 > end:
+                raise ValueError('Cimas compactas incompletas.')
+            step = position_step(display[i+1])
+            count = int(display[i+2:i+4], 36)
             i += 4
+            if count < 1 or i+count > end:
+                raise ValueError('Cimas compactas v55 inválidas.')
+            units, last = 0, 0
+            for _ in range(count):
+                delta, i = read_delta(display, i, end)
+                units += delta
+                d = expand_position(units, step, distance)
+                if not last < d <= distance:
+                    raise ValueError('Cima compacta inválida.')
+                last = d
+        else:
+            if i+3 > end:
+                raise ValueError('Longitud de cimas inválida.')
+            count = int(display[i+1:i+3], 36)
+            if display[i] != 'C' or count > 160 or i+3+count*4 != end:
+                raise ValueError(f"Número de cimas {version} inválido.")
+            i += 3
+            last = 0
+            for _ in range(count):
+                d = int(display[i:i+4], 36)
+                if not last < d <= distance:
+                    raise ValueError(f"Cima {version} inválida.")
+                last = d
+                i += 4
+
     if i != end:
         raise ValueError("Longitud de configuración inválida.")
     return display

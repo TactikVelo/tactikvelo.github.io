@@ -156,6 +156,7 @@ try {
     await sim.locator('[data-sim-theme="dark"]').click();
     assert.ok(await image() !== day);
     await seek(Math.floor(plan.total/4));
+    assert.match(await sim.locator('[data-sim-eta]').innerText(),/Meta simulada/);
     const at=await seconds(),kmAt=await sim.locator('.sim-km').innerText();
     const select=async(view,expected)=>{
       const b=sim.locator('[data-sim-view="'+view+'"]');

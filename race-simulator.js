@@ -1,3 +1,4 @@
+import { arrivalForecast } from './precision-engine.js';
 // Reproductor web. La pantalla se carga solo al abrir el simulador.
 // El plan queda fijado al abrirlo. Los controles no modifican Planner ni Connect IQ.
 import { pointAt } from './lib/track.js';
@@ -90,6 +91,7 @@ function shell(hasRoute, route) {
         ${hasRoute?`<label class="sim-keyframe"><span>Ir a un punto</span><select data-sim-stop></select></label>`:''}
         <button type="button" data-sim-turn hidden>Ir al siguiente cruce</button>
         <div class="sim-length"></div>
+        ${hasRoute?'<p class="sim-hint" data-sim-eta hidden></p>':''}
         <div class="sim-tabs" role="group" aria-label="Escenario de prueba">${buttons('scene',[[1,'Adelantado'],[0,'En tiempo'],[2,'Retrasado']])}</div>
         <div class="sim-tabs" role="group" aria-label="Aspecto de prueba">${buttons('theme',[['light','Día'],['dark','Noche']])}</div>
         <p class="sim-hint"></p>
@@ -134,6 +136,9 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   const options = {signal:lifecycle.signal};
   let timer=null, last=0, cursor=0, generation=0, field, dark;
   let start=true, map=false, layout='configured', nextTurn, scenario=0, speed=60, routeView=null, frame;
+  let etaObservations=[];
+  const etaRaw=route?.timeline?.t;
+  const etaTimes=etaRaw&&!etaRaw.dw&&route.timeline.dw?.length?Object.assign(Array.from(etaRaw),{dw:route.timeline.dw}):etaRaw;
   function jumpTo(meters) {
     pause();
     cursor=field.arrivalAt(Math.round(meters));
@@ -165,6 +170,17 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     const second=Math.min(field.duration,Math.floor(cursor));
     const state=field.render(second,{start,map,layout,dark,speed,
       status:get('[data-sim-status]').value,signal:get('[data-sim-signal]').value});
+    const etaBox=get('[data-sim-eta]');
+    if(etaBox){
+      const valid=etaTimes&&route?.points&&get('[data-sim-signal]').value==='ok'&&!start;
+      const ms=second*1000;
+      if(!valid||etaObservations.at(-1)?.t>ms)etaObservations=[];
+      if(valid&&(!etaObservations.length||ms-etaObservations.at(-1).t>=10000))etaObservations.push({d:state.progress,t:ms});
+      etaObservations=etaObservations.filter(o=>ms-o.t<=600000);
+      const f=valid?arrivalForecast(route.points,etaTimes,state.progress,ms,etaObservations):null;
+      etaBox.hidden=!f;
+      if(f)etaBox.textContent='Meta simulada '+clock(Math.round(f.eta/1000))+' · intervalo '+clock(Math.round(f.lower/1000))+'–'+clock(Math.round(f.upper/1000))+(f.adapted?' · según tramo observado':' · según plan restante');
+    }
     nextTurn=state.nextTurn;
     get('[data-sim-turn]').hidden=nextTurn==null;
     if (state.finished) pause();
@@ -221,6 +237,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     controls();
   }
   async function load(scene) {
+    etaObservations=[];
     pause();
     const id=++generation;
     modal.setAttribute('aria-busy','true');
@@ -333,6 +350,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   modal.addEventListener('close',()=>{
     pause();
     generation++;
+    etaObservations=[];
     lifecycle.abort();
     monitor.disconnect();
     routeView?.destroy();

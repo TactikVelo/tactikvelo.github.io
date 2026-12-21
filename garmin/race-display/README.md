@@ -1,4 +1,6 @@
-# TactikVelo Race Display v54 · Garmin
+# TactikVelo Race Display v55 · Garmin
+
+**[Compatibilidad ultra y subidas compactas](CAMBIOS-v55.md)**
 
 **[Diseños Race Original, Race kJ y subida automática](CAMBIOS-v54.md)**
 
