@@ -30,6 +30,7 @@ try {
     await page.goto(origin);
     const welcome=page.locator('.welcome');
     await welcome.locator('#welcome-title').waitFor();
+    assert.ok(await page.locator('#accountbtn').isHidden(), 'Sin servicio de nube el acceso de cuenta no ocupa espacio');
     const homeVersion=page.locator('header.top .app-version');
     assert.ok(await homeVersion.isVisible());
     assert.equal(await homeVersion.textContent(),appVersion);
@@ -1103,6 +1104,7 @@ try {
   await cb.p.getByRole('status').filter({hasText:'Biblioteca al día.'}).waitFor();
   await ca.p.locator('[data-act="cloud-pause"]').click();
   await cb.p.locator('[data-act="cloud-pause"]').click();
+  await cb.p.locator('.cloud-manage summary').click();
   await cb.p.locator('[data-act="cloud-erase"]').click();
   await cb.p.getByRole('status').filter({hasText:'Copia de nube eliminada.'}).waitFor();
   assert.equal(cloudRow,null);
@@ -1119,6 +1121,7 @@ try {
   assert.equal(cloudRow.snapshot.routes.length,1);
   assert.equal(cloudRow.snapshot.routes[0].name,'Edición móvil');
   await ca.p.locator('[data-act="cloud-pause"]').click();
+  await ca.p.locator('.cloud-manage summary').click();
   await ca.p.locator('[data-act="cloud-erase"]').click();
   await ca.p.getByRole('status').filter({hasText:'Copia de nube eliminada.'}).waitFor();
   assert.equal(cloudRow,null);
@@ -1167,6 +1170,7 @@ try {
   assert.equal(await betaReader.p.locator('#dialog .recent-list > li').count(),10);
   await betaReader.ctx.close();
   await beta.p.locator('[data-act="cloud-pause"]').click();
+  await beta.p.locator('.cloud-manage summary').click();
   await beta.p.locator('[data-act="cloud-erase"]').click();
   await beta.p.getByRole('status').filter({hasText:'Copia de nube eliminada.'}).waitFor();
   await beta.ctx.close();
@@ -1183,7 +1187,20 @@ try {
   // El registro público se puede iniciar directamente desde Inicio y no consulta la lista beta.
   const publicUser=await cloudPage(390,{publicRegistration:true});
   const betaChecks=cloudCalls.filter(x=>x.includes('tactikvelo_beta_members')).length;
+  const account=publicUser.p.locator('header.top #accountbtn');
+  const accountLayout=async()=>{
+    assert.ok(await account.isVisible());
+    assert.equal(await publicUser.p.locator('#main [data-act="cloud-open"]').count(),0);
+    assert.ok(await publicUser.p.locator('header.top').evaluate(h=>{
+      const rects=[...h.querySelectorAll('.brandstatic .word,.brandstatic .app-version,#menubtn .word,#homebtn,#change,#accountbtn')]
+        .map(el=>el.getBoundingClientRect()).filter(r=>r.width);
+      return rects.every((r,i)=>r.left>=0&&r.right<=innerWidth&&(!i||r.left>=rects[i-1].right));
+    }));
+  };
+  await account.waitFor();
+  await accountLayout();
   await publicUser.p.getByRole('button',{name:/Entrar o crear cuenta/}).click();
+  assert.ok(await publicUser.p.locator('.cloud-dlg a[href="privacy.html"]').isVisible());
   await publicUser.p.locator('#cloud-mail').fill('other@example.test');
   await publicUser.p.locator('[data-act="cloud-code"]').click();
   await publicUser.p.locator('#cloud-otp').fill('01234567');
@@ -1192,6 +1209,35 @@ try {
   assert.ok(await publicUser.p.getByRole('button',{name:'Activar sincronización'}).isVisible());
   assert.equal(cloudCalls.filter(x=>x.includes('tactikvelo_beta_members')).length,betaChecks);
   assert.equal(cloudRow,null);
+  assert.equal(await account.getAttribute('data-state'),'paused');
+  assert.ok(!(await account.innerText()).includes('@'));
+  const closeAccount=()=>publicUser.p.locator('.cloud-dlg [data-act="close"]').click();
+  await closeAccount();
+  assert.ok(await publicUser.p.locator('#dialog').isHidden());
+  await publicUser.p.locator('[data-act="example"]').click();
+  await publicUser.p.locator('[data-act="go"]').click();
+  await publicUser.p.locator('#homebtn').waitFor();
+  for(const width of [320,360,390,412,768]){
+    await publicUser.p.setViewportSize({width,height:844});
+    await accountLayout();
+  }
+  await account.click();
+  assert.equal(await publicUser.p.locator('[data-act="cloud-sync"]').count(),0);
+  await closeAccount();
+  assert.ok(await publicUser.p.locator('#homebtn').isVisible());
+  await account.click();
+  await publicUser.p.locator('[data-act="cloud-home"]').click();
+  await publicUser.p.locator('.welcome-resume').waitFor();
+  assert.ok(await publicUser.p.locator('.cloud-dlg [data-act="cloud-sync"]').isVisible());
+  assert.equal(cloudRow,null);
+  await syncNow(publicUser.p);
+  assert.equal(await account.getAttribute('data-state'),'auto');
+  assert.equal(cloudRow.snapshot.routes.length,1);
+  await publicUser.p.locator('[data-act="cloud-pause"]').click();
+  assert.equal(await account.getAttribute('data-state'),'paused');
+  await publicUser.p.locator('[data-act="cloud-logout"]').click();
+  await publicUser.p.locator('#cloud-mail').waitFor();
+  assert.equal(await account.getAttribute('data-state'),'guest');
   await publicUser.ctx.close();
   assert.deepEqual(cloudErrors,[]);
   console.log('Sincronización: consentimiento, transferencia y conflicto comprobados con servidor simulado.');
