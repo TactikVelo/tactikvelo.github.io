@@ -161,6 +161,8 @@ try {
     assert.equal(display.work.samples.at(-1).kj,Math.round(saved.total));
     assert.ok(display.cues.every(c=>c.type!=='F'));
     assert.ok(!coursePointTypes(saved.fit).includes(COURSE_POINT.food));
+    await ui.locator('.rd-step[data-step="2"]').click();
+    await ui.locator('.rd-step[data-step="3"]').click();
     await shot('prepare');
     await act('race-sim',ui);
     const sim=page.locator('#race-simulator[open]');

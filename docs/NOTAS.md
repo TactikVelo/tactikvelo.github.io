@@ -616,3 +616,10 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 - La lista recupera los códigos guardados en este dispositivo sin abrir Planner ni recalcular el horario. Si detecta un cambio de hora, sentido o referencia, avisa de que se copiará la versión guardada.
 - En las rutas planificadas que todavía no tienen códigos locales, «Preparar códigos Garmin» crea el primer par con la estrategia de esa ruta, los datos disponibles en el dispositivo y la configuración de pantalla actual. Revisa la hora y la referencia antes de copiar. Los borradores deben completarse primero en Planner.
 - Race Display v55 conserva sus códigos, vista previa y pantallas. Esta actualización no requiere reinstalar el campo de Garmin. Las preparaciones siguen siendo locales y no se incluyen en la sincronización de rutas.
+
+## v71 · Configurador Race Display paso a paso
+
+- Compartir → Preparar el Garmin presenta primero las cuatro vistas del simulador: Original, Race kJ, Subida automática y Mapa. Distingue pantalla principal, activación automática en subida y vista de mapa.
+- En Personalizar puedes elegir campos y tema. Las letras A/B/C de la vista previa corresponden a los selectores y marcan el rectángulo real de cada campo visible. Los datos fijos y las bandas temporales se distinguen de los campos editables.
+- En Compartir códigos se muestra el diseño elegido y se copia TV1 en la casilla 1 y TD1 o TD2 en la casilla 2. Toda modificación de pantalla vuelve a generar su código con el mismo formato y actualiza la preparación local. Mis rutas conserva la copia rápida.
+- Cambia Planner y el simulador web. Race Display v55 mantiene la compatibilidad; no hay cambio de firmware ni del formato de transferencia.

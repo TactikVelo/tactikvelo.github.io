@@ -49,6 +49,8 @@ try {
     await dialog.locator('[data-act="fit-menu"]').click();
   }
   async function checkSimulator(id, direction) {
+    if(await dialog.locator('.rd-step[data-step="1"][aria-current]').count())await dialog.locator('.rd-step[data-step="2"]').click();
+    await dialog.locator('.rd-step[data-step="3"]').click();
     await dialog.locator('[data-act="race-sim"]').click();
     const sim = page.locator('#race-simulator[open]');
     const canvas = sim.locator('canvas[aria-label]');

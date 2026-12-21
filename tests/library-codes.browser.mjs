@@ -41,6 +41,8 @@ try {
       await act('go',page);
       await page.locator('#change').click();
       await act('race-open');
+      await dialog.locator('.rd-step[data-step="2"]').click();
+      await dialog.locator('.studio-more > summary').click();
       await dialog.locator('#studio-terrain-format').setChecked(terrain);
       const plan=await dialog.locator('#race-code-text').inputValue();
       const display=await dialog.locator('#studio-code').inputValue();

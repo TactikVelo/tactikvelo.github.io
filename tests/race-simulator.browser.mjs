@@ -136,11 +136,15 @@ try {
 
     // Reproducir el plan conservador y alternar Día/Noche conserva las preferencias reales.
     await hub.locator('[data-race-mode]').selectOption('slow');
-    await hub.locator('.race-studio-panel > summary').click();
+    await hub.locator('.rd-step[data-step="2"]').click();
+    await hub.locator('.studio-more > summary').click();
+    await hub.locator('[data-act="studio-view"][data-studio-view="original"]').click();
     await hub.locator('#studio-terrain-format').check();
     await hub.locator('#studio-theme').selectOption('light');
     await hub.locator('[data-studio-field="0"]').selectOption('8');
+    await hub.locator('[data-act="studio-view"][data-studio-view="map"]').click();
     await hub.locator('[data-act="studio-kj"]').click();
+    await hub.locator('.rd-step[data-step="3"]').click();
     const slow = await code.inputValue(), display = await hub.locator('#studio-code').inputValue();
     const plan = decodeRacePlan(slow);
     assert.equal(plan.mode, 'slow');
