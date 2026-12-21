@@ -106,3 +106,20 @@ test('TD2 sigue leyendo el formato inicial y valida distancias y ganancias con c
     assert.throws(()=>decodeDisplay(bad+raceChecksum(bad),plan));
   }
 });
+
+test('Banda configurable y migración del campo redundante sin romper TD1',()=>{
+  assert.deepEqual(normalizeDisplay({fields:[5,3]}).fields,[0,3]);
+  const prefs={fields:[2,3],mapFields:[0,1,3]};
+  for(const heights of [[],profile]){
+    const td=encodeDisplay(plan,prefs,heights,[{type:'F',d:300}]);
+    const d=decodeDisplay(td,plan);
+    assert.deepEqual(d.mapFields,prefs.mapFields);
+    assert.deepEqual(d.profile,heights);
+    assert.equal(d.cues[0].d,300);
+    for(const bad of ['M003','M018','M01']){
+      const body=td.slice(0,-3).replace('M013',bad);
+      assert.throws(()=>decodeDisplay(body+raceChecksum(body),plan));
+    }
+  }
+  assert.equal(encodeDisplay(plan,{mapFields:[0,1,2]},[],[]),encodeDisplay(plan,{},[],[]));
+});

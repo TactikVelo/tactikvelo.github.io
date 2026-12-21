@@ -42,6 +42,8 @@ class RaceView extends WatchUi.DataField {
     var npCursor as Number = 0;
     var npSize as Number = 0;
     var npSum as Number = 0;
+    var workKj as Float = 0.0;
+    var workValid as Boolean = false;
     var npFourth as Float = 0.0;
     var npWindows as Number = 0;
     var npIncomplete as Boolean = false;
@@ -71,7 +73,7 @@ class RaceView extends WatchUi.DataField {
         stopIndex=-1;stopEntered=0.0;lastStop=-1;
         averageSpeed=null;measuredMeters=null;hasClock=false;
         heart=null;cadence=null;speedNow=null;altitudeNow=null;
-        npFourth=0.0;npWindows=0;npIncomplete=false;npStarted=false;
+        workKj=0.0;workValid=false;npFourth=0.0;npWindows=0;npIncomplete=false;npStarted=false;
         clearPower();clearWindow();finishTime=null;finishDelta=null;
         suppress("CARGA EL PLAN");
     }
@@ -156,12 +158,15 @@ class RaceView extends WatchUi.DataField {
         if(comparable){
             if(interval>=0 && interval<500){return;}
             if(interval<0 || interval>1500){interruptPower();}
+            else{workKj+=power*(interval/1000000.0);workValid=true;}
         }else if(powerTime!=null || powerTimer!=null){interruptPower();}
         powerTime=ms;powerTimer=timerMs;
         if(!npStarted){
             npStarted=true;
             var first=timerMs!=null?timerMs:ms;
             if(first!=null && first>3500){npIncomplete=true;}
+            // Replay emits one sample per completed second, starting at t=1.
+            if(replay!=null && first==1000){workKj=power/1000.0;workValid=true;}
         }
         // Un hueco deja la NP marcada como parcial durante la actividad.
         // Retomar con 30 muestras válidas, sin inventar ceros ni perder la suma.
@@ -496,16 +501,21 @@ class RaceView extends WatchUi.DataField {
             return;
         }
         var span=w*0.40, cell=(w-span)/2;
-        var label=sim!=null?replayTitle():"DESFASE";
-        if(dc.getTextWidthInPixels(label,Graphics.FONT_XTINY)+10>span){
-            label=sim==null?"PLAN":sim.mode==2?"DEMO":"SIM";
+        var labels=["DESFASE","POT. 3 s W","REST. km",npIncomplete?"kJ PARC.":"TRABAJO kJ","PULSO ppm","CAD. rpm","VEL. km/h","ALT. m"];
+        var shortNames=["PLAN","3 s W","R. km",npIncomplete?"kJ*":"kJ","ppm","rpm","km/h","m"];
+        for(var col=0;col<3;col++){
+            var id=studio.mapFields[col];
+            var left=col==0?0:span+(col-1)*cell;
+            var width=col==0?span:cell;
+            var label=labels[id];
+            if(dc.getTextWidthInPixels(label,Graphics.FONT_XTINY)+10>width){label=shortNames[id];}
+            if(sim!=null && col==0){label=(sim.mode==2?"DEMO ":"SIM ")+shortNames[id];}
+            var value=id==0?difference():id==1?(actual==null?"--":actual.format("%d")):
+                id==2?fieldValue(5):id==3?(workValid?workKj.format("%.0f"):"--"):fieldValue(id-3);
+            if(id==0){rect(dc,left,0,width,h,tint());}
+            if(col>0){rect(dc,left,4,1,h-8,ink);}
+            pair(dc,left+width/2,0,width,h,label,value,id==0?NAVY:ink);
         }
-        var small=dc.getTextWidthInPixels("POT. 3 s W",Graphics.FONT_XTINY)+10>cell;
-        rect(dc,0,0,span,h,tint());
-        rect(dc,span+cell-1,4,2,h-8,ink);
-        pair(dc,span/2,0,span,h,label,difference(),NAVY);
-        pair(dc,span+cell/2,0,cell,h,small?"3 s W":"POT. 3 s W",actual==null?"--":actual.format("%d"),ink);
-        pair(dc,w-cell/2,0,cell,h,small?"R. km":"REST. km",fieldValue(5),ink);
     }
     static function formatDistance(gap as Numeric) as String {
         if(gap<=0){return "0 m";}

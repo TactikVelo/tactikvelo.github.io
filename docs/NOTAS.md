@@ -544,3 +544,9 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - **Paradas** conserva las anotaciones y permite simular la duración prevista. Una pausa detectada no confirma una ingesta. **Calibrar** explica la elegibilidad y pide confirmación para ajustar futuras estimaciones de tiempo.
 - Los informes anteriores pueden completarse con su actividad original. Se comprueban identidad, plan y totales antes de añadir los parciales y la curva detallada en una sola transacción. Las copias anteriores siguen siendo compatibles.
 - Esta entrega afecta a la web. El plan enviado a Race Display, los códigos Garmin y la versión de Connect IQ se mantienen.
+
+## v62 · Display Studio y Race Display v52
+
+- Dos campos opcionales en pantalla completa, sin duplicar la distancia restante. Tres posiciones independientes para el mapa y vistas previas con el plan activo.
+- Trabajo mecánico simulado en la web y medido con potenciómetro en la banda v52. La banda clásica conserva los códigos anteriores.
+- [Configuración y compatibilidad](../garmin/race-display/CAMBIOS-v52.md).

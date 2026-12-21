@@ -76,6 +76,11 @@ def validate_display(display, code):
     distance = int(code[-ROW-CHECKSUM:-ROW-CHECKSUM+4], 36)
     last, seen = -1, set()
     version = display[:3]
+    if i < end and display[i] == 'M':
+        band = display[i+1:i+4]
+        if version == 'TD3' or i+4 > end or len(set(band)) != 3 or any(c not in '01234567' for c in band):
+            raise ValueError('Banda de mapa inválida.')
+        i += 4
     kinds = ('F', 'D', 'R') if version == 'TD3' else ('F', 'W')
     while i < end and display[i] in kinds:
         if i+5 > end or len(seen) >= 160:

@@ -51,6 +51,18 @@ try{
     const [payload]=await page.evaluate(()=>window.shared);
     assert.deepEqual(payload.text.split('\n\n').filter(line=>/^(TV1|TD[12])/.test(line)),[planCode,first]);
     assert.equal(payload.files,undefined);
+    const studio=panel.locator('.race-studio-panel > summary');
+    await studio.click();
+    assert.equal(await panel.locator('[data-studio-field] option[value="5"]').count(),0);
+    await panel.locator('[data-act="studio-kj"]').click();
+    assert.deepEqual(decodeDisplay(await field.inputValue(),plan).mapFields,[0,1,3]);
+    await panel.locator('#studio-screens canvas[aria-label*="TRABAJO kJ"]').waitFor({timeout:5000});
+    assert.equal(await panel.locator('#studio-screens canvas').count(),2);
+    await panel.locator('[data-map-field="0"]').selectOption('3');
+    assert.deepEqual(decodeDisplay(await field.inputValue(),plan).mapFields,[3,1,0]);
+    await panel.locator('[data-act="studio-classic"]').click();
+    assert.equal(await field.inputValue(),first);
+    await studio.click();
     await panel.locator('#studio-terrain-format').uncheck();
     const legacy=await field.inputValue();
     assert.ok(legacy.startsWith('TD1'+plan.id));
