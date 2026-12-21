@@ -1,5 +1,5 @@
 begin;
-create temp table tv_guard_fixture(owner uuid primary key,generation uuid not null default gen_random_uuid(),revision integer not null check(revision>=1),snapshot jsonb not null,updated_at timestamptz not null default now()) on commit drop;
+create temp table tv_guard_fixture(owner uuid primary key,generation uuid not null default gen_random_uuid(),revision integer not null check(revision>=1),snapshot jsonb not null,updated_at timestamptz not null default now());
 create function pg_temp.tactikvelo_revision_guard()
 returns trigger language plpgsql security invoker set search_path = ''
 as $$
@@ -35,10 +35,9 @@ begin
   if n is distinct from 2 then raise exception 'Valid optimistic write failed'; end if;
   update tv_guard_fixture set revision=2 where owner=a and revision=1 and generation=g;
   if found then raise exception 'Stale write accepted'; end if;
-  delete from tv_guard_fixture where owner=a;
-  insert into tv_guard_fixture(owner,generation,revision,snapshot) values(a,g,1,'{}') returning generation into g2;
-  if g2=g then raise exception 'Recreation reused generation'; end if;
-  begin insert into tv_guard_fixture(owner,revision,snapshot) values(b,2,'{}'); raise exception 'Initial revision accepted'; exception when sqlstate '22023' then null; end;
+  insert into tv_guard_fixture(owner,generation,revision,snapshot) values(b,g,1,'{}') returning generation into g2;
+  if g2=g then raise exception 'New insert reused generation'; end if;
+  begin insert into tv_guard_fixture(owner,revision,snapshot) values(gen_random_uuid(),2,'{}'); raise exception 'Initial revision accepted'; exception when sqlstate '22023' then null; end;
 end;
 $$;
 rollback;
