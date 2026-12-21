@@ -497,3 +497,12 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 ## v55 · Probar mi ruta en casa
 - Race Display abre la guía del simulador Garmin v50 junto a los códigos del plan. La vista web manual se identifica por separado.
 - Las duraciones de referencia utilizan el total del plan seleccionado y el escenario En tiempo. Los ajustes se aplican desde Connect IQ. Se mantienen los códigos, el campo Garmin y el menú de trayecto.
+
+## v56 · Simulador web de Race Display
+
+- Desde Inicio → Race Display, abre un plan guardado y pulsa «Simular en la web». También está disponible en «Preparar Race Display» después de elegir referencia y personalizar la pantalla. «Demo en la web» usa una ruta ficticia de 18 km con una parada y funciona sin plan.
+- La reproducción usa el mismo TV1 y la configuración TD1 o TD2 que se copiarían a Connect IQ. Respeta las preferencias de perfil y terreno. La demo incluye avisos separados de bebida y recarga mediante TD3. El botón «Probar en el Garmin» conserva las instrucciones para el campo v50. El FIT sigue en «Llevar y compartir».
+- Se abre en la salida. «Reproducir» pasa a carrera. Arrastrar la barra pausa, volver a la salida conserva el instante y reiniciar lo lleva a cero. Hay velocidades 10×, 30×, 60× y 120×. Adelantado y retrasado modifican un 5 % el tiempo en marcha. Los tiempos de parada se mantienen.
+- Se reutilizan el diseño completo de 420 × 600, los glifos y los cálculos del simulador v50. Los vatios y sensores son ficticios. La NP comienza a los 600 segundos virtuales. No se emula el firmware ni se graban actividades, cambian preferencias o envían datos al dispositivo.
+- El motor y las fuentes de la pantalla se cargan al abrir el simulador y se incluyen en la caché local. Si cambia el horario en segundo plano, la prueba conserva la referencia inicial y avisa para que se actualice al volver. No requiere actualizar el campo Garmin v50.
+- Verificación de integración con Playwright en tests/race-simulator.browser.mjs, incluida en tests/dashboard.browser.mjs.

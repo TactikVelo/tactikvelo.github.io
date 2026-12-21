@@ -256,7 +256,7 @@ try {
     await race.locator('.race-display').waitFor();
     assert.equal(await race.locator('[data-act="race-share"]').count(),0);
     assert.equal(await race.locator('[data-act="race-fit"],.garmin-steps,[data-act="race-code"],[data-act="studio-download"]').count(),0);
-    assert.match(await race.locator('.race-code-tools').first().textContent(),/Codigo del plan TV1/);
+    assert.match(await race.locator('.race-code-tools').first().textContent(),/Código del plan TV1/);
     assert.match(await race.locator('.race-delta').textContent(),/ADELANTADO/);
     await race.locator('#race-delay').evaluate(el=>{el.value='48';el.dispatchEvent(new Event('input',{bubbles:true}));});
     assert.match(await race.locator('.race-delta').textContent(),/RETRASADO/);
@@ -1114,3 +1114,6 @@ try {
   await browser?.close();
   await new Promise(r=>server.close(r));
 }
+
+// El simulador también se verifica en la ejecución de navegador de CI.
+await import('./race-simulator.browser.mjs');
