@@ -57,7 +57,12 @@ try{
  assert.equal(manualOriginal.workKj,climb.workKj);
  const manualKj=await at(1500,{layout:'kj'});
  assert.match(await label(),/RACE kJ/);
- assert.deepEqual(manualKj,manualOriginal);
+ const {editableSlots:kjSlots,...kjState}=manualKj;
+ const {editableSlots:originalSlots,...originalState}=manualOriginal;
+ assert.deepEqual(kjState,originalState);
+ assert.deepEqual(kjSlots,[]);
+ assert.deepEqual(originalSlots,[{index:0,x:0,y:517,w:210,h:39},{index:1,x:210,y:517,w:210,h:39}]);
+ assert.deepEqual(climb.editableSlots,[]);
  await at(1500);assert.match(await label(),/SUBIDA AUTOMATICA/);
  await at(3500,{layout:'climb'});assert.match(await label(),/SUBIDA AUTOMATICA/);
  assert.match(await label(),/CIMA kJ EST. --/);
@@ -65,6 +70,7 @@ try{
  if(process.env.STUDIO_SCREENSHOTS)await canvas.screenshot({path:process.env.STUDIO_SCREENSHOTS+'/subida.png'});
  const map=await at(1500,{map:true});assert.match(await label(),/ESQUEMA/);
  assert.equal(map.workKj,climb.workKj);
+ assert.deepEqual(map.editableSlots,[{index:0,x:0,y:479,w:168,h:121},{index:1,x:168,y:479,w:126,h:121},{index:2,x:294,y:479,w:126,h:121}]);
  assert.doesNotMatch(await label(),/SUBIDA AUTOMATICA/);
  await at(3000);assert.doesNotMatch(await label(),/SUBIDA AUTOMATICA/);
  await at(1500,{signal:'lost'});assert.match(await label(),/SIN GPS/);
@@ -73,6 +79,11 @@ try{
  await at(1500);assert.match(await label(),/VS. PLAN kJ --/);
  assert.match(await label(),/kJ PARC. --/);
  await at(3500);assert.match(await label(),/RACE kJ/);
+ // La posición del campo único sigue al dibujo real cuando el otro se oculta.
+ await load({fields:[0,3]});
+ assert.deepEqual((await at(1500)).editableSlots,[{index:1,x:0,y:517,w:420,h:39}]);
+ await load({fields:[0,0]});
+ assert.deepEqual((await at(1500)).editableSlots,[]);
  // Comparar sin K1 ni rangos en el código no crea una configuración nueva.
  const classic=encodeTerrainDisplay(plan,{fields:[8,3]},profile,[],terrain,null);
  await load({},'plan',{displayCode:classic,route:{points,work,hasEle:true,stops:[{kind:'climb',d:3000}]}});
