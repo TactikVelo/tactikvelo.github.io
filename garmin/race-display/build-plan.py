@@ -63,7 +63,7 @@ def embed_plan(work, code):
 
 def validate_display(display, code):
     """Verificar los mismos códigos de pantalla que el lector del dispositivo."""
-    if not code or not 13 <= len(display) <= 837 or not re.fullmatch(r"TD[123][A-Z0-9]{3}[0-7]{2}[DL][01][A-Z0-9]*", display):
+    if not code or not 13 <= len(display) <= 837 or not re.fullmatch(r"TD[123][A-Z0-9]{3}[0-8]{2}[DL][01][A-Z0-9]*", display):
         raise ValueError("Configuración de pantalla inválida; hace falta su plan TV1.")
     if display[3:6] != code[-3:] or (display[6] != '0' and display[6] == display[7]):
         raise ValueError("Configuración de otro plan o campos repetidos.")

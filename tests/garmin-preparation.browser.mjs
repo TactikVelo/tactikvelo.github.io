@@ -58,6 +58,25 @@ try{
     assert.deepEqual(decodeDisplay(await field.inputValue(),plan).mapFields,[0,1,3]);
     await panel.locator('#studio-screens canvas[aria-label*="TRABAJO kJ"]').waitFor({timeout:5000});
     assert.equal(await panel.locator('#studio-screens canvas').count(),2);
+    const slots=panel.locator('[data-studio-field]');
+    const initial=decodeDisplay(first,plan).fields;
+    for(const i of [0,1]){
+      await slots.nth(i).selectOption({label:'Trabajo acumulado (kJ)'});
+      const saved=decodeDisplay(await field.inputValue(),plan);
+      assert.equal(saved.fields[i],8);
+      assert.equal(saved.fields[1-i],initial[1-i]);
+      assert.deepEqual(saved.mapFields,[0,1,3]);
+      assert.match(await panel.locator('#studio-transfer .warn').innerText(),/v52\.1/);
+      const screen=panel.locator('#studio-screens canvas[aria-label*="TOTAL kJ"]');
+      const map=panel.locator('#studio-screens canvas[aria-label*="TRABAJO kJ"]');
+      await screen.waitFor({timeout:5000});
+      await map.waitFor({timeout:5000});
+      const value=(await screen.getAttribute('aria-label')).match(/TOTAL kJ (\d+)/)?.[1];
+      assert.ok(Number(value)>0);
+      assert.equal((await map.getAttribute('aria-label')).match(/TRABAJO kJ (\d+)/)?.[1],value);
+      if(process.env.STUDIO_SCREENSHOTS)await screen.screenshot({path:process.env.STUDIO_SCREENSHOTS+'/total-'+width+'-'+i+'.png'});
+      await slots.nth(i).selectOption(String(initial[i]));
+    }
     await panel.locator('[data-map-field="0"]').selectOption('3');
     assert.deepEqual(decodeDisplay(await field.inputValue(),plan).mapFields,[3,1,0]);
     await panel.locator('[data-act="studio-classic"]').click();

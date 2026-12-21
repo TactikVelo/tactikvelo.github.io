@@ -416,10 +416,12 @@ class RaceView extends WatchUi.DataField {
         return 2;
     }
     function fieldLabel(id as Number) as String {
+        if(id==8){return npIncomplete?"kJ PARC.":"TOTAL kJ";}
         var labels=["","PULSO ppm","CAD. rpm","VEL. km/h","ALT. m","REST. km","TIEMPO","T. REST. EST."];
         return labels[id];
     }
     function fieldValue(id as Number) as String {
+        if(id==8){return workValid?workKj.format("%.0f"):"--";}
         if(id==1){return heart==null?"--":heart.format("%d");}
         if(id==2){return cadence==null?"--":cadence.format("%d");}
         if(id==3){return speedNow==null?"--":(speedNow*3.6).format("%.1f");}
@@ -511,7 +513,7 @@ class RaceView extends WatchUi.DataField {
             if(dc.getTextWidthInPixels(label,Graphics.FONT_XTINY)+10>width){label=shortNames[id];}
             if(sim!=null && col==0){label=(sim.mode==2?"DEMO ":"SIM ")+shortNames[id];}
             var value=id==0?difference():id==1?(actual==null?"--":actual.format("%d")):
-                id==2?fieldValue(5):id==3?(workValid?workKj.format("%.0f"):"--"):fieldValue(id-3);
+                id==2?fieldValue(5):id==3?fieldValue(8):fieldValue(id-3);
             if(id==0){rect(dc,left,0,width,h,tint());}
             if(col>0){rect(dc,left,4,1,h-8,ink);}
             pair(dc,left+width/2,0,width,h,label,value,id==0?NAVY:ink);
