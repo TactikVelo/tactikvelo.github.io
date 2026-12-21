@@ -84,6 +84,24 @@ try{
  await load({},'plan',{displayCode:classic});
  await at(1500,{layout:'kj'});assert.match(await label(),/VS. PLAN kJ --/);
  await at(1500,{layout:'kj',signal:'lost'});assert.match(await label(),/SIN GPS/);
+ // La banda de mapa informa de un subtotal aunque no se haya enviado K1.
+ const noCurve=encodeTerrainDisplay(plan,{fields:[8,3],mapFields:[0,1,3]},profile,[],terrain,null);
+ await load({},'gap',{displayCode:noCurve});
+ const partial=await at(2250,{map:true});
+ assert.equal(partial.partial,true);
+ assert.match(await label(),/kJ PARC\. /);
+ // Un recorrido real-code con 80 intervalos conserva las transiciones
+ // más allá de la antigua subida 40, sin cambiar el mapa ni el reloj.
+ const longPoints=[{d:0,es:100,lat:41,lon:2},{d:20000,es:900,lat:41.18,lon:2}];
+ const longT=Object.assign([0,4000000],{dw:[]});
+ const longPlan=buildRacePlan(longPoints,{t:longT,seg:{w:[200],dt:[4000000]}});
+ const many=Array.from({length:80},(_,i)=>({start:i*240+10,end:i*240+210}));
+ const manyTerrain={summits:many.map(c=>c.end),gain:800,samples:[{d:0,gain:0},{d:20000,gain:800}]};
+ const manyCode=encodeTerrainDisplay(longPlan,{layout:'kj',autoClimb:true,fields:[8,3],mapFields:[0,1,3]},profile,[],manyTerrain,null,many);
+ await load({},'plan',{planCode:longPlan.code,displayCode:manyCode,navigation:{points:longPoints,turns:[]}});
+ await at(18995);assert.match(await label(),/SUBIDA AUTOMATICA/);
+ await at(19185);assert.doesNotMatch(await label(),/SUBIDA AUTOMATICA/);assert.match(await label(),/RACE kJ/);
+ await at(18995,{map:true});assert.match(await label(),/ESQUEMA/);
  assert.deepEqual(errors,[]);
  console.log('Race Original, Race kJ, entrada y salida de subida, mapa y sensor verificados');
 }finally{await browser.close();}
