@@ -23,7 +23,7 @@ test('Race Display y Trayecto FIT comparten instantánea y conservan el código 
   const c=fixture();
   c.openRace();
   const first=c.raceSnapshot;
-  assert.ok(c.dialog.innerHTML.includes('Codigo del plan TV1'));
+  assert.ok(c.dialog.innerHTML.includes('Código del plan TV1'));
   assert.ok(c.dialog.innerHTML.includes('Personalizar pantalla'));
   assert.doesNotMatch(c.dialog.innerHTML,/data-act="(?:race-fit|race-share|fit|race-code|studio-download)"|garmin-steps/);
   c.S.tl={total:80};
@@ -57,10 +57,24 @@ test('el modo conservador vinculado no modifica la descarga normal ni la prefere
   assert.equal(c.raceSnapshot.useTerrain,true);
   assert.equal(c.raceSnapshot.plan.mode,'slow');
 });
-test('se muestra la imagen v49 y existe en la caché sin conexión',()=>{
-  assert.match(source,/src="icons\/race-display-v49\.png"/);
-  assert.match(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),/'icons\/race-display-v49\.png'/);
-  const png=readFileSync(new URL('../icons/race-display-v49.png',import.meta.url));
+test('se muestra la imagen v50 y existe en la caché sin conexión',()=>{
+  assert.match(source,/src="icons\/race-display-v50\.png"/);
+  assert.match(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),/'icons\/race-display-v50\.png'/);
+  const png=readFileSync(new URL('../icons/race-display-v50.png',import.meta.url));
   assert.equal(png.readUInt32BE(16),420);
   assert.equal(png.readUInt32BE(20),600);
+});
+
+test('la guía v50 calcula el tiempo de cada plan y conserva sus códigos',()=>{
+  const c=fixture();
+  const panel=c.raceReplayGuide({id:'G20',total:18877},true);
+  assert.match(panel,/race-replay" open/);
+  for(const item of ['TVG20','Simulación · Mi plan','No pulses START','SIM 60X','Real · GPS','31 min 28 s','10 min 29 s','5 min 15 s','2 min 37 s'])assert.ok(panel.includes(item),item);
+  c.openRace();
+  const plan=c.raceSnapshot.plan;
+  assert.match(c.dialog.innerHTML,/race-replay" >/);
+  c.openRace('central',false,true);
+  assert.equal(c.raceSnapshot.plan,plan);
+  assert.match(c.dialog.innerHTML,/race-replay" open/);
+  assert.doesNotMatch(c.dialog.innerHTML,/Descargar FIT/);
 });

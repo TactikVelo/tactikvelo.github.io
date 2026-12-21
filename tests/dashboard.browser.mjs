@@ -243,13 +243,20 @@ try {
     await share.locator('[data-act="race-open"]').click();
     const race=page.locator('dialog[open] .race-dlg');
     assert.equal(await race.locator('.race-preview-panel').evaluate(el=>el.open),false);
+    const replay=race.locator('.race-replay');
+    assert.equal(await replay.evaluate(el=>el.open),false);
+    await replay.locator('summary').first().click();
+    assert.equal(await replay.locator('dt').count(),4);
+    assert.ok(await replay.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.match(await replay.textContent(),/No pulses START/);
+    await replay.locator('summary').first().click();
     assert.equal(await race.locator('.race-studio-panel').evaluate(el=>el.open),false);
     await race.locator('.race-preview-panel > summary').click();
     await race.locator('.race-studio-panel > summary').click();
     await race.locator('.race-display').waitFor();
     assert.equal(await race.locator('[data-act="race-share"]').count(),0);
     assert.equal(await race.locator('[data-act="race-fit"],.garmin-steps,[data-act="race-code"],[data-act="studio-download"]').count(),0);
-    assert.match(await race.locator('.race-code-tools').first().textContent(),/Codigo del plan TV1/);
+    assert.match(await race.locator('.race-code-tools').first().textContent(),/Código del plan TV1/);
     assert.match(await race.locator('.race-delta').textContent(),/ADELANTADO/);
     await race.locator('#race-delay').evaluate(el=>{el.value='48';el.dispatchEvent(new Event('input',{bubbles:true}));});
     assert.match(await race.locator('.race-delta').textContent(),/RETRASADO/);
@@ -490,10 +497,18 @@ try {
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
     if (width===390) {
       await welcome.locator('[data-act="hub-race"]').click();
-      await page.locator('#dialog [data-act="hub-open"]').first().click();
       await page.locator('#dialog [data-act="race-open"]').waitFor();
       assert.equal(await page.locator('#dialog [data-act="fit"],#dialog [data-fit-vp]').count(),0);
-      assert.equal(await page.locator('#dialog [data-act="race-open"] b').textContent(),'Preparar Race Display');
+      assert.equal(await page.locator('#dialog [data-act="race-open"] b').textContent(),'Preparar el Garmin');
+      await page.locator('#dialog [data-act="race-replay"]').click();
+      await page.locator('#dialog .rd-guide').waitFor();
+      await page.locator('#dialog [data-rate="120"]').click();
+      assert.match(await page.locator('#dialog .rd-sim-tag').textContent(),/SIM 120X/);
+      await page.locator('#dialog [data-act="race-guide-codes"]').click();
+      await page.locator('#dialog [data-race-mode]').selectOption('slow');
+      await page.locator('#dialog [data-act="race-back"]').click();
+      assert.match(await page.locator('#dialog .rd-sim-tag').textContent(),/SIM 120X/);
+      await page.locator('#dialog [data-act="race-guide-back"]').click();
       await page.locator('#dialog [data-act="race-open"]').click();
       await page.locator('#dialog .race-preview-panel > summary').click();
       await page.locator('#dialog .race-display').waitFor();
@@ -1107,3 +1122,6 @@ try {
   await browser?.close();
   await new Promise(r=>server.close(r));
 }
+
+// El simulador también se verifica en la ejecución de navegador de CI.
+await import('./race-simulator.browser.mjs');
