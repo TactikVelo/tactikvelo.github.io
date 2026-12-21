@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CLOUD_MAX_BYTES,cloudUsage,cloudRetryDelay,knownCloudMerge,cloudReady,emptyBackup,checkedBackup,makeManifest,mergeCloud,manifestEqual,createCloudClient,CloudChanged} from '../cloud-sync.js';
+import {CLOUD_MAX_BYTES,cloudUsage,cloudRetryDelay,knownCloudMerge,makeCloudDelta,cloudReady,emptyBackup,checkedBackup,makeManifest,mergeCloud,manifestEqual,createCloudClient,CloudChanged} from '../cloud-sync.js';
 const route=(id,name=id)=>({id,name,at:1,pts:[[41,1,100],[41.01,1,105]]});
 const snap=(routes=[],strategies=[])=>({...emptyBackup(),routes,strategies});
 const strategy=id=>({id,stage:'plan',start:1,pace:{profile:'road_endurance'},wps:[]});
@@ -212,4 +212,52 @@ test('Revisión conocida: calibraciones duplicadas y referencias huérfanas debe
  assert.equal(knownCloudMerge(previous,available,{snapshot,manifest:await makeManifest(snapshot)}),null);
  const orphan={...emptyBackup(),reports:[{id:'a',planId:'missing'}]};
  assert.equal(knownCloudMerge(previous,available,{snapshot:orphan,manifest:await makeManifest(orphan)}),null);
+});
+
+test('Delta cambia solo registros editados, conserva las referencias y las claves de calibración compuestas',async()=>{
+ const unchanged={...route('keep'),pts:Array.from({length:2000},(_,i)=>[41+i*0.00001,1,100])};
+ const base={...snap([route('a'),route('remove'),unchanged],[strategy('a'),strategy('remove')]),calibration:[{key:'one',id:'same',ratio:1},{key:'two',id:'same',ratio:1}]};
+ const local={...snap([route('a','Nueva'),unchanged],[strategy('a')]),calibration:[{key:'one',id:'same',ratio:1.1},{key:'two',id:'same',ratio:1}]};
+ const snapshot=checkedBackup(local),remoteManifest=await makeManifest(base),manifest=await makeManifest(snapshot);
+ const delta=makeCloudDelta({snapshot,remoteManifest,manifest});
+ assert.ok(delta);
+ assert.deepEqual(delta.groups.routes.remove,[['a'],['remove']]);
+ assert.deepEqual(delta.groups.strategies.remove,delta.groups.routes.remove);
+ assert.deepEqual(delta.groups.routes.upsert.map(x=>x.id),['a']);
+ assert.deepEqual(delta.groups.strategies.upsert.map(x=>x.id),['a']);
+ assert.deepEqual(delta.groups.calibration.remove,[['one','same']]);
+ assert.deepEqual(delta.groups.plans,{remove:[],upsert:[]});
+ assert.deepEqual(delta.groups.reports,{remove:[],upsert:[]});
+ assert.ok(cloudUsage(delta).bytes<cloudUsage(snapshot).bytes/10);
+ assert.equal(makeCloudDelta({snapshot,remoteManifest:manifest,manifest}),null);
+ assert.equal(makeCloudDelta({snapshot,remoteManifest:{...remoteManifest,'x:bad':'0'.repeat(64)},manifest}),null);
+});
+test('RPC incremental: respaldo solo ante rechazo explícito; nunca repetir escritura ambigua',async()=>{
+ const id='12345678-1234-1234-1234-123456789abc',config={url:'https://demo.supabase.co',publishableKey:'sb_publishable_fixture',revisionGuard:'v1',incrementalSync:'v1'};
+ const keep={...route('keep'),pts:Array.from({length:1000},(_,i)=>[41+i*0.00001,1,100])};
+ const b=snap([route('a'),keep]),s=snap([route('a','Nueva'),keep]);
+ const incremental={remoteManifest:await makeManifest(b),manifest:await makeManifest(s)};
+ let mode='ok',calls=[];
+ const c=createCloudClient(config,{storage:null,fetcher:async(url,opts)=>{
+   const path=new URL(url).pathname;
+   if(path.endsWith('/verify'))return new Response(JSON.stringify({user:{id,email:'a@example.test'},access_token:'access',refresh_token:'refresh',expires_in:3600}));
+   const body=JSON.parse(opts.body);calls.push({path,body});
+   if(path.endsWith('delta_v3')){
+     assert.equal(body.expected_revision,1);assert.equal(body.expected_generation,id);
+     assert.deepEqual(body.delta.groups.routes.upsert.map(r=>r.id),['a']);
+     assert.equal(Object.hasOwn(body,'new_snapshot'),false);
+     if(mode==='unsupported')return new Response(JSON.stringify({code:'22023',message:'TV_DELTA_REQUIRES_FULL'}),{status:400});
+     if(mode==='missing')return new Response(JSON.stringify({code:'PGRST202'}),{status:404});
+     if(mode==='timeout')return new Response(JSON.stringify({code:'57014'}),{status:504});
+     if(mode==='conflict')return new Response('[]');
+     if(mode==='network')throw Error('network');
+   }else assert.ok(body.new_snapshot.routes.some(r=>r.id==='keep'));
+   return new Response(JSON.stringify([{revision:2,generation:id}]));
+ }});
+ await c.verifyCode('a@example.test','12345678');
+ const rev={revision:1,generation:id};
+ await c.write(rev,s,{incremental});assert.equal(calls.length,1);assert.ok(calls[0].path.endsWith('delta_v3'));
+ for(const m of ['unsupported','missing']){mode=m;calls=[];await c.write(rev,s,{incremental});assert.equal(calls.length,2);assert.ok(calls[1].path.endsWith('write_v2'));}
+ for(const m of ['timeout','conflict','network']){mode=m;calls=[];await assert.rejects(c.write(rev,s,{incremental}));assert.equal(calls.length,1);}
+ calls=[];await c.write(rev,s);assert.equal(calls.length,1);assert.ok(calls[0].path.endsWith('write_v2'));
 });

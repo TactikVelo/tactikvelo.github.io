@@ -1014,6 +1014,18 @@ try {
         }
         return reply(200,[{revision:cloudRow.revision,generation:cloudRow.generation}]);
       }
+      if(u.pathname==='/rest/v1/rpc/tactikvelo_sync_delta_v3'&&method==='POST'){
+        const body=req.postDataJSON();
+        if(!cloudRow||cloudRow.revision!==body.expected_revision||cloudRow.generation!==body.expected_generation)return reply(200,[]);
+        const snapshot={...cloudRow.snapshot,created:body.delta.created};
+        for(const [field,g] of Object.entries(body.delta.groups)){
+          const key=r=>JSON.stringify(field==='calibration'?[r.key,r.id]:[r.id]);
+          const removed=new Set(g.remove.map(k=>JSON.stringify(k)));
+          snapshot[field]=snapshot[field].filter(r=>!removed.has(key(r))).concat(g.upsert);
+        }
+        cloudRow={...cloudRow,revision:cloudRow.revision+1,snapshot,updated_at:new Date().toISOString()};
+        return reply(200,[{revision:cloudRow.revision,generation:cloudRow.generation}]);
+      }
       if(u.pathname!=='/rest/v1/tactikvelo_sync_v1')return reply(401,{});
       if(method==='GET'){
         if(u.searchParams.get('select')?.includes('snapshot'))cloudFullReads.push(width);
@@ -1022,7 +1034,7 @@ try {
       if(method==='DELETE'){if(!cloudRow||u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation)return reply(200,[]);const removed=cloudRow;cloudRow=null;return reply(200,[{revision:removed.revision,generation:removed.generation}]);}
       return reply(400,{});
     });
-    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',revisionGuard:'v1',"+(publicRegistration?'beta:false':beta?'beta:true':'pilot:true')+"};"}));
+    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',revisionGuard:'v1',"+(publicRegistration?'beta:false':beta?"beta:true,incrementalSync:'v1'":'pilot:true')+"};"}));
     await p.goto(origin);
     return {ctx,p};
   }
@@ -1162,6 +1174,14 @@ try {
   assert.equal(cloudRow.snapshot.routes.length,10);
   assert.equal(cloudRow.snapshot.strategies.length,10);
   assert.ok(cloudRow.snapshot.routes.every(r=>r.id!=='tv-pilot-v48-example'));
+  const deltaBefore=cloudCalls.filter(x=>x.includes('delta_v3')).length;
+  const beforeIDs=cloudRow.snapshot.routes.map(r=>r.id).sort();
+  await rename(beta.p);
+  await syncNow(beta.p);
+  assert.equal(cloudCalls.filter(x=>x.includes('delta_v3')).length,deltaBefore+1,'edición de biblioteca extensa envía solo registros cambiados');
+  assert.deepEqual(cloudRow.snapshot.routes.map(r=>r.id).sort(),beforeIDs);
+  assert.equal(cloudRow.snapshot.strategies.length,10);
+  assert.ok(cloudRow.snapshot.routes.some(r=>r.name==='Edición móvil'));
   const betaReader=await cloudPage(320,{beta:true});
   await cloudLogin(betaReader.p);
   const capacity=betaReader.p.locator('.cloud-capacity');

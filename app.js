@@ -25,7 +25,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v79';
+const APP_VERSION = 'v80';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2067,6 +2067,7 @@ async function cloudCycle({prefer=null,manual=false,restore=null}={}){
       SYNC.last=previous.at;SYNC.message='Biblioteca al día.';SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);return;
     }
     let rev=available,result=knownCloudMerge(previous,available,before,{blocked:!CLOUD_CONFIG.revisionGuard||previous?.guarded!==CLOUD_CONFIG.revisionGuard||!!(SYNC.conflict||SYNC.recovery)});
+    const incremental=result; // only the proven common-revision fast path
     if(!result){
       const remote=available===null?null:await c.read();
       const cloud=remote?.snapshot||emptyBackup();rev=remote?{revision:remote.revision,generation:remote.generation}:null;
@@ -2093,7 +2094,7 @@ async function cloudCycle({prefer=null,manual=false,restore=null}={}){
     // Al volver de la petición, no aplicar si alguien ha abierto otra pantalla o hecho cambios.
     if(!cloudMayApply()||!manifestEqual(before.manifest,(await cloudCapture()).manifest))throw Error('La biblioteca cambió durante la sincronización. Vuelve a intentarlo.');
     let version=rev;
-    if(!manifestEqual(result.manifest,result.remoteManifest))version=await c.write(rev,result.snapshot);
+    if(!manifestEqual(result.manifest,result.remoteManifest))version=await c.write(rev,result.snapshot,{incremental});
     if(!cloudMayApply()||!manifestEqual(before.manifest,(await cloudCapture()).manifest))throw Error('La biblioteca local cambió. Se conserva; vuelve a sincronizar.');
     if(!manifestEqual(result.manifest,before.manifest))await cloudApply(before,result.snapshot);
     await routeDB.put('syncmeta',{id:user.id,revision:version?.revision||0,generation:version?.generation||null,manifest:result.manifest,guarded:CLOUD_CONFIG.revisionGuard||null,at:Date.now()});
