@@ -10,20 +10,13 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.tv-work > header, .tv-work-chart figcaption, .tv-work-axis {
+.tv-work-chart figcaption, .tv-work-axis {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 10px;
 }
-.tv-work > header {
-  padding: 10px 12px;
-  color: white;
-  background: var(--navy);
-  font: 700 var(--fs-5)/1.2 var(--font-display);
-}
-.tv-work > header span { font: 600 var(--fs-2) var(--mono); color: var(--volt); }
 .tv-work-stats { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .tv-work-stats > div { flex: 1 1 110px; color: var(--muted); padding: 10px 12px; font-size: var(--fs-2); }
 .tv-work-stats > div + div { border-left: 1px solid var(--line); }
@@ -78,6 +71,26 @@
 }
 .tv-work details[open] > summary { background: var(--bg); }
 .tv-work details[open] > summary::after { transform: rotate(45deg); }
+/* Cabecera plegable como el resto del Planner. El dato queda visible al cerrar. */
+.tv-work > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 48px;
+  color: var(--text);
+  background: var(--surface);
+}
+.tv-work > summary span { font: 600 var(--fs-2) var(--mono); color: var(--muted); white-space: nowrap; }
+.tv-work > summary::after {
+  content: '+';
+  border: 0;
+  transform: none;
+  width: auto;
+  height: auto;
+  color: var(--muted);
+  font: 600 1.1rem/1 var(--mono);
+}
+.tv-work[open] > summary { background: var(--card-2); border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--navy); }
+.tv-work[open] > summary::after { content: '−'; }
 .tv-work small { display: block; color: var(--muted); font-size: var(--fs-1); font-weight: 500; }
 .tv-work-case {
   display: grid;

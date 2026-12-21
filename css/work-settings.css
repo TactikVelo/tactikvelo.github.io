@@ -24,3 +24,5 @@
 .wk-form [hidden] {display:none!important}
 .wk-form label.wk-check {flex-direction:row;align-items:flex-start}
 .wk-preview:not(:empty) {display:block;white-space:pre-line;font-size:var(--fs-2);line-height:1.55;border-left:3px solid var(--meteo);padding:6px 8px;background:var(--bg);margin-bottom:8px}
+
+.wk-summary > .wk-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 6px; }
