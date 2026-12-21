@@ -1,4 +1,4 @@
--- Review-only rollout SQL; apply through Supabase migration tooling once email delivery is verified.
+-- Public registration, applied after verification of external OTP delivery.
 -- Preserve owner policies, row ownership, constraints, and quota; remove invite-only membership.
 begin;
 drop policy tv_sync_beta_only on public.tactikvelo_sync_v1;
