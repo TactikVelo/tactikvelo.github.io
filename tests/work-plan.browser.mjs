@@ -44,7 +44,8 @@ try {
     const heading = planner.locator(':scope > summary');
     assert.equal(await planner.evaluate(el=>el.open),false);
     assert.ok(await heading.isVisible());
-    assert.match(await heading.textContent(),/kJ previstos.*Detalles/s);
+    assert.match(await heading.textContent(),/kJ previstos.*kJ\/km de media.*Detalles/s);
+    assert.ok(await heading.locator('> .planner-note').isVisible());
     assert.equal(await planner.locator('.tv-work-stats').isVisible(),false);
     assert.ok(await heading.evaluate(el=>el.scrollWidth <= el.clientWidth + 1));
     await heading.click();

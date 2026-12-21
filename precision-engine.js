@@ -1,4 +1,4 @@
-// Motor de diagnóstico separado de los horarios de logística y de los avisos.
+// El estudio es informativo hasta que se elige su horario explícitamente.
 // Todos los tiempos están en ms, las distancias en m. No modifica ningún plan.
 import { timeAt, gradeAt, powerFor, windingFactors } from './lib/track.js';
 const finite=Number.isFinite;
@@ -54,6 +54,9 @@ function surfaceCoverage(segs,a,b) {
   const dominant=kinds.reduce((x,k)=>length[k]>length[x]?k:x,'carretera');
   return {known,dominant:known>=.9&&length[dominant]/(b-a)>=.85?dominant:null,asphalt:length.carretera/(b-a)>.999,trail:length.sendero/(b-a)};
 }
+// Las correcciones pertenecen a la ruta y el horario que originaron el estudio.
+// No se serializan con el plan ni se pueden volver a aplicar al resultado.
+const adjustments = new WeakMap();
 export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=false,noise=0,stale=false,confirmed=false,calibration,activeCalibration,physics={}}) {
   const total=points?.at(-1)?.d;
   if(!(total>0&&tl?.seg?.dt?.length===points.length-1))return null;
@@ -62,7 +65,8 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
   const baseWork=tl.seg.dt.reduce((sum,ms,i)=>sum+(finite(tl.seg.w?.[i])?ms*tl.seg.w[i]/1e6:0),0);
   const slowWork=slow?.seg?.dt?.length===points.length-1?slow.seg.dt.reduce((sum,ms,i)=>sum+(finite(slow.seg.w?.[i])?ms*slow.seg.w[i]/1e6:0),0):null;
   const hasWork=tl.seg.w?.length===points.length-1&&tl.seg.w.every(x=>finite(x)&&x>=0);
-  const bend= windingFactors(points), sectors=[];let i=0,wi=0,extra=0,centralExtra=0,physicsMs=0,physicsWork=0,passiveMs=0;
+  const delta = new Float64Array(points.length-1);
+  const bend= windingFactors(points), sectors=[];let i=0,wi=0,extra=0,physicsMs=0,physicsWork=0,passiveMs=0;
   let weighted=0;
   for(let a=0;a<total;a+=step){
     const b=Math.min(total,a+step),s=surfaceCoverage(segments,a,b),mid=(a+b)/2;
@@ -75,6 +79,11 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
     if(!confirmed)reasons.push('Ritmo sin confirmar');
     const trained=calibration?.global?.validated;
     if(!trained)reasons.push('Sin validación histórica');
+    const local=calibration?.terrain?.[s.dominant];
+    // Descontar la calibración que el horario central ya lleva aplicada.
+    const desired=(trained?calibration.global.factor:activeCalibration?.factor||1)*(local?.validated?local.factor:activeCalibration?.terrain?.[s.dominant]||1);
+    const applied=(activeCalibration?.factor||1)*(activeCalibration?.terrain?.[s.dominant]||1);
+    const adjust=clamp(desired/applied,.9,1.1);
     let drive=0,slowDrive=0,windMs=0,turnMs=0;
     while(i<points.length-1&&points[i+1].d<=a)i++;
     for(let j=i;j<points.length-1&&points[j].d<b;j++){
@@ -83,6 +92,8 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
       const frac=Math.max(0,Math.min(b,points[j+1].d)-Math.max(a,points[j].d))/len;
       const ms=tl.seg.dt[j]*frac;
       if(!finite(ms)||ms<0)continue;
+      // Si un segmento cruza varios sectores se acumula solo la fracción de cada uno.
+      delta[j]+=ms*(adjust-1);
       drive+=ms;slowDrive+=(slow?.seg?.dt?.[j]??tl.seg.dt[j])*frac;
       const speed=len/(tl.seg.dt[j]/1000);
       if(bend[j]<1)turnMs+=ms;
@@ -95,25 +106,68 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
         const power=powerFor(speed,g,{...opts,wind:head})+lateralDrag(speed,head,cross,opts.rho,opts.cda)-lateralDrag(speed,head,0,opts.rho,opts.cda);
         physicsMs+=ms;physicsWork+=Math.max(0,power/.97)*ms/1e6;
         if(power<=0)passiveMs+=ms;
-        windMs+=ms*(lateralTimeFactor(speed,w.rel.head*.7/3.6,w.rel.cross*.7/3.6,g,opts)-1);
+        const windDelay=ms*(lateralTimeFactor(speed,head,cross,g,opts)-1);
+        windMs+=windDelay;
+        delta[j]+=windDelay;
       }
     }
     if(turnMs>drive*.1&&s.trail>.1)reasons.push('Geometría sinuosa; dificultad real desconocida');
     const level=!hasEle||s.known<.5||!validWeather?'baja':reasons.length?'media':'alta';
-    const local=calibration?.terrain?.[s.dominant];
-    // Comparar el factor validado con el utilizado ya en el plan para no
-    // multiplicar dos veces el mismo error histórico.
-    const desired=(trained?calibration.global.factor:activeCalibration?.factor||1)*(local?.validated?local.factor:activeCalibration?.terrain?.[s.dominant]||1);
-    const applied=(activeCalibration?.factor||1)*(activeCalibration?.terrain?.[s.dominant]||1);
-    const adjust=clamp(desired/applied,.9,1.1);
     const refined=drive*adjust+windMs;
     const uncertainty=Math.max(slowDrive-drive,drive*(level==='alta'?.06:level==='media'?.12:.22));
-    extra+=uncertainty;centralExtra+=refined-drive;weighted+=(b-a)*(level==='alta'?1:0);
+    extra+=uncertainty;weighted+=(b-a)*(level==='alta'?1:0);
     sectors.push({a,b,known:s.known,dominant:s.dominant,level,reasons,drive,refined,uncertainty,windMs,turnMs});
   }
-  const refined=Math.max(0,tl.total+centralExtra);
-  return {sectors,central:tl.total,slow:slow?.total??null,refined,lower:Math.max(tl.total-tl.moving,refined-extra),upper:refined+extra,highCoverage:weighted/total,
+  const refined=tl.total+delta.reduce((sum,ms)=>sum+ms,0);
+  const refinedWork=hasWork?delta.reduce((sum,ms,j)=>sum+(tl.seg.dt[j]+ms)*tl.seg.w[j]/1e6,0):null;
+  const study={sectors,central:tl.total,slow:slow?.total??null,refined,refinedWork,lower:Math.max(tl.total-tl.moving,refined-extra),upper:refined+extra,highCoverage:weighted/total,
     windMs:sectors.reduce((a,s)=>a+s.windMs,0),physics:physicsMs>0?{ms:physicsMs,work:physicsWork,passive:passiveMs}:null,work:hasWork?baseWork:null,slowWork:hasWork?slowWork:null,calibration};
+  adjustments.set(study,{points,tl,delta});
+  return study;
+}
+
+/** Horario del Motor 2.0 para el recorrido y la referencia central estudiados.
+ * La diferencia acumulada es de marcha. Las pausas del reloj original quedan
+ * intactas, incluida la ubicación exacta de las paradas entre muestras GPS.
+ */
+export function precisionTimeline(points,tl,study) {
+  const source=adjustments.get(study);
+  if(!source || source.points!==points || source.tl!==tl || study.central!==tl.total ||
+     !finite(study.refined) || !finite(study.refinedWork) || !(tl.moving>0) ||
+     points[0].d!==0 || tl.t?.length!==points.length || tl.t[0]!==0 || tl.t.at(-1)!==tl.total ||
+     tl.seg?.dt?.length!==points.length-1 || tl.seg.w?.length!==points.length-1) return null;
+  const {delta}=source;
+  const t=new Float64Array(points.length), dt=new Float64Array(delta.length);
+  const movingAt=tl.movingAt ? new Float64Array(points.length) : null;
+  const stops=tl.t.dw??[], tolerance=0.001; // Milésima de milisegundo por redondeo acumulado.
+  if(!Array.isArray(stops))return null;
+  let shift=0, moving=0, nextStop=0;
+  for(let j=0;j<dt.length;j++){
+    const length=points[j+1].d-points[j].d;
+    dt[j]=tl.seg.dt[j]+delta[j];
+    if(!finite(length)||length<0||!finite(dt[j])||dt[j]<0||(dt[j]===0)!==(length===0))return null;
+    shift+=delta[j];
+    moving+=dt[j];
+    t[j+1]=tl.t[j+1]+shift;
+    if(!finite(t[j+1])||t[j+1]<t[j])return null;
+    let pause=0;
+    while(stops[nextStop]?.j===j){
+      const {d,ms}=stops[nextStop++];
+      if(!(d>0 && points[j].d<=d && d<points[j+1].d && ms>0 && finite(ms)))return null;
+      pause+=ms;
+    }
+    // Los descansos repartidos por hora o distancia se reflejan solo en el reloj.
+    const rest=t[j+1]-t[j]-dt[j]-pause;
+    if(rest < -tolerance || (!movingAt && rest>tolerance))return null;
+    if(movingAt)movingAt[j+1]=moving;
+  }
+  if(nextStop!==stops.length || t.at(-1)!==study.refined || !(moving>0) ||
+     Math.abs(moving-(tl.moving+shift))>tolerance)return null;
+  if(tl.t.dw)t.dw=stops.map(w=>({...w}));
+  const seg={...tl.seg,dt,w:tl.seg.w.slice()};
+  if(seg.tired)seg.tired=seg.tired.slice();
+  return {...tl,t,seg,total:study.refined,moving,
+    ...(movingAt?{movingAt}:{}),...(tl.surface?{surface:{...tl.surface}}:{})};
 }
 
 // ETA independiente: se conserva el horario y las paradas restantes. Los

@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {precisionCalibration,precisionStudy,lateralDrag,arrivalForecast} from '../precision-engine.js';
+import {precisionCalibration,precisionStudy,precisionTimeline,lateralDrag,arrivalForecast} from '../precision-engine.js';
 import {predictScenarios} from '../logic.js';
+import {timeline, timeAt, distAtTime} from '../lib/track.js';
+import {fitPlanSchedule} from '../fit.js';
+import {buildRacePlan} from '../race-plan.js';
+import {workCurve} from '../work-plan.js';
 const points=Array.from({length:101},(_,i)=>({d:i*100,lat:41+i*.001,lon:2,es:100}));
 const pace={profile:'mtb',terrain:'mtb',ftp:245,intent:'tempo'};
 const surface=[{d0:0,d1:5000,cls:'carretera'},{d0:5000,d1:10000,cls:'sendero'}];
@@ -40,4 +44,68 @@ test('ETA sin extrapolar paradas y sin señal caducada',()=>{
  const paused=arrivalForecast(points,t,2000,now,[{d:2000,t:now-30000},{d:2000,t:now}]);
  assert.equal(paused.adapted,false);assert.equal(paused.eta,now+8300000);
  assert.equal(arrivalForecast(points,t,2000,now+90000,observations).adapted,false);
+});
+
+test('Motor 2.0 lleva al FIT y al Race Display los mismos cambios por tramo y las paradas exactas',()=>{
+  const dwells=[{d:4525,min:5},{d:4500,min:2},{d:4550,min:1}];
+  const central=predictScenarios(points,pace,{surfaces:surface,dwells}).tl;
+  const before=JSON.stringify(central);
+  const study=precisionStudy({points,tl:central,surfaces:surface,weather,hasEle:true});
+  const result=precisionTimeline(points,central,study);
+  assert.ok(result.total>central.total);
+  assert.equal(result.total,study.refined);
+  assert.equal(result.t.at(-1),result.total);
+  assert.equal(result.seg.dt.reduce((a,b)=>a+b,0),result.moving);
+  assert.ok(Math.abs(result.total-result.moving-480000)<1e-6);
+  assert.ok(result.seg.dt[0]>central.seg.dt[0]);
+  assert.deepEqual(result.seg.dt.slice(40),central.seg.dt.slice(40),'sin viento extrapolado al firme mixto o sendero');
+  assert.equal(workCurve(points,result).total,study.refinedWork);
+  for(const field of ['t','seg','surface'])assert.notEqual(result[field],central[field]);
+  for(const field of ['dt','w','tired'])assert.notEqual(result.seg[field],central.seg[field]);
+  assert.deepEqual(result.seg.w,central.seg.w);
+  assert.deepEqual(result.seg.tired,central.seg.tired);
+  assert.deepEqual(result.surface,central.surface);
+  assert.equal(result.power,central.power);
+  assert.deepEqual(result.t.dw,central.t.dw);
+  assert.notEqual(result.t.dw[0],central.t.dw[0]);
+  const fit=fitPlanSchedule(points,result,null,'central');
+  const race=buildRacePlan(points,result);
+  assert.equal(race.total,Math.round(study.refined/1000));
+  assert.equal(fit.tSec.at(-1),study.refined/1000);
+  for(const {d,min} of dwells){
+    const arrival=timeAt(points,result.t,d);
+    assert.ok(arrival>timeAt(points,central.t,d));
+    assert.equal(distAtTime(points,result.t,arrival+min*30000),d);
+    const i=fit.points.findIndex(q=>q.d===d);
+    assert.equal(fit.tSec[i],arrival/1000);
+    assert.equal(fit.tSec[i+1],(arrival+min*60000)/1000);
+    const row=race.rows.find(q=>q.d===d);
+    assert.equal(row.t,Math.round(arrival/1000));
+    assert.equal(row.stop,min*60);
+  }
+  assert.equal(JSON.stringify(central),before);
+  assert.equal(precisionTimeline(points,result,study),null,'no volver a aplicar el ajuste');
+  assert.equal(precisionTimeline(points.slice(),central,study),null,'el estudio pertenece al recorrido original');
+  assert.equal(precisionTimeline(points,central,null),null);
+});
+
+test('Motor 2.0 pondera los sectores que cruza cada segmento y preserva los descansos repartidos',()=>{
+  const track=[0,1000,3000,4000].map(d=>({d,lat:41+d/100000,lon:2,es:100}));
+  const surfaces=[{d0:0,d1:2000,cls:'carretera'},{d0:2000,d1:4000,cls:'pista'}];
+  const central=timeline(track,{mode:'power',stopsMin:3,stopsPerHour:4,dwells:[{d:2325,min:3}]});
+  const calibration={global:{validated:true,factor:1.04},terrain:{carretera:{validated:true,factor:1.08}}};
+  const activeCalibration={factor:1.04};
+  const study=precisionStudy({points:track,tl:central,surfaces,calibration,activeCalibration});
+  const result=precisionTimeline(track,central,study);
+  assert.ok(result.movingAt instanceof Float64Array);
+  assert.equal(result.movingAt.at(-1),result.moving);
+  for(const [j,factor] of [1.08,1.04,1].entries()){
+    assert.ok(Math.abs(result.seg.dt[j]-central.seg.dt[j]*factor)<1e-6);
+    const rest=(t)=>t.t[j+1]-t.movingAt[j+1];
+    assert.ok(Math.abs(rest(result)-rest(central))<1e-6);
+  }
+  const plain=precisionStudy({points:track,tl:central});
+  assert.deepEqual(precisionTimeline(track,central,plain),central,'sin correcciones se conserva la referencia');
+  central.t.dw[0].j=0;
+  assert.equal(precisionTimeline(track,central,study),null,'parada desplazada de segmento');
 });

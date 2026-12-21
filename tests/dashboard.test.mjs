@@ -7,8 +7,11 @@ import * as precision from '../precision-engine.js';
 import * as work from '../work-plan.js';
 import * as settings from '../work-settings.js';
 import { scheduleFuel } from '../work-fuel.js';
-import {freezePlan,analyzeRide,calibrationCandidate} from '../analytics.js';
-import { normalizeDisplay, DISPLAY_PRESETS } from "../display-studio.js";
+import {freezePlan,analyzeRide,calibrationCandidate,fingerprint} from '../analytics.js';
+import { normalizeDisplay, DISPLAY_PRESETS, displayProfile, displayCues, displayTerrain } from "../display-studio.js";
+import * as fit from '../fit.js';
+import { buildRacePlan, decodeRacePlan } from '../race-plan.js';
+import { fitForSharing } from '../garmin-transfer.js';
 
 // Render real de la portada sin arrancar mapa, geolocalización ni peticiones de red.
 function dashboard() {
@@ -19,7 +22,8 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+    ...fit, Blob, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -41,7 +45,7 @@ test('Portada: modo antes del ritmo, potencia explícita y confianza compacta',(
     assert.ok(html.indexOf('id="view"') < html.indexOf('data-sec="ritmo3"'));
     assert.match(html,/<\/strong> W llano.*<\/strong> W subida/);
     const confidence=html.match(/<details class="confidence">([\s\S]*?)<\/details>/)[1];
-    assert.match(confidence,/<summary><b>Confianza BAJA<\/b><span>Detalles<\/span><\/summary>/);
+    assert.match(confidence,/<summary><b>Confianza BAJA<\/b><small class="planner-note">Sin previsión completa<\/small><span>Detalles<\/span><\/summary>/);
     assert.match(confidence,/Firme sin confirmar/);
     assert.ok(!confidence.includes('verdict-compact'));
     assert.doesNotMatch(html,/vsel-d/);
@@ -49,6 +53,15 @@ test('Portada: modo antes del ritmo, potencia explícita y confianza compacta',(
     assert.doesNotMatch(html,/Tiempo y avisos/);
     assert.match(html,/id="tt-tiempo"[^>]*>Tiempo/);
   }
+});
+
+test('La confianza resume la causa según los datos actuales',()=>{
+  const {S,render}=dashboard();
+  const reason=()=>render().match(/<details class="confidence">[\s\S]*?<small class="planner-note">([^<]+)<\/small>/)[1];
+  S.wxStale=true;
+  assert.equal(reason(),'Previsión guardada');
+  S.track.hasEle=false;
+  assert.equal(reason(),'Sin altitud');
 });
 
 test('NO-GO conserva su nivel en el resumen y despliega los motivos tras las métricas y confianza',()=>{
@@ -248,6 +261,7 @@ test('Brífing: cantidades existentes y desglose de inventario sin modificar nin
   const before=JSON.stringify(inv), html=api.briefingTotalsHtml(inv);
   assert.match(html,/95 <small>g/);
   assert.match(html,/200 <small>mg/);
+  assert.match(html,/<small class="planner-note">Faltan 35 g para el objetivo<\/small>/);
   assert.match(html,/En la bici.*30 g/);
   assert.match(html,/En el maillot.*65 g/);
   assert.match(html,/En paradas.*20 g/);
@@ -302,6 +316,71 @@ function forecastFixture(api, day, {speed=10,direction=0,storm=false}={}){
   if(storm)for(const w of S.wx){w.hourly.weather_code[8]=96;w.hourly.wind_speed_10m[8]=1;w.hourly.wind_gusts_10m[8]=3;}
   S.wxKey=api.wxKeyNow();api.retime();
 }
+
+// Leer los segundos reales del campo 253 de los mensajes record del curso FIT.
+// El lector de rutas solo recupera posiciones y el de actividades rechaza cursos.
+async function fitSeconds({blob}) {
+  const view=new DataView(await blob.arrayBuffer()), definitions=[], times=[];
+  let pos=view.getUint8(0);
+  const end=pos+view.getUint32(4,true);
+  while(pos<end){
+    const header=view.getUint8(pos++), id=header&15;
+    if(header&0x40){
+      const global=view.getUint16(pos+2,true), fields=view.getUint8(pos+4);
+      pos+=5;
+      let size=0, timestamp=null;
+      for(let i=0;i<fields;i++,pos+=3){
+        if(global===20 && view.getUint8(pos)===253)timestamp=size;
+        size+=view.getUint8(pos+1);
+      }
+      definitions[id]={size,timestamp};
+    }else{
+      const {size,timestamp}=definitions[id];
+      if(timestamp!==null)times.push(view.getUint32(pos+timestamp,true));
+      pos+=size;
+    }
+  }
+  return times.map(t=>t-times[0]);
+}
+
+test('Motor 2.0 comparte los mismos tiempos y parada en FIT, GPX, Race Display y Analytics',async()=>{
+  const {api,S}=dashboard(), stopIndex=100;
+  S.surf={segs:[{d0:0,d1:S.track.distance,cls:'carretera'}]};
+  S.wps.push({d:S.track.points[stopIndex].d,type:'oficial',name:'Avituallamiento',stop:3});
+  forecastFixture(api,Date.UTC(2030,0,1),{speed:16,direction:90});
+  const central=S.tl, before=JSON.stringify(central);
+  const study=api.precisionFor(), tl=api.referenceTimeline('precision');
+  assert.ok(study.windMs>1000);
+  assert.equal(tl.total,study.refined);
+  assert.notEqual(Math.round(tl.total/1000),Math.round(central.total/1000));
+  assert.equal((await fitSeconds(api.exportFIT())).at(-1),Math.round(central.total/1000));
+
+  S.exp.reference='precision';
+  S.exp.times=true;
+  const seconds=Array.from(tl.t,ms=>Math.round(ms/1000));
+  seconds.splice(stopIndex+1,0,seconds[stopIndex]+180);
+  assert.deepEqual(await fitSeconds(api.exportFIT()),seconds);
+  const gpx=Array.from(api.exportGPX().text.matchAll(/<time>([^<]+)<\/time>/g),m=>Date.parse(m[1]));
+  assert.deepEqual(gpx.map(t=>(t-gpx[0])/1000),Array.from(tl.t,ms=>Math.floor(ms/1000)));
+
+  const pair=api.prepareRacePair('precision'), plan=decodeRacePlan(pair.plan.code);
+  assert.equal(pair.plan.reference,'precision');
+  assert.deepEqual(await fitSeconds(pair.fit),seconds);
+  assert.equal(plan.total,seconds.at(-1));
+  const stop=plan.rows.find(row=>row.stop);
+  assert.equal(stop.t,seconds[stopIndex]);
+  assert.equal(stop.stop,180);
+  assert.equal(pair.analytics.raceId,plan.id);
+  for(const snapshot of [api.analyticsPlan('precision'),pair.analytics]){
+    assert.equal(snapshot.mode,'precision');
+    assert.equal(snapshot.total,study.refined);
+    assert.equal(snapshot.stops[0].ms,180000);
+    assert.ok(Math.abs(snapshot.moving.at(-1)-tl.moving)<.001);
+  }
+  assert.equal(api.referenceTimeline('central'),central);
+  assert.equal(JSON.stringify(S.tl),before);
+});
+
 test('Mejor hora excluye tormentas y busca alternativas o declara ausencia de ventana',()=>{
   const {api,S}=dashboard(),day=new Date( Date.now()+86400000*2 );day.setHours(0,0,0,0);
   const t=+day;

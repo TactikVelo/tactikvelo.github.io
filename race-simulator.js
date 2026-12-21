@@ -263,7 +263,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
       dark=next.dark;
       get('.sim-id').textContent=demo?'DEMO':'TV'+field.id;
       get('.sim-name').textContent=name;
-      get('.sim-info').textContent=[demo?'Demostración':mode==='slow'?'Plan conservador':'Plan central',
+      get('.sim-info').textContent=[demo?'Demostración':mode==='precision'?'Motor 2.0':mode==='slow'?'Plan conservador':'Plan central',
         distance(field.distance),'Objetivo '+clock(field.total)].join(' · ');
       get('.sim-terrain').hidden=demo || !displayCode?.startsWith('TD1');
       msg.hidden=!displayError;

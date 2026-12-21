@@ -1217,11 +1217,17 @@ details:is(.planner-detail,.confidence,.briefing-breakdown,.tv-work-fold) {
   margin:.35rem 0; padding:0 .65rem; overflow-wrap:anywhere;
 }
 details:is(.planner-detail,.confidence,.briefing-breakdown,.tv-work-fold) > summary {
-  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.4rem;
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:.4rem;
   min-height:36px; cursor:pointer; list-style:none; padding:.25rem 0;
   color:var(--text); font:700 .88rem/1.2 var(--font-display); font-stretch:78%;
   text-transform:uppercase; letter-spacing:.035em;
 }
+/* El título y su dato comparten columna. Detalles se centra a la derecha de ambos. */
+details > summary > .planner-note {
+  grid-column:1; min-width:0; color:var(--muted); font:500 .75rem/1.2 var(--font);
+  letter-spacing:0; text-transform:none; font-variant-numeric:tabular-nums;
+}
+details > summary > .planner-note + span { grid-area:1 / 2 / 3 / 3; }
 details:is(.planner-detail,.confidence,.briefing-breakdown,.tv-work-fold) > summary::-webkit-details-marker { display:none; }
 details:is(.planner-detail,.confidence,.briefing-breakdown,.tv-work-fold)[open] > summary { border-bottom:1px solid var(--line); }
 details:is(.planner-detail,.confidence,.briefing-breakdown,.tv-work-fold) > summary > span,
@@ -1236,7 +1242,7 @@ details[open] > summary > .ver::after, .verdict-compact[open] .verdict-more::aft
 .precision-body { grid-template-columns:minmax(0,1fr); }
 .precision-body > .hint { margin:0; }
 details:is(.tv-work,[data-sec="briefing-work"]) > summary > b { text-transform:none; }
-details:is(.tv-work,[data-sec="briefing-work"]) > summary > b .num { font:700 .88rem var(--mono); }
+details:is(.tv-work,[data-sec="briefing-work"]) > summary > b .num { font:700 .88rem/1.2 var(--mono); }
 .brief .besth { padding:.3rem .65rem; gap:.35rem; margin:.35rem 0; border-color:var(--line); border-radius:2px; }
 .besth .bh-t { display:grid; grid-template-columns: minmax(0,1fr) auto; align-items:center; gap:0 .4rem; }
 .besth .bh-t small { grid-column:1/-1; font-size:.72rem; }
@@ -1254,7 +1260,7 @@ details:is(.tv-work,[data-sec="briefing-work"]) > summary > b .num { font:700 .8
 .vsel-head #vsel-t { margin:0; min-width:0; }
 .vsel-head .info-trigger { flex:none; }
 .brief .verdict-compact, .brief .tp > .verdict-compact, .qv-body > .verdict-compact { display:block; margin:.35rem 0; padding:0 .65rem; border:1px solid var(--line); border-radius:2px; background:var(--surface); }
-.verdict-compact > summary { display:flex; align-items:center; justify-content:space-between; gap:.4rem; min-height:36px; cursor:pointer; list-style:none; }
+.verdict-compact > summary { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:.4rem; padding:.25rem 0; min-height:36px; cursor:pointer; list-style:none; }
 .verdict-compact > summary::-webkit-details-marker { display:none; }
 .verdict-compact > summary .vlabel { font-family:var(--font-display); font-size:.88rem; font-stretch:78%; letter-spacing:.035em; }
 .verdict-compact .verdict-detail { border-top:1px solid var(--line); padding:.4rem 0; overflow-wrap:anywhere; }
@@ -1861,3 +1867,8 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 #wp-direction select { width:100%; min-height:44px; margin-top:.3rem; padding:.45rem; font-weight:700; }
 #wpform .hint { margin:.4rem 0 .7rem; }
 #mapcard [data-act="add-turn"] { font-weight:750; }
+/* Dentro de la tarjeta se mantiene la comparación legible en pantallas estrechas. */
+.precision-body .precision-table th:first-child { width:42%; }
+.precision-body .precision-table td { white-space:nowrap; padding-inline:.1rem; font-size:clamp(.7rem,3.55vw,.8rem); }
+.precision-body .precision-choice .btn { margin:0; width:100%; min-height:44px; }
+.precision-body .precision-choice .linkbtn { font-size:.85rem; }

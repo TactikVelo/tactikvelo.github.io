@@ -208,7 +208,7 @@ function variants(study, total) {
   const rows = row(saving,'Menos potencia') + row(faster,'Más potencia');
   if (!rows) return '<p>Sin tramos ajustables con los límites de este perfil.</p>';
   return `<details class="tv-work-fold">
-    <summary><b>Comparar ritmos</b><span>Detalles</span></summary>
+    <summary><b>Comparar ritmos</b><small class="planner-note">Hasta un 5 % de variación</small><span>Detalles</span></summary>
     <p>Variación de hasta un 5 % en llano y subida. Se mantiene el ritmo de las bajadas, los senderos identificados y el tramo desde el último puerto. El aumento se limita al FTP.</p>
     ${rows}
     ${best ? `<p><b>Mayor ahorro de tiempo por kJ · ${interval(best)}</b><br>
@@ -221,7 +221,7 @@ function variants(study, total) {
 function breakdown({sectors, peak}) {
   const change = (delta, text) => delta && (Math.abs(delta.ms) >= 500 || Math.abs(delta.kj) >= .5) ? `<p>${text} · ${cost(delta)}</p>` : '';
   return `<details class="tv-work-fold">
-    <summary><b>Trabajo por sectores (${sectors.length})</b><span>Detalles</span></summary>
+    <summary><b>Trabajo por sectores (${sectors.length})</b><small class="planner-note">Máximo de ${number(peak.perKm)} kJ/km</small><span>Detalles</span></summary>
     <p>Abre cada tramo para ver su coste y el efecto de variar la potencia.</p>
     ${sectors.map(s => `<details class="tv-work-sector">
       <summary><span>${s.climb ? 'Subida ' + s.climb + ' · ' : ''}${interval(s)}<small>${number(s.perKm)} kJ/km</small></span>
@@ -240,8 +240,8 @@ function breakdown({sectors, peak}) {
 const cache = new WeakMap();
 export function workPlanHtml(input = {}) {
   const { points, tl, slow, config = {}, open = false, controls = '' } = input;
-  const panel = (title, body) => `<details class="tv-work planner-detail" data-sec="work-plan" ${open ? 'open' : ''}>
-    <summary><b>${title}</b><span>Detalles</span></summary>
+  const panel = (title, note, body) => `<details class="tv-work planner-detail" data-sec="work-plan" ${open ? 'open' : ''}>
+    <summary><b>${title}</b><small class="planner-note">${note}</small><span>Detalles</span></summary>
     ${controls}
     ${body}
   </details>`;
@@ -249,13 +249,16 @@ export function workPlanHtml(input = {}) {
   let study = cache.get(tl);
   if (!study || study.points !== points || study.slow !== slow || study.climbs !== input.climbs) {
     const data = analyse(input);
-    if (!data) return panel('Trabajo sin estimar', '<p>Se necesita la potencia por tramo para calcular los kJ.</p>');
+    if (!data) return panel('Trabajo sin estimar', 'Faltan datos de potencia', '<p>Se necesita la potencia por tramo para calcular los kJ.</p>');
     study = { ...data, points, slow, climbs:input.climbs };
     cache.set(tl, study);
   }
   const view = withBudget(study, config);
-  const { curve, long, peak } = view;
-  return panel('<span class="num">' + number(Math.round(curve.total)) + ' kJ</span> previstos', `
+  const { curve, long, peak, margin } = view;
+  const note = !positive(config.budget) ? number(curve.total * 1000 / points.at(-1).d) + ' kJ/km de media'
+    : margin < -.001 ? 'Faltan ' + kj(-margin)
+    : margin > .001 ? kj(margin) + ' de margen' : 'Sin margen adicional';
+  return panel('<span class="num">' + number(Math.round(curve.total)) + ' kJ</span> previstos', note, `
     <p><b>Estrategia por trabajo</b> · ${number(curve.total * 1000 / points.at(-1).d)} kJ/km</p>
     <div class="tv-work-stats">
       <div>Central<strong>${kj(curve.total)}</strong>${duration(tl.total)}</div>
@@ -267,7 +270,7 @@ export function workPlanHtml(input = {}) {
     ${variants(view,tl.total)}
     ${breakdown(view)}
     <details class="tv-work-fold">
-      <summary><b>¿Cómo se calculan los kJ?</b><span>Detalles</span></summary>
+      <summary><b>¿Cómo se calculan los kJ?</b><small class="planner-note">Potencia × tiempo por tramo</small><span>Detalles</span></summary>
       <p>Planner estima el trabajo al pedalear a partir de la potencia y el tiempo de cada tramo. Tiene en cuenta el ritmo, el perfil, el firme y el viento disponible. Un minuto a 300 W suma 18 kJ.</p>
       <p>El Garmin usa el potenciómetro. Las paradas y las bajadas a 0 W no suman kJ, aunque el pulso siga alto. Si se pierde la señal, el trabajo se muestra como parcial.</p>
     </details>`);

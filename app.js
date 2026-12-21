@@ -1,6 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
-import { precisionStudy, precisionColors, precisionCalibration } from './precision-engine.js';
+import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
 import { scheduleFuel } from './work-fuel.js';
 import { strategyFor, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
@@ -50,9 +50,21 @@ const FIT_VP_KEY = 'tv-fit-virtual-partner';
 const FIT_VP_MODES = ['central', 'slow', 'off'];
 let FIT_VP = store.get(FIT_VP_KEY, 'central');
 if (!FIT_VP_MODES.includes(FIT_VP)) FIT_VP = 'central';
+const REFERENCES = {central:'Central', slow:'Conservador', precision:'Motor 2.0'};
+const referenceLabel = mode => REFERENCES[mode];
+const raceMode = plan => plan?.reference || plan?.mode;
+const fitMode = () => S.exp.vpOff ? 'off' : S.exp.reference || FIT_VP;
+function referenceOptions(selected, compact=false) {
+  return Object.keys(REFERENCES).map(mode=>{
+    const tl=referenceTimeline(mode);
+    const label=mode==='precision'?'Motor 2.0':'Plan '+referenceLabel(mode).toLowerCase();
+    const suffix=compact?'':tl?' · '+raceClock(tl.total/1000):' no disponible';
+    return `<option value="${mode}" ${mode===selected?'selected':''} ${tl?'':'disabled'}>${label}${suffix}</option>`;
+  }).join('');
+}
 function fitVpHtml() {
-  const opts = [['central',`Plan central · ${dur(S.tl.total)}`],['slow',S.tlSlow?`Plan conservador · ${dur(S.tlSlow.total)}`:'Plan conservador no disponible'],['off','Desactivado']];
-  return `<label class="fit-vp"><span>Virtual Partner · FIT</span><select data-fit-vp aria-label="Referencia Virtual Partner">${opts.map(([k,l])=>`<option value="${k}" ${FIT_VP===k?'selected':''} ${k==='slow'&&!S.tlSlow?'disabled':''}>${l}</option>`).join('')}</select></label>`;
+  const mode=fitMode();
+  return `<label class="fit-vp"><span>Virtual Partner · FIT</span><select data-fit-vp aria-label="Referencia Virtual Partner">${referenceOptions(mode)}<option value="off" ${mode==='off'?'selected':''}>Desactivado</option></select></label>`;
 }
 const K_REC = 'tv-recientes', K_LAST = 'tv-ultima';
 const K_ROUTE_PLAN = id => 'tv-plan-ruta-' + id;
@@ -169,6 +181,10 @@ function exportSettings(saved) {
   for (const key of Object.keys(exp)) if (typeof saved?.[key] === 'boolean') exp[key] = saved[key];
   exp.simp = SIMP_OPTS.includes(saved?.simp) ? saved.simp : 0;
   exp.name = typeof saved?.name === 'string' ? saved.name.slice(0,40) : '';
+  if (Object.hasOwn(REFERENCES,saved?.reference)) {
+    exp.reference = saved.reference;
+    if(saved.vpOff===true)exp.vpOff=true;
+  }
   return exp;
 }
 const S = {
@@ -336,6 +352,17 @@ function withBase(fn) {
 }
 function withPlan(fn) {
   return S.tlSlow && !planContext ? withTimeline(S.tlSlow, S.etasSlow, S.alongSlow, fn) : fn();
+}
+function withSharePlan(fn,conservative=false) {
+  if(planContext)return fn();
+  const mode=S.exp.reference;
+  if(!mode)return conservative?withPlan(fn):fn();
+  const tl=requireTimeline(mode);
+  if(mode==='central')return withTimeline(tl,S.etas,S.along,fn);
+  if(mode==='slow')return withTimeline(tl,S.etasSlow,S.alongSlow,fn);
+  const etas=S.samples.map(q=>S.start+R.timeAt(S.track.points,tl.t,q.d));
+  const along=S.wx&&S.wxKey===wxKeyNow()?R.weatherAlong(S.samples,etas,S.wx):S.along;
+  return withTimeline(tl,etas,along,fn);
 }
 const planTotal = () => S.tlSlow?.total ?? S.tl.total;
 const planTime = () => S.tlSlow?.t ?? S.tl.t;
@@ -526,11 +553,14 @@ function invHtml(inv, compact = false) {
 }
 /** Resumen de los datos ya existentes del inventario, sin modificar la estrategia. */
 function briefingTotalsHtml(inv) {
-  const t=inv.totals, parts=R.inventoryBreakdown(t).parts.filter(p=>p.key!=='falta');
+  const t=inv.totals, totals=R.inventoryBreakdown(t), parts=totals.parts.filter(p=>p.key!=='falta');
+  const note=totals.gap ? 'Faltan '+int(totals.gap)+' g para el objetivo'
+    : totals.extra ? int(totals.extra)+' g sobre el objetivo'
+    : t.objective ? 'Objetivo de '+int(t.objective)+' g' : 'Sin objetivo fijado';
   return `<div class="briefing-totals" role="group" aria-label="Resumen del inventario">
     <div><span class="eyebrow">Hidratos del inventario</span><b class="num">${int(t.hc)} <small>g</small></b></div>
     <div><span class="eyebrow">Sodio del inventario</span><b class="num">${int(t.na)} <small>mg</small></b></div>
-  </div>${parts.length? `<details class="briefing-breakdown" data-sec="briefing-breakdown" ${isOpen('briefing-breakdown',false)?'open':''}><summary><b>Desglose de hidratos</b><span>Detalles</span></summary>
+  </div>${parts.length? `<details class="briefing-breakdown" data-sec="briefing-breakdown" ${isOpen('briefing-breakdown',false)?'open':''}><summary><b>Desglose de hidratos</b><small class="planner-note">${note}</small><span>Detalles</span></summary>
     <ul class="briefing-parts">${parts.map(p=>`<li><span><i class="ib-${p.key}"></i>${esc(p.label)}</span><b class="num">${int(p.g)} g</b></li>`).join('')}</ul></details>`:''}`;
 }
 /** Brífing de salida: mismas filas y marcas que el inventario existente, sin otro cálculo ni lista paralela. */
@@ -1304,8 +1334,8 @@ function eventStats(route,plan){
     <div><dt>Distancia</dt><dd>${km(plan.distance)} <small>km</small></dd></div>
     <div><dt>Desnivel +</dt><dd>${route.hasEle?int(route.gain)+' <small>m</small>':'—'}</dd></div></dl>`;
 }
-function showRaceActions(regenerate=false) {
-  try {prepareRaceScreen(defaultRaceMode(),regenerate);}
+function showRaceActions(regenerate=false,mode=defaultRaceMode()) {
+  try {prepareRaceScreen(mode,regenerate);}
   catch(e) {
     raceSnapshot=null;
     return eventPanel(`<div class="dlg">${raceHeading('Race Display','hub-routes')}<b>${esc(S.name)}</b>
@@ -1318,7 +1348,7 @@ function showRaceActions(regenerate=false) {
   eventPanel(`<div class="dlg race-actions rd-event"><h3>Race Display<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="rd-head"><div><span class="rd-kicker">${fixed?'Estrategia fijada':'Estrategia guardada'}</span>
     <h4>${esc(route.name)}</h4></div><button class="btn small" data-act="hub-routes" aria-label="Cambiar ruta">Cambiar</button></div>
-    <div class="rd-meta">${esc(raceDate(route.start))} · Plan ${plan.mode==='slow'?'conservador':'central'}
+    <div class="rd-meta">${esc(raceDate(route.start))} · ${referenceLabel(raceMode(plan))}
       ${fixed?'':'<button class="linkbtn" data-act="rd-pin">Fijar para la carrera</button>'}</div>
     <div role="status" data-rd-storage class="warn" ${raceWriteError?'':'hidden'}>${esc(raceWriteError)}</div>
     <div class="race-update warn" role="status" hidden>Hay cambios en Planner. Se mantiene la versión guardada.<button class="btn small" data-act="rd-compare">Comparar</button></div>
@@ -1412,11 +1442,17 @@ function eventBook(){
     ${rows.map(row=>`<button class="rd-row" data-act="rd-point" data-d="${row.d}">${ic(row.kind==='meal'?'fork':row.kind==='climb'?'peak':row.kind==='water'?'drop':'flag')}
       <span>${esc(row.name)}<small>${km(row.d)} km${workLabel(route.work,row.d)}</small></span><b>${raceClock(raceReference(plan,Math.round(row.d)).t)}</b></button>`).join('')}</div>`);
 }
-function compareEvent(mode=raceSnapshot.plan.mode){
+function requestedRaceMode(plan) {
+  if(S.exp.reference)return S.exp.reference;
+  // Al restaurar los ajustes, conservar el par anterior hasta confirmar el cambio.
+  if(!S.raceView&&raceMode(plan)==='precision')return FIT_VP==='slow'&&S.tlSlow?'slow':'central';
+  return raceMode(plan);
+}
+function compareEvent(mode=requestedRaceMode(raceSnapshot.plan)){
   const {plan,route}=raceSnapshot;
-  const tl=mode==='slow'?S.tlSlow:S.tl;
   try {
-    const next=buildRacePlan(S.track.points,tl,mode);
+    const tl=requireTimeline(mode);
+    const next=raceForMode(mode,tl);
     const stamp=fitStamp(mode), cues=JSON.stringify(currentDisplayData(next));
     const previousTurns=raceSnapshot.fit.navigation?.turns||[];
     const {turns}=plannerCoursePoints(exportData().wps,S.track.distance,next.id);
@@ -1425,8 +1461,7 @@ function compareEvent(mode=raceSnapshot.plan.mode){
     const line=(t,p,start,effort)=>`<div><b>${t} · TV${p.id}</b><strong>${raceClock(p.total)}</strong>${km(p.distance)} km${workLabel(effort.work,p.distance)}<br>${effort.meals?effort.meals.length+' tomas · ':''}${esc(raceDate(start))}</div>`;
     box.className='rd-diff';
     box.innerHTML=`<div class="dlg"><h3>Comparar versiones</h3><b>${esc(route.name)}</b>
-      <div class="rd-compare">${line('Guardada',plan,route.start,route)}${line('Planner',next,S.start,eventWork(tl))}</div>
-      ${plan.mode!==mode?'<p>La propuesta usa el plan '+(mode==='slow'?'conservador':'central')+' de Planner.</p>':''}
+      <div class="rd-compare">${line('Guardada · '+referenceLabel(raceMode(plan)),plan,route.start,route)}${line('Planner · '+referenceLabel(mode),next,S.start,eventWork(tl))}</div>
       ${route.reversed!==S.reversed?'<p class="warn">Ha cambiado el sentido del recorrido.</p>':''}
       ${turnsChanged?'<p class="warn">Han cambiado los giros del trayecto. Si aceptas los cambios, vuelve a enviar el FIT y actívalo en el Edge.</p>':''}
       <p>${next.code===plan.code?'El código del plan coincide. Revisa la hora de salida, el trayecto y la pantalla.':'El horario o los controles han cambiado.'} Si actualizas, vuelve a preparar el Garmin y comprueba el trayecto vinculado.</p>
@@ -1436,16 +1471,14 @@ function compareEvent(mode=raceSnapshot.plan.mode){
     box.onclose=()=>box.remove();
     box.querySelector('[data-keep]').onclick=()=>box.close();
     box.querySelector('[data-accept]').onclick=()=>{
-      if(stamp!==fitStamp(mode)||cues!==JSON.stringify(currentDisplayData(next))){
+      if(!referenceTimeline(mode)||stamp!==fitStamp(mode)||cues!==JSON.stringify(currentDisplayData(next))){
         box.close();return compareEvent(mode);
       }
       box.close();
-      if(dialog.querySelector('.race-dlg')){
-        if(mode!==plan.mode&&!S.raceView&&FIT_VP!=='off')setFitReference(mode);
-        openRace(mode,true);
-      }
-      else if(dialog.querySelector('.fit-dlg'))openFitMenu(true);
-      else showRaceActions(true);
+      if(mode!==raceMode(plan)&&!S.raceView&&mode!==requestedRaceMode(plan))setRaceReference(mode);
+      if(dialog.querySelector('.race-dlg'))openRace(mode,true);
+      else if(dialog.querySelector('.fit-dlg'))openFitMenu(true,mode);
+      else showRaceActions(true,mode);
     };
     box.showModal();
   }catch(e){toast('No se pudo comparar el plan. '+e.message,true);}
@@ -1497,7 +1530,7 @@ function simulateRace(demo) {
   showRaceSimulator({
     owner:dialog, demo, name:demo?'Demo de 18 km':snapshot.route.name, route:snapshot?.route,
     planCode:snapshot?.plan.code, displayCode:snapshot?.transfer.code,
-    mode:snapshot?.plan.mode, displayError:snapshot?.transfer.error,
+    mode:raceMode(snapshot?.plan), displayError:snapshot?.transfer.error,
     navigation:snapshot?.fit?.navigation,
     stale:demo?null:dialog.querySelector('.race-update')
   });
@@ -2062,8 +2095,12 @@ function compactVerdictHtml(v, { quick = false } = {}) {
   if (!v) return '';
   const state = quick ? 'data-qk="verd"' : 'data-sec="dash-verdict"';
   const open = quick ? QVS.verd : S.open['dash-verdict'];
+  const first=v.reasons?.[0]?.text||v.line?.split(' · ')[0]||'Sin avisos';
+  const note=first.replace('Llegada conservadora de noche','Llegada tras el ocaso')
+    .replace('Falta agua en el escenario conservador','Agua insuficiente')
+    .replace(/ horario\(s\) fuera del límite conservador/,' fuera de horario');
   return `<details class="verdict verdict-compact ${v.level}" ${state} ${open ? 'open' : ''}>
-    <summary><b class="vlabel">${esc(v.label)}</b><span class="verdict-more">Detalles</span></summary>
+    <summary><b class="vlabel">${esc(v.label)}</b><small class="planner-note">${esc(note)}</small><span class="verdict-more">Detalles</span></summary>
     <div class="verdict-detail">${v.line ? `<p class="vline">${esc(v.line)}</p>` : ''}${mudChip()}</div>
   </details>`;
 }
@@ -2172,8 +2209,13 @@ const kcell = (label, main, unit, sub, cls = '') => `<div class="k${cls}"><span 
 function confidenceHtml() {
   const c=R.estimationConfidence({coverage:S.tl.surface?.coverage||0,hasEle:S.track.hasEle,
     noise:S.track.quality?.noise||0,meteo:S.alongSlow||[],stale:!!S.wxStale,calibrated:timeCal().n,confirmed:paceQ().allOk});
+  const reason=!S.track.hasEle ? 'Sin altitud' : S.wxStale ? 'Previsión guardada'
+    : !c.weatherCoverage ? 'Sin previsión completa' : c.weatherCoverage<.5 ? 'Previsión incompleta'
+    : c.reasons[0]==='firme parcialmente desconocido' ? 'Firme sin confirmar'
+    : c.reasons[0]==='sin tres actividades comparables' ? 'Falta calibración'
+    : c.reasons[0] ? c.reasons[0][0].toUpperCase()+c.reasons[0].slice(1) : 'Datos completos';
   return `<details class="confidence">
-    <summary><b>Confianza ${c.level.toUpperCase()}</b><span>Detalles</span></summary>
+    <summary><b>Confianza ${c.level.toUpperCase()}</b><small class="planner-note">${esc(reason)}</small><span>Detalles</span></summary>
     <p class="hint">${esc(c.reasons.join(' · ') || 'Datos completos y calibración local')}. La confianza mide la calidad de los datos, no garantiza la hora de llegada.</p>
       ${S.tl.surface?.coverage < .999 ? '<p class="hint">Firme sin confirmar en <span class="num">'+int((1-S.tl.surface.coverage)*100)+' %</span>: estimación '+(S.tl.surface.coverage ? 'ponderada según el firme conocido' : S.pace.terrain === 'mtb' ? '80 % pista / 20 % sendero' : S.pace.terrain === 'gravel' ? 'como pista' : 'como asfalto')+'.</p>' : ''}
   </details>`;
@@ -2307,11 +2349,12 @@ function deadlineCompact(){
   return `<button class="btn block deadline-compact" data-act="deadlines"><span>Horarios objetivo · ${rows.length}</span><b class="num ${min<0?'bad':'ok'}">${analyticsDelta(min)}</b></button>`;
 }
 function fitStamp(mode){
-  return fingerprint([S.id,S.name,S.start,mode,R.migratePace(S.pace),S.exp,S.wps,S.fuel,S.gph,S.every,S.feeding,S.cutoffs,S.arrivalGoal,
-    S.track.points.map(p=>[p.lat,p.lon,p.d,p.es]),Array.from((mode==='slow'?S.tlSlow:S.tl)?.t||[]),exportData().wps]);
+  const {reference,vpOff,...settings}=S.exp;
+  return fingerprint([S.id,S.name,S.start,mode,R.migratePace(S.pace),settings,S.wps,S.fuel,S.gph,S.every,S.feeding,S.cutoffs,S.arrivalGoal,
+    S.track.points.map(p=>[p.lat,p.lon,p.d,p.es]),Array.from(referenceTimeline(mode)?.t||[]),exportData().wps]);
 }
 function fitStatusHtml(){
-  const e=S.exported;if(!e||!S.track||!S.tl||e.stamp===fitStamp(e.mode))return '';
+  const e=S.exported;if(!e||!S.track||!S.tl||((!S.exp.reference||e.mode===S.exp.reference||e.mode==='off')&&e.stamp===fitStamp(e.mode)))return '';
   return '<button class="btn block fit-stale" data-act="llevar"><span>FIT desactualizado</span><b>Regenerar ›</b></button>';
 }
 function markFitExport(file,mode,stamp){
@@ -3768,9 +3811,10 @@ function climbWork(c) {
 }
 function workSummary(briefing = false) {
   const config = workConfig(), schedule = S.feeding ? foodSchedule() : null;
-  const cadence = schedule?.dynamic ? cadenceText(config) : schedule ? 'Horario del plan' : '';
+  const cadence = schedule?.dynamic ? cadenceText({...config, mode:schedule.mode}) : schedule ? 'Horario del plan' : '';
+  const meals = schedule?.count ? schedule.count + (schedule.count===1 ? ' toma prevista' : ' tomas previstas') : 'Sin tomas previstas';
   const summary = [config.budget ? 'Objetivo ' + config.budget + ' kJ' : '', cadence,
-    schedule ? schedule.count + ' tomas previstas' : ''].filter(Boolean).join(' · ');
+    schedule && !briefing ? meals : ''].filter(Boolean).join(' · ');
   const controls = `<div class="work-controls">
     ${summary ? '<p>' + esc(summary) + '</p>' : ''}
     <div class="wk-actions"><button class="btn small" type="button" data-act="work-settings">Ajustar kJ y avisos</button>
@@ -3779,7 +3823,7 @@ function workSummary(briefing = false) {
   if (briefing) {
     const curve = routeWork();
     return `<details class="planner-detail" data-sec="briefing-work" ${isOpen('briefing-work') ? 'open' : ''}>
-      <summary><b>${curve ? '<span class="num">' + int(curve.total) + ' kJ</span> previstos' : 'Trabajo y avisos'}</b><span>Detalles</span></summary>
+      <summary><b>${curve ? '<span class="num">' + int(curve.total) + ' kJ</span> previstos' : 'Trabajo y avisos'}</b><small class="planner-note">${meals}</small><span>Detalles</span></summary>
       ${controls}</details>`;
   }
   return workPlanHtml({points:S.track.points,tl:S.tl,slow:S.tlSlow,pace:S.pace,climbs:S.climbs,config,controls,open:isOpen('work-plan'),
@@ -3797,39 +3841,70 @@ function precisionFor(){
     calibration:precisionCalibration(timeRows(),R.timeCalibrationKey(S.pace)),activeCalibration:timeCal(),physics:{mass:S.pace.rider+S.pace.bike,cda:bp.cda,crr:bp.crr}});
   precisionMemo={key,value};return value;
 }
+// El horario opcional se calcula una sola vez por estudio. Nunca sustituye al
+// central del que depende el comparador, ni se aplica dos veces al exportar.
+function referenceTimeline(mode) {
+  if(mode==='slow')return S.tlSlow;
+  if(mode!=='precision')return S.tl;
+  const study=precisionFor();
+  if(!study)return null;
+  if(!('timeline' in precisionMemo))precisionMemo.timeline=precisionTimeline(S.track.points,S.tl,study);
+  return precisionMemo.timeline;
+}
+function requireTimeline(mode) {
+  const tl=referenceTimeline(mode);
+  if(!tl)throw Error('Horario no disponible. Elige otra referencia en Compartir.');
+  return tl;
+}
+// TV1C admite el horario calculado por tramos sin cambiar el protocolo del Edge.
+function raceForMode(mode,tl) {
+  const plan=buildRacePlan(S.track.points,tl,mode==='precision'?'central':mode);
+  return mode==='precision'?{...plan,reference:mode}:plan;
+}
 function precisionRouteKey(){const points=S.track.points;return JSON.stringify([S.id,S.reversed,S.range,points.length,points[0].lat,points[0].lon,points.at(-1).lat,points.at(-1).lon,S.track.distance]);}
 function precisionHtml(){
   const p=precisionFor();if(!p)return '';
   const count=p.sectors.reduce((a,q)=>(a[q.level]=(a[q.level]||0)+1,a),{});
   const formatK=n=>n==null?'—':int(n)+' kJ';
-  const row=(name,total,work)=>`<tr><th scope="row">${name}</th><td class="num">${total==null?'—':dur(total)}</td><td class="num">${formatK(work)}</td></tr>`;
+  const row=(name,total,work)=>`<tr><th scope="row">${name}</th><td class="num">${total==null?'—':raceClock(total/1000)}</td><td class="num">${formatK(work)}</td></tr>`;
   const c=p.calibration.global;
   const routeKey=precisionRouteKey();
   const frozen=precisionA?.key===routeKey?precisionA:null;
+  const chosen=S.exp.reference==='precision', available=!!referenceTimeline('precision');
+  const note=chosen?'Motor 2.0 elegido · '+dur(p.refined):frozen?analyticsDelta(p.central-frozen.total)+' frente al plan A':'Motor 2.0 · '+dur(p.refined);
   return `<details class="planner-detail precision-panel" data-sec="precision-engine" ${isOpen('precision-engine')?'open':''}>
-    <summary><b>${frozen ? 'Comparación con plan A' : 'Precisión y escenarios'}</b><span>Detalles</span></summary>
+    <summary><b>Precisión y escenarios</b><small class="planner-note">${note}</small><span>Detalles</span></summary>
     <div class="precision-body">
-      <p class="hint">Hay datos de calidad alta en el <b class="num">${int(p.highCoverage*100)} %</b> del recorrido.</p>
-      <table class="precision-table"><thead><tr><th>Referencia</th><th>Tiempo</th><th>Trabajo previsto</th></tr></thead><tbody>
-      ${row('Central',p.central,p.work)}${row('Conservadora',p.slow,p.slowWork)}${row('Motor 2.0 · prueba',p.refined,null)}${frozen?row('Plan A fijado',frozen.total,frozen.work):''}
+      <table class="precision-table"><thead><tr><th>Referencia</th><th>Tiempo</th><th>Trabajo</th></tr></thead><tbody>
+      ${row('Central',p.central,p.work)}${row('Conservadora',p.slow,p.slowWork)}${row('Motor 2.0 · prueba',p.refined,p.refinedWork)}${frozen?row('Plan A fijado',frozen.total,frozen.work):''}
       </tbody></table>
+      <div class="precision-choice">
+        <b>${chosen?'Motor 2.0 elegido':'Motor 2.0'} · ${raceClock(p.refined/1000)}</b>
+        <small>${available?'Meta '+hm(S.start+p.refined)+' · '+(Math.round(p.refined/1000)===Math.round(p.central/1000)?'Igual que el central':analyticsDelta(p.refined-p.central)+' frente al central'):'Horario por tramos no disponible'}</small>
+        ${chosen?`<button class="btn primary" data-act="llevar" ${available?'':'disabled'}>Compartir con Motor 2.0</button>
+          <button class="linkbtn" data-act="precision-reset">Restaurar ajustes originales</button>`:
+          `<button class="btn primary" data-act="precision-use" ${available?'':'disabled'}>Usar este resultado</button>`}
+      </div>
       <div class="row"><button class="btn small" data-act="precision-pin">Fijar plan A</button>${frozen?'<button class="btn small" data-act="precision-unpin">Quitar comparación</button>':''}</div>
       ${frozen?`<p class="hint">Cambio del plan actual respecto a A: <b class="num">${analyticsDelta(p.central-frozen.total)}</b>. A permanece en esta sesión; no sobrescribe la ruta.</p>`:''}
-      <p class="hint">Horquilla orientativa: <b class="num">${dur(p.lower)} – ${dur(p.upper)}</b>. No es un intervalo estadístico ni cambia el plan guardado.</p>
+      <details class="planner-detail"><summary><b>Horquilla orientativa</b><small class="planner-note">${dur(p.lower)} – ${dur(p.upper)}</small><span>Detalles</span></summary>
+      <p class="hint">El ${int(p.highCoverage*100)} % del recorrido tiene datos de calidad alta. La horquilla es una estimación, no un intervalo estadístico.</p>
       ${p.physics?`<p class="hint">Sensibilidad física en asfalto confirmado: ${dur(p.physics.ms)} analizados, de los que ${dur(p.physics.passive)} no requieren empuje en el modelo. Trabajo mecánico estimado en esa parte: ${formatK(p.physics.work)}. No extrapolado al resto.</p>`:''}
       ${p.windMs>0?'<p class="hint">Sensibilidad al viento lateral en asfalto: +'+dur(p.windMs)+'.</p>':''}
       ${p.work!=null && p.slowWork!=null?`<p class="hint">El trabajo del escenario lento supone su potencia prevista durante el tiempo adicional. Parte de esa diferencia puede corresponder a incertidumbre del terreno; no se considera trabajo medido.</p>`:''}
       <p class="hint">Validación histórica: ${c.validated?'ajuste experimental con mejora observada en '+c.evaluated+' pruebas cronológicas':c.n<4?'faltan actividades comparables (mínimo 4)':'sin mejora en las pruebas; se conserva el ajuste actual'}.</p>
+      </details>
       <div class="legend">${Object.entries(precisionColors).map(([k,color])=>sw(color,k+' · '+(count[k]||0)+' tramos')).join('')}</div>
       <button class="btn small" data-act="precision-map">Ver mapa de precisión</button>
-      <details class="planner-detail"><summary><b>Tramos con incertidumbre</b><span>Detalles</span></summary><ul class="precision-sectors">${p.sectors.filter(q=>q.level!=='alta').slice(0,20).map(q=>`<li><b>km ${km(q.a)}–${km(q.b)}</b> · ${esc(q.reasons.join(' · '))}</li>`).join('')||'<li>Sin incidencias de calidad detectadas.</li>'}</ul></details>
+      <details class="planner-detail"><summary><b>Tramos con incertidumbre</b><small class="planner-note">${p.sectors.filter(q=>q.level!=='alta').length} de ${p.sectors.length} tramos</small><span>Detalles</span></summary><ul class="precision-sectors">${p.sectors.filter(q=>q.level!=='alta').slice(0,20).map(q=>`<li><b>km ${km(q.a)}–${km(q.b)}</b> · ${esc(q.reasons.join(' · '))}</li>`).join('')||'<li>Sin incidencias de calidad detectadas.</li>'}</ul></details>
     </div></details>`;
 }
 function mealSummary() {
   const c=workConfig(), result=foodSchedule();
-  const text=(result.dynamic?cadenceText(c):'Horario del plan')+(S.tlSlow?' · Referencia conservadora':' · Referencia central');
+  const text=(result.dynamic?cadenceText({...c, mode:result.mode}):'Horario del plan')+(S.tlSlow?' · Referencia conservadora':' · Referencia central');
+  const first=result.tomas[0];
   return `<details class="planner-detail" data-sec="meal-alerts" ${isOpen('meal-alerts') ? 'open' : ''}>
-    <summary><b>Avisos de comida</b><span>Detalles</span></summary>
+    <summary><b>Avisos de comida</b><small class="planner-note">${first ? 'Primera toma a las '+hm(S.start+first.ms) : 'Sin tomas previstas'}</small><span>Detalles</span></summary>
     <div class="work-controls"><p>${esc(text)}</p>
       ${c.enabled && result.reason ? `<p role="status">${esc(result.reason)}</p>` : ''}
       <button class="btn small" type="button" data-act="work-settings">Por kJ o tiempo</button>
@@ -4140,18 +4215,25 @@ function chartPick(ev) {
 const FA_INFO = { hidratos:'tactica', paradas:'paradas-vacio paradas-modo', pasa:'ficha', enlace:'enlace' };
 const FA = (k, t, def, first = false, sum = '') => `${first ? '' : FZ}<details class="card2 sub fsub" data-sec="f-${k}" ${isOpen(`f-${k}`, def) ? 'open' : ''}><summary class="subhead"><h3>${t}${FA_INFO[k] ? `<span data-info-anchor="${FA_INFO[k]}"></span>` : ''}${sum ? `<small class="fsum">${sum}</small>` : ''}</h3>${detailTab}</summary><div class="subbody">`;
 const FZ = '</div></details>';
-function fuelGroup(key, title, body) {
+function fuelGroup(key, title, body, note) {
   return `<details class="planner-detail fgroup" data-sec="${key}" ${isOpen(key) ? 'open' : ''}>
-    <summary><b>${title}</b><span>Detalles</span></summary>${body}
+    <summary><b>${title}</b><small class="planner-note">${esc(note)}</small><span>Detalles</span></summary>${body}
   </details>`;
 }
 function onRouteHtml(bottles = '') {
   const stops = withPlan(routeStopsHtml);
-  if (officialOnly()) return fuelGroup('group-route', 'En la ruta', stops);
+  const count = stations().length;
+  if (officialOnly()) return fuelGroup('group-route', 'En la ruta', stops,
+    count === 1 ? '1 avituallamiento oficial' : count + ' avituallamientos oficiales');
+  const refills = S.feeding ? withPlan(() => refillsNow().length + stationRefills().length) : 0;
+  const parts = [];
+  if (count) parts.push(count + (count === 1 ? ' parada' : ' paradas'));
+  if (refills) parts.push(refills + (refills === 1 ? ' recarga' : ' recargas'));
   // Consultar las opciones de la ruta no activa el plan de comida.
   const bottleCard = bottles || `${FA('bidones', 'Bidones', false, true)}
     <button class="btn small" type="button" data-act="feed-on" data-to="f-bidones">Activar el plan y ajustar bidones</button>${FZ}`;
-  return fuelGroup('group-route', 'En la ruta', stops + bottleCard + fountainsPickerHtml() + servicesPickerHtml());
+  return fuelGroup('group-route', 'En la ruta', stops + bottleCard + fountainsPickerHtml() + servicesPickerHtml(),
+    parts.join(' · ') || 'Sin paradas previstas');
 }
 /** Hoja de ruta vertical: subidas, tomas, rellenos, paradas y meta en el orden en que los encuentras, con la hora y el tiempo de cada punto. */
 /** Datos de la hoja de ruta, los mismos para la sección 4 y la vista rápida. */
@@ -4457,9 +4539,9 @@ function fuelHtmlPlan(tomas) {
   return `${score}${warning}
     <div class="fuelbar">${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer</button>` : ''}${fbSt}</div>
     ${planHtml}
-    ${fuelGroup('group-settings', 'Ajustes del plan', settings)}
+    ${fuelGroup('group-settings', 'Ajustes del plan', settings, S.gph+' g/h · '+int(mlh)+' ml/h')}
     ${route}
-    ${fuelGroup('group-result', 'Resultado', result)}
+    ${fuelGroup('group-result', 'Resultado', result, tomas.length+(tomas.length===1 ? ' toma' : ' tomas')+' · '+int(tot.hc)+' g de hidratos')}
     <button class="linkbtn" data-act="feed-off">Quitar el avituallamiento</button>`;
 }
 /** Panel para cambiar una toma: hora, alimentos (+/−), añadir alimento o quitarla. */
@@ -4503,7 +4585,7 @@ function renderRest0() {
   if (S.view === 'sencilla') {
     el.dataset.vista = S.view;
     el.innerHTML = `<details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}>
-      <summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b></span>${detailTab}</summary>
+      <summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Paradas, agua y comida</small></span>${detailTab}</summary>
       ${S.feeding ? fuelHtml(feeding()) : onRouteHtml()}
     </details>`;
     return;
@@ -4546,7 +4628,7 @@ function renderRest0() {
       <label class="check"><input type="checkbox" data-exp="fuentes" ${S.exp.fuentes && usedF.length ? 'checked' : ''} ${usedF.length ? '' : 'disabled'}> Fuentes marcadas para rellenar (${usedF.length})</label>
       ${usedF.length ? '' : `<p class="hint">${S.feeding ? 'Ningún relleno del plan cae en una fuente.' : 'Con el plan de avituallamiento activo, aquí salen las fuentes en las que rellenas.'}</p>`}
       <label class="check sec2"><input type="checkbox" data-exp="fuentesAll" ${S.exp.fuentesAll && !officialOnly() ? 'checked' : ''} ${fountains().length && !officialOnly() ? '' : 'disabled'}> Todas las fuentes del track (${fountains().length}); el Garmin avisará en cada una</label>
-      <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Incluir horas de paso en el GPX (${S.tlSlow?'conservador':'central'})</label>
+      <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Incluir horas de paso en el GPX (<span data-gpx-reference>${referenceLabel(S.exp.reference||(S.tlSlow?'slow':'central'))}</span>)</label>
       ${simpHtml()}
       ${fitVpHtml()}
       <button class="btn primary" data-act="fit">Descargar .FIT (Garmin / Wahoo)</button>
@@ -4641,20 +4723,21 @@ function exportData(schedule=null, omitMeals=false, timeline=S.tl) {
   if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(exportAt(f.d))}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
   if (S.exp.fuentesAll && !officialOnly()) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f.id) : []); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
   const idx = exportIdx();
-  return { name, P: idx ? idx.map((i) => P[i]) : P, tt: idx ? idx.map((i) => S.tl.t[i]) : S.tl.t, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
+  return { name, P: idx ? idx.map((i) => P[i]) : P, tt: idx ? idx.map((i) => timeline.t[i]) : timeline.t, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
 }
 function exportGPX() {
-  const { name, P, tt, wps, base } = withPlan(()=>exportData(S.feeding?foodSchedule(S.tl):null));
+  const basket=S.feeding?withPlan(feedingPlan):[];
+  const { name, P, tt, wps, base } = withSharePlan(()=>exportData(S.feeding?foodSchedule(S.tl,workConfig(),basket):null),true);
   return { text: R.toGPX(name, P, wps, S.exp.times ? { startMs: S.start, t: tt } : {}), file: `${base}.gpx` };
 }
 /** Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
-function exportFIT(mode = FIT_VP, raceId = null, work = null) {
-  const timeline=mode==='slow'?(S.tlSlow||S.tl):S.tl;
+function exportFIT(mode = fitMode(), raceId = null, work = null) {
+  const timeline=requireTimeline(mode);
   const meals=S.feeding ? foodSchedule(timeline) : null;
   const { name, wps, base } = exportData(meals, !!(raceId && work?.count),timeline);
   // El piloto conserva el trazado completo para que la simplificación geométrica no descarte cambios de ritmo.
   const {cps, turns, omitted} = plannerCoursePoints(wps, S.track.distance, raceId);
-  const schedule = fitPlanSchedule(S.track.points, S.tl, S.tlSlow, mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
+  const schedule = fitPlanSchedule(S.track.points, timeline, S.tlSlow, mode==='precision'?'central':mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
   const navigation = raceId ? {
     points: S.track.points.map(({lat,lon,d})=>({lat,lon,d})), turns,
     excluded: S.wps.filter(confirmedTurn).length - turns.length, enabled: S.exp.wps
@@ -4665,7 +4748,7 @@ function exportFIT(mode = FIT_VP, raceId = null, work = null) {
 }
 // Congelar el plan antes de que cambie el ritmo, el firme o la previsión.
 function analyticsPlan(mode='central',source='guardado',raceId=null) {
-  const tl=mode==='slow'?S.tlSlow:S.tl;
+  const tl=referenceTimeline(mode);
   if(!S.track||!tl)throw Error('Horario no disponible');
   const baseline=R.timeline(S.track.points,R.paceTimeline(S.pace,[...dwellsNow(),...JSON.parse(S.stopsKey||'[]')],{...envFor(S.start),surfaces:surfSegs(),timeFactor:1}));
   const baseWeather=S.wx&&S.wxKey===wxKeyNow()?R.weatherAlong(S.samples,S.samples.map(q=>S.start+R.timeAt(S.track.points,baseline.t,q.d)),S.wx):[];
@@ -4685,6 +4768,7 @@ async function keepAnalyticsPlan(mode,source,raceId=null,snapshot=null) {
 function analyticsSavePicker(){
   dialog.innerHTML=`<div class="dlg"><h3>Guardar referencia <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><p class="hint">Guarda una versión del horario antes de salir. Podrás compararla aunque luego cambies los ajustes.</p>
     <button class="btn primary block" data-act="analytics-save-mode" data-mode="central">Plan central · ${analyticsClock(S.tl.total)}</button>
+    ${referenceTimeline('precision')?`<button class="btn block" data-act="analytics-save-mode" data-mode="precision">Motor 2.0 · ${analyticsClock(precisionFor().refined)}</button>`:''}
     ${S.tlSlow?`<button class="btn block" data-act="analytics-save-mode" data-mode="slow">Plan conservador · ${analyticsClock(S.tlSlow.total)}</button>`:''}</div>`;
   if(!dialog.open)dialog.showModal();
 }
@@ -4798,7 +4882,7 @@ function racePreviewHtml(plan, d, delta) {
   </div>`;
 }
 function currentDisplayData(plan){
-  const tl=plan.mode==='slow'?S.tlSlow:S.tl, config=workConfig();
+  const tl=requireTimeline(raceMode(plan)), config=workConfig();
   const schedule=S.feeding?foodSchedule(tl):null;
   const predicted=routeWork(tl);
   const curve=config.live?predicted:null;
@@ -4974,26 +5058,59 @@ async function transferRaceFit(snap, share) {
     saveBlob(snap.fit.file, snap.fit.blob);
   }
   if (raceSnapshot === snap && dialog.open) fitNextStep(snap.fit.file, result);
-  if(!S.raceView&&result!=='unavailable'&&snap.analytics?.routeId===S.id)markFitExport(snap.fit.file,snap.plan.mode,snap.fit.stamp);
+  if(!S.raceView&&result!=='unavailable'&&snap.analytics?.routeId===S.id)markFitExport(snap.fit.file,raceMode(snap.plan),snap.fit.stamp);
   if (result !== 'unavailable' && snap.analytics) {
-    await keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics);
+    await keepAnalyticsPlan(raceMode(snap.plan),'race',snap.plan.id,snap.analytics);
   }
 }
 
-function setFitReference(mode) {
-  FIT_VP = mode;
-  store.set(FIT_VP_KEY,mode);
-  document.querySelectorAll('[data-fit-vp]').forEach(el => { el.value = mode; });
+function shareOptions() {
+  return `<option value="" ${S.exp.reference?'':'selected'}>Ajustes originales</option>${referenceOptions(S.exp.reference)}`;
 }
-// Dejar el par FIT y TV1 intacto mientras llegan nuevos datos del recorrido.
+function syncReferenceControls() {
+  document.querySelectorAll('[data-fit-vp]').forEach(el=>{el.value=fitMode();});
+  document.querySelectorAll('[data-gpx-reference]').forEach(el=>{el.textContent=referenceLabel(S.exp.reference||(S.tlSlow?'slow':'central'));});
+}
+function setShareReference(mode,off=false) {
+  if(mode&&(!Object.hasOwn(REFERENCES,mode)||!referenceTimeline(mode)))return;
+  if(mode)S.exp.reference=mode;
+  else delete S.exp.reference;
+  if(mode&&off)S.exp.vpOff=true;
+  else delete S.exp.vpOff;
+  if(!S.raceView){saveLast();renderTop();}
+  syncReferenceControls();
+  refreshRaceStatus();
+}
+function setFitReference(mode) {
+  // Motor 2.0 y las elecciones explícitas de Compartir solo afectan a esta ruta.
+  if(mode==='precision'||S.exp.reference){
+    setShareReference(mode==='off'?S.exp.reference:mode,mode==='off');
+    return;
+  }
+  FIT_VP=mode;
+  store.set(FIT_VP_KEY,mode);
+  syncReferenceControls();
+}
+function setRaceReference(mode) {
+  if(mode==='precision'||S.exp.reference)setShareReference(mode,fitMode()==='off');
+  else if(FIT_VP!=='off')setFitReference(mode);
+}
 function defaultRaceMode() {
-  return pairedSnapshot?.routeId===S.id ? pairedSnapshot.plan.mode : FIT_VP==='slow'&&S.tlSlow?'slow':'central';
+  if(pairedSnapshot?.routeId===S.id)return raceMode(pairedSnapshot.plan);
+  return S.exp.reference||(FIT_VP==='slow'&&S.tlSlow?'slow':'central');
+}
+function openSharedRace(open) {
+  return withSavedRace(()=>{
+    open();
+    if(!raceSnapshot)return;
+    const mode=requestedRaceMode(raceSnapshot.plan);
+    if(mode!==raceMode(raceSnapshot.plan) || (S.exp.reference&&dialog.querySelector('.race-update:not([hidden])')))compareEvent(mode);
+  });
 }
 function prepareRacePair(mode, regenerate=false) {
-  if(!regenerate && pairedSnapshot?.routeId===S.id && pairedSnapshot.plan.mode===mode)return pairedSnapshot;
-  const tl=mode==='slow'?S.tlSlow:S.tl;
-  if(!tl)throw Error('Horario no disponible');
-  const plan=buildRacePlan(S.track.points,tl,mode),displayData=currentDisplayData(plan),fit=exportFIT(mode,plan.id,displayData.work);
+  if(!regenerate && pairedSnapshot?.routeId===S.id && raceMode(pairedSnapshot.plan)===mode)return pairedSnapshot;
+  const tl=requireTimeline(mode);
+  const plan=raceForMode(mode,tl),displayData=currentDisplayData(plan),fit=exportFIT(mode,plan.id,displayData.work);
   let analytics=null;try{analytics=analyticsPlan(mode,'race',plan.id);}catch(e){toast('No se pudo preparar la referencia de Analytics.',true);}
   pairedSnapshot={routeId:S.id,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(displayState.terrain!==false&&displayData.terrain)};
   return pairedSnapshot;
@@ -5036,15 +5153,15 @@ function navigationGuide(fit) {
       <p>Si el mapa no admite el campo, alterna entre las dos páginas. Sin tomas ni giros próximos se amplía el perfil. El giro aparece a 200 m o menos solo si el Edge comunica el nombre y la distancia del próximo punto. Sigue el mapa de Garmin si falta el aviso.</p>
     </div></details>`;
 }
-function openFitMenu(regenerate=false) {
+function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
   const back='<button class="btn block ghost" data-act="llevar">Volver a compartir</button>';
   let linked='';
   try {
-    raceSnapshot=prepareRacePair(defaultRaceMode(),regenerate);
+    raceSnapshot=prepareRacePair(mode,regenerate);
     if(!raceSnapshot.route)prepareStudioTransfer();
     const {plan,fit,files}=raceSnapshot;
     linked=`<div class="race-code-tools"><b>Trayecto vinculado a Race Display · TV${plan.id}</b>
-      <p class="hint race-info">Usa este archivo si llevas Race Display. Referencia ${plan.mode==='slow'?'conservadora':'central'} · ${raceClock(plan.total)}. Comprueba que coincide con el código del plan.</p>
+      <p class="hint race-info">Usa este archivo si llevas Race Display. Referencia ${referenceLabel(raceMode(plan))} · ${raceClock(plan.total)}. Comprueba que coincide con el código del plan.</p>
       ${workTransferHtml(raceSnapshot)}
       ${courseNotice(fit)}
       ${fit.cut?`<p class="warn">Se incluyen los primeros ${fit.n} avisos; quedan fuera ${fit.cut}.</p>`:''}
@@ -5065,17 +5182,16 @@ function openFitMenu(regenerate=false) {
 function refreshRaceStatus() {
   if (!dialog.open) return;
   const select = dialog.querySelector('[data-fit-vp]');
-  if (select) {
-    select.options[0].textContent = 'Plan central · ' + dur(S.tl.total);
-    if (S.tlSlow) select.options[1].textContent = 'Plan conservador · ' + dur(S.tlSlow.total);
-  }
-  const alert = dialog.querySelector('.race-update');
-  if (!alert || !raceSnapshot) return;
-  const {plan, timeline} = raceSnapshot;
-  const current = plan.mode === 'slow' ? S.tlSlow : S.tl;
+  if(select)select.innerHTML=referenceOptions(fitMode())+`<option value="off" ${fitMode()==='off'?'selected':''}>Desactivado</option>`;
+  const sharing=dialog.querySelector('[data-share-reference]');
+  if(sharing)sharing.innerHTML=shareOptions();
+  const alert=dialog.querySelector('.race-update');
+  if(!alert||!raceSnapshot)return;
+  const {plan,timeline}=raceSnapshot, mode=raceMode(plan);
   try {
-    const sameRoute=current===timeline || buildRacePlan(S.track.points,current,plan.mode).code === plan.code;
-    alert.hidden = sameRoute && raceSnapshot.fit.stamp===fitStamp(plan.mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData);
+    const current=requireTimeline(mode);
+    const sameRoute=current===timeline || raceForMode(mode,current).code===plan.code;
+    alert.hidden=requestedRaceMode(plan)===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData);
     if (alert.hidden) raceSnapshot.timeline = current;
   } catch { alert.hidden = false; }
 }
@@ -5173,7 +5289,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
     dialog.innerHTML=`<div class="dlg race-dlg" data-origin="${origin}"><h3><button class="linkbtn rd-back" data-act="race-back" aria-label="Volver">←</button><span>Preparar el Garmin</span><button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
       <div class="rd-plan-head">
         <div><b class="race-route-name">${esc(raceSnapshot.route?.name||S.name)}</b><p class="race-summary">${esc('TV'+plan.id)} · ${raceClock(plan.total)} · ${km(plan.distance)} km</p></div>
-        <select data-race-mode aria-label="Plan Race Display"><option value="central" ${mode==='central'?'selected':''}>Plan central</option><option value="slow" ${mode==='slow'?'selected':''} ${!S.tlSlow?'disabled':''}>Plan conservador</option></select>
+        <select data-race-mode aria-label="Plan Race Display">${referenceOptions(mode,true)}</select>
       </div>
       ${workTransferHtml(raceSnapshot)}
       ${plan.maxError>15?`<p class="warn race-info">El horario simplificado puede variar hasta ${plan.maxError} s en marcha.</p>`:''}
@@ -5278,7 +5394,7 @@ async function shareRaceCodes(){
   if(typeof navigator.share==='function'){
     try{
       await navigator.share({title,text});
-      if(snap.analytics)void keepAnalyticsPlan(plan.mode,'race',plan.id,snap.analytics);
+      if(snap.analytics)void keepAnalyticsPlan(raceMode(plan),'race',plan.id,snap.analytics);
       return;
     }catch(error){
       if(error.name==='AbortError')return;
@@ -5328,7 +5444,13 @@ function download(name, text) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 /** Resumen de la salida para el grupo de WhatsApp. */
+const sharedReferenceSuffix = () => S.exp.reference ? ' · ' + referenceLabel(S.exp.reference) : '';
 function briefText() {
+  // Mantener los avisos conservadores de Planner al cambiar la hora compartida.
+  const risk = riskList().find((r) => r.level === 'bad');
+  return withSharePlan(() => briefForTimeline(risk));
+}
+function briefForTimeline(rk) {
   const a = (S.along || []).filter((w) => w.wind !== undefined), end = S.start + S.tl.total, off = S.range ? S.range[0] : 0;
   let wind = null, temp = null, rain = null;
   if (a.length) {
@@ -5340,20 +5462,21 @@ function briefText() {
   const ports = S.climbs.filter((c) => catOf(c)), best = ports.reduce((b, c) => (!b || c.gain > b.gain ? c : b), null);
   const water = S.feeding ? [...refillsNow().map((r) => r.d), ...stationRefills().map((x) => x.d), ...usedFountains().map((u) => u.f.d)] : [];
   const stops = stations().filter((x) => x.stop > 0).map((x) => ({ name: x.name, km: (x.d + off) / 1000 }));
-  const rk = riskList().find((r) => r.level === 'bad');
-  return R.groupBrief({ name: S.name, day: dayShort(S.start), start: hm(S.start), end: hm(end), km: S.track.distance / 1000, gain: S.track.gain, wind, temp, rain,
+  return R.groupBrief({ name: S.name, day: dayShort(S.start), start: hm(S.start), end: hm(end) + sharedReferenceSuffix(), km: S.track.distance / 1000, gain: S.track.gain, wind, temp, rain,
     ports: ports.length ? { n: ports.length, best: best ? { name: climbName(best) || '', km: (best.start + off) / 1000, len: best.length / 1000, avg: best.avg } : null } : null,
     water: water.map((d) => (d + off) / 1000), stops, risk: rk ? rk.text : null });
 }
 async function copyBrief() {
-  const text = briefText();
+  let text;
+  try { text = briefText(); } catch (e) { toast(e.message, true); return; }
   try { await navigator.clipboard.writeText(text); toast('Resumen copiado: pégalo en el grupo'); return; } catch { /* sigue con el respaldo */ }
   try { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) { toast('Resumen copiado: pégalo en el grupo'); return; } } catch { /* nada */ }
   window.prompt('Copia el resumen', text);
 }
-function shareText() {
+function shareText() { return withSharePlan(shareTextForTimeline); }
+function shareTextForTimeline() {
   const t = S.track, end = S.start + S.tl.total;
-  const lines = [`${S.name}`, `${dayName(S.start)} ${new Date(S.start).toLocaleDateString('es-ES')} · salida ${hm(S.start)}, llegada ${hm(end)}`,
+  const lines = [`${S.name}`, `${dayName(S.start)} ${new Date(S.start).toLocaleDateString('es-ES')} · salida ${hm(S.start)}, llegada ${hm(end)}${sharedReferenceSuffix()}`,
     `${km(t.distance)} km · ${int(t.gain)} m+ · ${paceText()}`];
   const h = hardest();
   if (h) lines.push(`Subida más dura: ${km(h.length)} km al ${pct(h.avg)} (km ${km(h.start)})`);
@@ -5441,7 +5564,12 @@ const SHEETS = {
 const tomaText = (f) => f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${String(it.food?.name || '?').replace(/\s*\(\d+\)\s*$/, '')}`).join(' + ');
 const WA={cards:[],token:0};
 function whatsappSnapshot() {
-  const P=S.track.points, v=verdictData(), range=S.timeRange, final=R.finalWindLabel(S.finalWind);
+  const verdict = verdictData();
+  return withSharePlan(() => whatsappForTimeline(verdict));
+}
+function whatsappForTimeline(v) {
+  const P=S.track.points, range=S.timeRange;
+  const final=R.finalWindLabel(S.exp.reference && S.wx && S.wxKey===wxKeyNow() ? R.finalWind(P,S.tl.t,S.samples,S.wx,S.start) : S.finalWind);
   const a=(S.along||[]).filter(w=>!w.outsideForecast && Number.isFinite(w.wind));
   const gust=a.map(w=>w.gust).filter(Number.isFinite);
   const weather=(S.alongSlow||S.along||[]).filter(w=>!w.outsideForecast);
@@ -5452,19 +5580,19 @@ function whatsappSnapshot() {
   const stops=[...new Set(fixed.filter(d=>d>0&&d<S.track.distance))].sort((a,b)=>a-b).map(d=>`KM ${(d/1000).toLocaleString('es-ES',{maximumFractionDigits:3})} · ${stamp(S.start+R.timeAt(P,S.tl.t,d))}`);
   function stamp(ms) {const day=new Date(ms).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'});return ymd(ms)===ymd(S.start)?hm(ms):`${hm(ms)} ${day}`;}
   return {name:S.name,date:new Date(S.start).toLocaleDateString('es-ES'),distance:`${km(S.track.distance)} km // ${S.track.hasEle?'+'+int(S.track.gain)+' m':'desnivel sin datos'}`,departure:hm(S.start),
-    arrival:`Rango ${stamp(Math.floor((S.start+(range?.fastTotalMs??S.tl.total))/60000)*60000)} – ${stamp(Math.ceil((S.start+(range?.slowTotalMs??S.tl.total))/60000)*60000)}`,
+    arrival:S.exp.reference ? stamp(S.start+S.tl.total)+sharedReferenceSuffix() : `Rango ${stamp(Math.floor((S.start+(range?.fastTotalMs??S.tl.total))/60000)*60000)} – ${stamp(Math.ceil((S.start+(range?.slowTotalMs??S.tl.total))/60000)*60000)}`,
     verdict:v?.label||'SIN VEREDICTO',verdictLevel:v?.level||'warn',
     wind:a.length?`Máx. ${int(Math.max(...a.map(w=>w.wind)))} km/h${gust.length?' · rachas '+int(Math.max(...gust))+' km/h':''}${S.wxStale?' · guardada':''}`:'Sin previsión disponible',
     final:final.label,finalLevel:final.level,clothes:clothes.join(' · ')||(weather.some(w=>Number.isFinite(w.temp))?'Sin ropa adicional identificada':'Sin previsión suficiente'),stops};
 }
 async function openWhatsappSummary() {
   if(!S.track||!S.tl)return;
-  const token=++WA.token, snapshot=whatsappSnapshot(), head='<h3>RESUMEN PARA WHATSAPP <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>';
+  const token=++WA.token, head='<h3>RESUMEN PARA WHATSAPP <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>';
   WA.cards.forEach(x=>URL.revokeObjectURL(x.url)); WA.cards=[];
   dialog.innerHTML=`<div class="dlg" data-wa-token="${token}">${head}<p class="hint">Preparando el PNG…</p></div>`;
   if(!dialog.open)dialog.showModal();
   try {
-    const size=18, n=Math.max(1,Math.ceil(snapshot.stops.length/size)), cards=[];
+    const snapshot=whatsappSnapshot(), size=18, n=Math.max(1,Math.ceil(snapshot.stops.length/size)), cards=[];
     const base=snapshot.name.replace(/[^\p{L}\p{N} _-]+/gu,'').trim().replace(/\s+/g,'-')||'ruta';
     for(let i=0;i<n;i++){
       const blob=await buildWhatsappCard({...snapshot,stops:snapshot.stops.slice(i*size,(i+1)*size),page:i+1,pageCount:n});
@@ -5483,34 +5611,39 @@ async function shareWhatsappSummary() {
   if(cards.length===1){saveBlob(cards[0].name,cards[0].blob);toast('PNG descargado para compartirlo en WhatsApp');}
   else toast('Descarga cada PNG y adjúntalos en WhatsApp');
 }
-function chuletaData() { return withPlan(chuletaDataPlan); }
-function chuletaDataPlan() {
-  const P = S.track.points, F = fuel();
+function shareSheetData(build) {
+  // La cesta siempre es la de Planner. Solo se reparte sobre el horario elegido, igual que en el FIT.
+  const basket = S.feeding ? withPlan(feedingPlan) : [];
+  return withSharePlan(() => build(S.feeding ? foodSchedule(S.tl,workConfig(),basket).tomas : []), true);
+}
+function chuletaData() { return shareSheetData(chuletaDataPlan); }
+function chuletaDataPlan(tomas) {
+  const P = S.track.points;
   const puertos = R.climbFilter(S.climbs, 'medianas').map((c) => ({
     n: climbNo(c), name: climbName(c) || `Subida ${climbNo(c)}`, km0: c.start / 1000, km1: c.end / 1000, len: c.length, avg: c.avg, gain: c.gain, t0: at(c.start), t1: at(c.end), color: catColor(c),
     walls: S.walls.filter((w) => w.start < c.end && w.end > c.start).map((w) => `km ${km(w.start)} (${Math.round(w.avg * 100)} %)`) }));
   const items = [];
-  if (S.feeding) for (const f of feeding()) items.push({ km: f.d, ms: S.start+f.ms, title: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`).join(' + ') || 'Comer', sub: `${int(f.grams)} g de hidratos` });
+  for (const f of tomas) items.push({ km: f.d, ms: S.start+f.ms, title: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`).join(' + ') || 'Comer', sub: `${int(f.grams)} g de hidratos` });
   const water = usedWaterNow();
   for (const w of water) items.push({ km: w.d, ms: S.start + w.ms, title: w.src === 'parada' ? `${w.name}: rellenar agua` : (w.name === 'Rellenar bidones' ? w.name : `Rellenar: ${w.name}`), sub: officialOnly()?'avituallamiento oficial':`con ${refillName()}` });
   for (const x of picksNow()) items.push({ km: x.d, ms: S.start + x.ms, title: `Coger bidón de ${x.ml} ml`, sub: x.name || 'por el camino' });
   if (S.feeding) {
     const dr = drinkObj();
-    if (dr.runOut !== null) { const d = R.distAtTime(P, planTime(), dr.runOut), nx = (officialOnly()?[]:R.refillCandidates(fountains(), avoided)).find((f) => f.d > d); items.push({ km: d, ms: at(d), title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : officialOnly()?'revisa capacidad y paradas oficiales':'busca dónde rellenar' }); }
+    if (dr.runOut !== null) { const d = R.distAtTime(P, S.tl.t, dr.runOut), nx = (officialOnly()?[]:R.refillCandidates(fountains(), avoided)).find((f) => f.d > d); items.push({ km: d, ms: at(d), title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : officialOnly()?'revisa capacidad y paradas oficiales':'busca dónde rellenar' }); }
   }
   items.sort((a, b) => a.km - b.km);
   return { name: S.name, start: S.start, total: S.tl.total, track: S.track, tl: S.tl, puertos, items,
-    marks: { tomas: S.feeding ? feeding().map((f) => f.d) : [], aguas: water.map((w) => w.d), muros: S.walls.map((w) => [w.start, w.end]) },
-    footer: `Planificada con TactikVelo · ${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` };
+    marks: { tomas: tomas.map((f) => f.d), aguas: water.map((w) => w.d), muros: S.walls.map((w) => [w.start, w.end]) },
+    footer: `Planificada con TactikVelo${sharedReferenceSuffix()} · ${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` };
 }
-function tuboData() { return withPlan(tuboDataPlan); }
-function tuboDataPlan() {
-  const P = S.track.points, water = usedWaterNow();
-  const tomas = S.feeding ? feeding().map((f) => ({ d: f.d, ms: f.ms, text: tomaText(f), grams: f.grams, ...(f.station !== undefined ? { station: f.station } : {}) })) : [];
+function tuboData() { return shareSheetData(tuboDataPlan); }
+function tuboDataPlan(meals) {
+  const water = usedWaterNow();
+  const tomas = meals.map((f) => ({ d: f.d, ms: f.ms, text: tomaText(f), grams: f.grams, ...(f.station !== undefined ? { station: f.station } : {}) }));
   const stops = stations().map((x) => ({ d: x.d, ms: x.ms, name: x.name, stop: x.stop, water: x.water }));
   const picks = picksNow().map((x) => ({ d: x.d, ms: x.ms, name: x.name, ml: x.ml }));
   const rows = R.tubeRows({ tomas, stops, water: water.map((w) => ({ ...w })), picks });
-  return { name: S.name, km: S.track.distance, track: S.track, rows };
+  return { name: S.name + sharedReferenceSuffix(), km: S.track.distance, track: S.track, rows };
 }
 async function openSheet(kind) {
   const sh = SHEETS[kind], head = `<h3>${sh.title} <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>`;
@@ -5561,7 +5694,7 @@ async function planLink() {
     try{
       const code=await R.encodePlan(plan,S.full.points,{max});
       const decoded=await R.decodePlan(code);
-      const full=R.buildTrack(decoded.points),dist=S.full.distance;
+      const full=R.buildTrack(decoded.points.map(([lat,lon,ele])=>({lat,lon,ele}))),dist=S.full.distance;
       if(Math.abs(full.distance/dist-1)>.01)continue;
       const offset=S.surfOffset||0,to=decoded.range?.[0]||0;
       const anchors=[...(S.range||[]).map(d=>({original:d,shared:d*full.distance/dist})),
@@ -5579,10 +5712,17 @@ async function planLink() {
 }
 async function linkAction(share) {
   try {
+    // Los enlaces v1 solo incluyen los ajustes. El horario del remitente es orientativo.
+    const ref = S.exp.reference ? withSharePlan(() => `${referenceLabel(S.exp.reference)} · ${dur(S.tl.total)} · llegada ${hm(S.start + S.tl.total)}`) : '';
     const url = await planLink(), kb = (url.length / 1000).toFixed(1).replace('.', ',');
     const note = url.length > 2600 ? ` Es largo (${kb} KB): si WhatsApp lo corta, comparte mejor el .gpx.` : ` (${kb} KB)`;
-    if (share && navigator.share) { try { await navigator.share({ title: S.name, text: `Plan de ruta: ${S.name}`, url }); } catch (e) { if (e.name !== 'AbortError') throw e; } }
-    else { await navigator.clipboard.writeText(url); toast(`Enlace copiado.${note}`); }
+    if (share && navigator.share) {
+      const text = ref ? `${S.name}\n${ref}\nAl abrir el enlace se recalcula el horario.` : `Plan de ruta: ${S.name}`;
+      try { await navigator.share({ title: S.name, text, url }); } catch (e) { if (e.name !== 'AbortError') throw e; }
+    } else {
+      await navigator.clipboard.writeText(ref?`${ref}\nAl abrir el enlace se recalcula el horario.\n${url}`:url);
+      toast(ref ? `Enlace copiado. El horario se recalcula al abrirlo.${note}` : `Enlace copiado.${note}`);
+    }
   } catch (e) { toast(`No se ha podido crear el enlace (${e.message})`, true); }
 }
 /** Al abrir la página con un enlace de plan (#p=…): se lee, se enseña lo que es y se pregunta antes de abrirlo. */
@@ -5610,12 +5750,10 @@ function openShared() {
 
 // ---------- Ficha para compartir ----------
 const CARD = { blob: null, url: '' };
-async function openCard() {
-  dialog.innerHTML = '<div class="dlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><p class="hint">Preparando la imagen…</p></div>';
-  if (!dialog.open) dialog.showModal();
+function cardForTimeline() {
   const t = S.track, end = S.start + S.tl.total;
   const lines = [
-    `${dayName(S.start)} ${new Date(S.start).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}. Salida a las ${hm(S.start)}, llegada hacia las ${hm(end)}.`,
+    `${dayName(S.start)} ${new Date(S.start).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}. Salida a las ${hm(S.start)}, llegada hacia las ${hm(end)}${sharedReferenceSuffix()}.`,
     `${km(t.distance)} km y ${int(t.gain)} m de desnivel, unas ${dur(S.tl.total)}.`,
   ];
   if (S.along) {
@@ -5626,13 +5764,18 @@ async function openCard() {
     }
   }
   const h = hardest();
+  return {
+    name: S.name, start: S.start, track: t, tl: S.tl, samples: S.samples, along: S.along, lines,
+    climbs: shown().map((c) => ({ start: c.start, end: c.end, top: c.top, n: climbNo(c), color: catColor(c) })),
+    hard: h ? `Subida más dura: ${km(h.length)} km al ${pct(h.avg)}` : '',
+    footer: S.along ? `Previsión de Open-Meteo del ${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : '',
+  };
+}
+async function openCard() {
+  dialog.innerHTML = '<div class="dlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><p class="hint">Preparando la imagen…</p></div>';
+  if (!dialog.open) dialog.showModal();
   try {
-    const { blob, tiles } = await buildCard({
-      name: S.name, start: S.start, track: t, tl: S.tl, samples: S.samples, along: S.along, lines,
-      climbs: shown().map((c) => ({ start: c.start, end: c.end, top: c.top, n: climbNo(c), color: catColor(c) })),
-      hard: h ? `Subida más dura: ${km(h.length)} km al ${pct(h.avg)}` : '',
-      footer: S.along ? `Previsión de Open-Meteo del ${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : '',
-    });
+    const { blob, tiles } = await buildCard(withSharePlan(cardForTimeline));
     if (CARD.url) URL.revokeObjectURL(CARD.url);
     CARD.blob = blob; CARD.url = URL.createObjectURL(blob);
     if (!dialog.open) return;
@@ -6299,6 +6442,11 @@ document.addEventListener('click', async (e) => {
   else if (act === 'analytics-report') analyticsUi?.openReport(b.dataset.id);
   else if (act === 'analytics-open') analyticsUi?.open();
   else if (act === 'analytics-save') analyticsSavePicker();
+  else if (act === 'precision-use' || act === 'precision-reset') {
+    S.open['precision-engine']=true;
+    setShareReference(act==='precision-use'?'precision':'');
+    document.querySelector('.precision-choice .btn')?.focus({preventScroll:true});
+  }
   else if (act === 'precision-pin') { const p=precisionFor();if(p){precisionA={key:precisionRouteKey(),total:p.central,work:p.work};S.open['precision-engine']=true;renderTop();} }
   else if (act === 'precision-unpin') { precisionA=null;S.open['precision-engine']=true;renderTop(); }
   else if (act === 'precision-map') { S.mode='precision'; openProfile(); update(); document.getElementById('mapcard')?.scrollIntoView({block:'start'}); }
@@ -6377,7 +6525,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'qv-edit') { document.getElementById('qv')?.close(); goTo(b.dataset.to); }
   else if (act === 'qv-wake') { const on = !store.get('tv-wake', false); store.set('tv-wake', on); if (on) await qvWake(); else qvRelease(); renderQuick(); }
   else if (act === 'change-route') returnHome();
-  else if (act === 'race-open') await withSavedRace(()=>openRace());
+  else if (act === 'race-open') await openSharedRace(()=>openRace());
   else if (act === 'race-sim' || act === 'race-demo') simulateRace(act === 'race-demo');
   else if (act === 'race-replay') showRaceGuide(false);
   else if (act === 'race-demo-guide') { const fromMenu=!!dialog.querySelector('.race-actions'); if(!fromMenu)raceSnapshot=null; showRaceGuide(true,60,fromMenu?'menu':'picker'); }
@@ -6389,20 +6537,21 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'race-guide-codes' || act === 'race-guide-refresh') openRace();
   else if (act === 'race-guide-back') { if(rdGuideReturn==='picker')hubChoose('race',true);else showRaceActions(); }
-  else if (act === 'fit-menu') await withSavedRace(()=>openFitMenu());
+  else if (act === 'fit-menu') await openSharedRace(()=>openFitMenu());
   else if(act==='studio-kj' && raceSnapshot)changeMapSlot(2,3);
   else if(act==='studio-classic' && raceSnapshot){displayPrefs=normalizeDisplay({...displayPrefs,mapFields:null});studioRefresh();}
   else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);displayState.terrain=true;raceSnapshot.useTerrain=Boolean(raceSnapshot.displayData.terrain);studioRefresh();}
   else if (act === 'studio-copy' && raceSnapshot) await copyRaceField('#studio-code','#studio-code-status','Configuración TD1 / TD2 / TD3');
   else if (act === 'rd-share-codes' && raceSnapshot) await shareRaceCodes();
   else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
-  else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
+  else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(raceMode(snap.plan),'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
   else if (act === 'race-back' || act === 'llevar') {
     if(act==='race-back' && dialog.querySelector('.race-dlg[data-origin="hub-list"]')){returnHome();if(!S.track){raceSnapshot=null;hubChoose('race',true);}return;}
     if(act==='race-back' && dialog.querySelector('.race-dlg[data-origin="guide"]')) return showRaceGuide(rdGuideDemo,rdGuideRate,rdGuideReturn);
     raceSnapshot=null;
     if (act === 'race-back' && dialog.querySelector('.race-dlg[data-origin="hub"]')) return showRaceActions();
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+      <label class="fit-vp share-reference"><span>Horario para compartir</span><select data-share-reference>${shareOptions()}</select></label>
       <div class="sheetgrid share-list">
         <button class="sheetbtn go" data-act="fit-menu">${ic('downloadmenu')}<span class="share-text"><b>Trayecto FIT</b><small>Descargar o enviar al Garmin</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Race Display</b><small>Códigos y configuración</small></span>${ic('chevronright')}</button>
@@ -6663,10 +6812,15 @@ document.addEventListener('click', async (e) => {
   else if (act === 'gph-manual') {
     const v = parseInt(prompt('Gramos de hidratos por hora', String(S.gph)) || '', 10);
     if (v > 0 && v <= 200) { S.gph = v; update(); }
-  } else if (act === 'gpx') { const { text, file } = exportGPX(); download(file, text); if(S.exp.times)await keepAnalyticsPlan(S.tlSlow?'slow':'central','gpx'); }
+  } else if (act === 'gpx') {
+    try {
+      const { text, file } = exportGPX(); download(file, text);
+      if(S.exp.times)await keepAnalyticsPlan(S.exp.reference||(S.tlSlow?'slow':'central'),'gpx');
+    }catch(e){toast(e.message,true);}
+  }
   else if (act === 'fit') {
     try {
-      const { blob, file, n, cut, stamp } = exportFIT(), mode = FIT_VP;
+      const { blob, file, n, cut, stamp } = exportFIT(), mode = fitMode();
       saveBlob(file, blob);
       markFitExport(file,mode,stamp);
       if (dialog.open && dialog.contains(b)) fitNextStep(file);
@@ -6674,7 +6828,10 @@ document.addEventListener('click', async (e) => {
       if (mode !== 'off') await keepAnalyticsPlan(mode,'fit');
     } catch (e) { toast(`No se ha podido crear el .fit: ${e.message}`, true); }
   }
-  else if (act === 'whatsapp') window.open(`https://wa.me/?text=${encodeURIComponent(shareText())}`, '_blank', 'noopener');
+  else if (act === 'whatsapp') {
+    try {window.open(`https://wa.me/?text=${encodeURIComponent(shareText())}`, '_blank', 'noopener');}
+    catch(e){toast(e.message,true);}
+  }
   else if (act === 'card') openCard();
   else if (act === 'card-share') shareCard();
   else if (act === 'card-save') { if (CARD.blob) saveBlob(cardName(), CARD.blob); }
@@ -6872,18 +7029,21 @@ document.addEventListener('change', (e) => {
     if(value&&fields[1-i]===value)fields[1-i]=old;
     fields[i]=value;displayPrefs=normalizeDisplay({...displayPrefs,fields});studioRefresh();
   }
+  else if (t.hasAttribute('data-share-reference'))setShareReference(t.value);
   else if (t.hasAttribute('data-race-mode')) {
-    if(t.value===raceSnapshot?.plan?.mode)return;
-    if(raceSnapshot&&dialog.querySelector('.race-update:not([hidden])')){
-      const requested=t.value;
-      t.value=raceSnapshot.plan.mode;
+    const requested=t.value, current=raceMode(raceSnapshot?.plan);
+    if(requested===current)return;
+    if(raceSnapshot&&(requested==='precision'||current==='precision'||dialog.querySelector('.race-update:not([hidden])'))){
+      t.value=current;
       return compareEvent(requested);
     }
-    if (!S.raceView&&FIT_VP !== 'off') setFitReference(t.value);
-    openRace(t.value);
+    if(!S.raceView)setRaceReference(requested);
+    openRace(requested);
   }
-  else if (t.hasAttribute('data-fit-vp') && FIT_VP_MODES.includes(t.value)) {
-    setFitReference(t.value);
+  else if (t.hasAttribute('data-fit-vp') && (FIT_VP_MODES.includes(t.value)||t.value==='precision')) {
+    const requested=t.value;
+    setFitReference(requested);
+    if(dialog.open&&dialog.contains(t)&&raceSnapshot&&S.exp.reference&&requested!=='off'&&requested!==raceMode(raceSnapshot.plan))compareEvent(requested);
     const message = dialog.querySelector('.garmin-next');
     if (message) message.hidden = true;
   }

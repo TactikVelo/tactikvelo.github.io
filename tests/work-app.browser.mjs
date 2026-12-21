@@ -66,14 +66,20 @@ try {
     await noOverflow(box);
     const cards=box.locator(':scope > details');
     assert.equal(await cards.count(),3);
+    await page.evaluate(()=>document.fonts.ready);
     const rows=await cards.evaluateAll(nodes=>nodes.map(el=>{
       const head=el.querySelector(':scope > summary'), title=head.querySelector('b'), tab=head.querySelector(':scope > span');
       const style=getComputedStyle(el), tabBox=tab.getBoundingClientRect();
+      const note=head.querySelector(':scope > .planner-note'), noteBox=note.getBoundingClientRect();
       return {open:el.open, border:style.borderLeftWidth, height:el.getBoundingClientRect().height,
-        fits:head.scrollWidth<=head.clientWidth+1 && title.getBoundingClientRect().right<=tabBox.left+1,
+        note:note.textContent, fits:head.scrollWidth<=head.clientWidth+1 && title.getBoundingClientRect().right<=tabBox.left+1 &&
+          noteBox.height>0 && noteBox.right<=tabBox.left+1 && noteBox.top>=title.getBoundingClientRect().bottom-1,
         tab:tab.textContent, right:tabBox.right, sign:getComputedStyle(tab,'::after').content};
     }));
+    assert.match(rows[0].note,/kJ\/km de media/);
+    assert.match(rows[1].note,/Motor 2\.0 · .*min/);
     for (const row of rows) {
+      assert.ok(row.note.trim());
       assert.ok(!row.open && row.fits && row.height<=44 && row.border==='1px',JSON.stringify(row));
       assert.ok(Math.abs(row.right-rows[0].right)<1);
       assert.equal(row.tab,'Detalles');
@@ -117,6 +123,12 @@ try {
     assert.match(await ui.locator('.tactic-work').innerText(),/tomas previstas/);
     await act('tactica-review-tomas',ui);
     await page.locator('#sec-avit [data-sec="f-tomas"][open]').waitFor();
+    assert.match(await workFold.locator(':scope > summary > .planner-note').innerText(),/de margen|Faltan|Sin margen/);
+    const groups=page.locator('#sec-avit > .fgroup > summary > .planner-note');
+    assert.equal(await groups.count(),3);
+    assert.match(await groups.nth(0).textContent(),/g\/h · \d+ ml\/h/);
+    assert.match(await groups.nth(1).textContent(),/parada|recarga/);
+    assert.match(await groups.nth(2).textContent(),/tomas? · .* g de hidratos/);
     const [strategy,pref]=await page.evaluate(()=>[JSON.parse(localStorage['tv-ultima']).fuel.strategy,JSON.parse(localStorage['tv-work-profile-road'])]);
     assert.equal(strategy.budget,1500);
     assert.equal(pref.budget,0);
