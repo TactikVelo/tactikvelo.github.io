@@ -2192,7 +2192,7 @@ function dashboardTacticHtml() {
 /** Las ayudas se abren a demanda; no ocupan una línea en la portada. */
 function viewInfoHtml() {
   return `<div class="dlg dashboard-help"><h3>¿Qué TactikVelo quieres? <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
-    <dl><dt>Sencilla</dt><dd>Para consultar el recorrido de un vistazo: distancia, desnivel, horario, ritmo, previsión resumida, mapa, perfil, paradas, fuentes y servicios. Si ya hay estrategia, puedes consultar su resumen en Brífing y en la información de estrategia.</dd>
+    <dl><dt>Sencilla</dt><dd>Para consultar el recorrido de un vistazo: distancia, desnivel, horario, ritmo, previsión resumida, mapa, perfil, paradas, bidones, fuentes y servicios. Si ya hay estrategia, puedes consultar su resumen en Brífing y en la información de estrategia.</dd>
     <dt>Rápida</dt><dd>Para preparar la salida habitual con la información esencial, avituallamiento resumido, paradas, bidones, puntos de agua, servicios, inventario y exportación. Oculta gráficas y ajustes detallados para reducir el desplazamiento.</dd>
     <dt>Completa</dt><dd>Para revisar la planificación a fondo: meteorología y gráficas, despensa y tomas, paradas, agua, servicios, totales, inventario, exportación y comparación de rutas.</dd></dl>
     <p class="hint">Cambiar de modo solo cambia lo que se muestra. No borra la ruta, los ajustes ni la estrategia.</p></div>`;
@@ -4147,8 +4147,11 @@ function fuelGroup(key, title, body) {
 }
 function onRouteHtml(bottles = '') {
   const stops = withPlan(routeStopsHtml);
-  const resources = officialOnly() ? '' : bottles + fountainsPickerHtml() + servicesPickerHtml();
-  return fuelGroup('group-route', 'En la ruta', stops + resources);
+  if (officialOnly()) return fuelGroup('group-route', 'En la ruta', stops);
+  // Consultar las opciones de la ruta no activa el plan de comida.
+  const bottleCard = bottles || `${FA('bidones', 'Bidones', false, true)}
+    <button class="btn small" type="button" data-act="feed-on" data-to="f-bidones">Activar el plan y ajustar bidones</button>${FZ}`;
+  return fuelGroup('group-route', 'En la ruta', stops + bottleCard + fountainsPickerHtml() + servicesPickerHtml());
 }
 /** Hoja de ruta vertical: subidas, tomas, rellenos, paradas y meta en el orden en que los encuentras, con la hora y el tiempo de cada punto. */
 /** Datos de la hoja de ruta, los mismos para la sección 4 y la vista rápida. */
@@ -5807,7 +5810,17 @@ function goTo(id) {
   if (id === 'top') { window.scrollTo(0, 0); return; }
   const key = MENU_SUBS[id] || id;
   const sec = id.startsWith('sec-') ? id.slice(4) : MENU_SUBS[id] ? 'mapa' : /^f-(pasa|enlace|equipo)$/.test(id) ? 'export' : 'avit';
-  if (['tiempo', 'avit', 'export', 'compare'].includes(sec)) { const wasQuick = S.view === 'rapida', stay = wasQuick && !R.quickHides(key) && !R.quickHides(id.startsWith('sec-') ? sec : id); S.view = S.view==='sencilla' && (['f-paradas','f-agua','f-serv'].includes(id) || (S.feeding && id==='f-bidones')) ? 'sencilla' : stay ? 'rapida' : 'completa'; if (wasQuick && !stay) toast('Pasamos a la vista completa para ver eso'); S.open[sec] = true; if (!id.startsWith('sec-')) S.open[key] = true; update(); }
+  if (['tiempo', 'avit', 'export', 'compare'].includes(sec)) {
+    const onRoute = ['f-paradas','f-bidones','f-agua','f-serv'].includes(id);
+    const wasQuick = S.view === 'rapida';
+    const stay = wasQuick && !R.quickHides(key) && !R.quickHides(id.startsWith('sec-') ? sec : id);
+    if (S.view !== 'sencilla' || !onRoute) S.view = stay ? 'rapida' : 'completa';
+    if (wasQuick && !stay) toast('Pasamos a la vista completa para ver eso');
+    S.open[sec] = true;
+    if (onRoute) S.open['group-route'] = true;
+    if (!id.startsWith('sec-')) S.open[key] = true;
+    update();
+  }
   const find = () => (id.startsWith('sec-') ? document.getElementById(id) : document.querySelector(`[data-sec="${key}"]`) || document.getElementById(id));
   const el = find() || document.getElementById(`sec-${sec}`); if (!el) return;
   for (let d = el; d; d = d.parentElement?.closest('details')) d.open = true;
@@ -6517,7 +6530,14 @@ document.addEventListener('click', async (e) => {
   else if (act === 'chart-more') { for (const k of ['humedad', 'uv']) if (!S.charts.includes(k)) S.charts.push(k); saveLast(); renderCharts(); }
   else if (act === 'chart-all') { S.charts = Object.keys(CHARTS); saveLast(); renderCharts(); }
   else if (act === 'retry') { S.wxKey = ''; fetchWeather(); }
-  else if (act === 'feed-on') { S.feeding = true; S.open['group-settings'] = true; S.open['f-hidratos'] = true; S.exp.tomas = true; update(); }
+  else if (act === 'feed-on') {
+    S.feeding = true;
+    S.exp.tomas = true;
+    if (b.dataset.to === 'f-bidones') return goTo('f-bidones');
+    S.open['group-settings'] = true;
+    S.open['f-hidratos'] = true;
+    update();
+  }
   else if (act === 'sweat') { store.set(K_SWEAT, b.dataset.v); update(); }
   else if (act === 'na-auto') { const F = fuel(); F.naAuto = true; F.naTarget = null; update(); }
   else if (act === 'fuel-auto') { if (confirm('¿Volver al plan automático? Se pierden los cambios que has hecho en las tomas.')) { fuel().tomas = null; update(); } }

@@ -116,6 +116,8 @@ try {
     assert.equal(await page.locator('#stkm').count(),1);
     await page.locator('#sec-avit').evaluate(el=>{el.open=true;});
     await page.locator('#sec-avit [data-sec="group-route"] > summary').click();
+    assert.deepEqual(await page.locator('#sec-avit [data-sec="group-route"] > details').evaluateAll(ds=>ds.map(d=>d.dataset.sec)),
+      ['f-paradas','f-bidones','f-agua','f-serv']);
     assert.ok(await stopCard.isVisible(),'Paradas accesibles sin estrategia en '+mode);
     assert.equal(await stopCard.evaluate(el=>el.open),false);
     assert.ok(await stopCard.locator(':scope > summary').evaluate(el=>{
@@ -773,6 +775,14 @@ try {
   assert.equal(newOptions.climbs,false);
   assert.equal(newOptions.wps,true);
   assert.equal(newOptions.tomas,false);
+  await avit.evaluate(el=>{el.open=true;});
+  if (!await group.evaluate(el=>el.open)) await group.locator(':scope > summary').click();
+  const bottles=group.locator(':scope > [data-sec="f-bidones"]');
+  if (!await bottles.evaluate(el=>el.open)) await bottles.locator(':scope > summary').click();
+  assert.equal((await readPlan()).feeding,false);
+  await bottles.locator('[data-act="feed-on"]').click();
+  assert.equal((await readPlan()).feeding,true);
+  assert.ok(await bottles.locator('[data-fuel="mlh"]').isVisible());
   await page.locator('#homebtn').click();
   await page.reload();
   await page.locator('[data-act="recent"]').click();
