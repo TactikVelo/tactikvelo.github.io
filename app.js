@@ -18,7 +18,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v57';
+const APP_VERSION = 'v58';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1120,24 +1120,31 @@ function hubChoose(module, choose=false) {
   const list = libraryRoutes(), last = store.get(K_LAST, null);
   const title = module === 'race' ? 'Race Display' : 'Analytics';
   if (module==='race' && !choose && last?.stage==='plan' && list.some(r=>r.id===last.id)) return hubOpen(last.id,'race');
-  dialog.innerHTML = `<div class="dlg"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+  dialog.innerHTML = `<div class="dlg${module==='race'?' race-hub-list':''}"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     ${module === 'race' ? `<button class="btn block rd-demo" data-act="race-demo">${ic('play')} Demo en la web · 18 km</button>
       <button class="btn block" data-act="race-demo-guide">Probar demo en el Garmin</button>
-      <p class="garmin-subtitle">${list.length ? 'Abre tu plan para simularlo en la web o prepararlo para el Garmin.' : 'Puedes probar la demo sin GPS ni códigos.'}</p>`
+      <p class="garmin-subtitle">${list.length ? 'Elige un plan guardado para copiar sus códigos Garmin.' : 'Puedes probar la demo sin GPS ni códigos.'}</p>`
       : list.length ? '<p class="muted">Elige la ruta que quieres comparar con una actividad grabada.</p>' : ''}
-    ${list.length ? `<ul class="mini-list">${list.map(r => `<li><div><b>${esc(r.name)}</b><small class="muted">${recentPlan(r.id)?.stage === 'plan' ? 'Plan guardado' : 'En preparación'}${last?.id === r.id ? ' · Última ruta' : ''}</small></div><button class="btn small" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}">Abrir</button></li>`).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
+    ${list.length ? `<ul class="mini-list${module==='race'?' race-hub-plans':''}">${list.map(r => {
+      const ready=recentPlan(r.id)?.stage==='plan', direct=module==='race'&&ready;
+      return `<li><div><b>${esc(r.name)}</b><small class="muted">${ready?'Plan guardado':'En preparación'}${last?.id===r.id?' · Última ruta':''}</small></div><button class="btn small${direct?' primary':''}" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}" data-codes="${direct?1:0}">${direct?'Códigos Garmin':module==='race'?'Preparar ruta':'Abrir'}</button></li>`;
+    }).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
     ${module === 'race' ? raceInstallGuide() : ''}</div>`;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
-function hubOpen(id, module) {
+function hubOpen(id, module, codes=false) {
   const r = libraryRoutes().find(x => x.id === id);
   if (!r) return;
   const settings = recentPlan(r.id);
-  if (dialog.open) dialog.close();
-  openRoute(r.name, r.pts, { ...(settings || { id:r.id }), dem:r.dem });
-  if (S.stage !== 'plan') { toast('Completa primero la configuración en Planner'); return; }
-  if (module === 'analytics') return goTo('sec-compare');
+  const direct=module==='race'&&codes&&settings?.stage==='plan';
+  if (!direct&&dialog.open) dialog.close();
+  try { openRoute(r.name,r.pts,{...(settings||{id:r.id}),dem:r.dem},{preserveStart:direct}); }
+  catch(e) { toast('No se pudo cargar la ruta: '+e.message,true); return; }
+  if(S.id!==r.id)return;
+  if(S.stage!=='plan'){if(dialog.open)dialog.close();toast('Completa primero la configuración en Planner');return;}
+  if(module==='analytics')return goTo('sec-compare');
+  if(direct)return openRace(defaultRaceMode(),false,false,'hub-list');
   showRaceActions();
 }
 function showRaceActions(regenerate=false) {
@@ -1264,7 +1271,7 @@ async function readFile(file) {
     }
   } catch (e) { toast(`No se ha podido leer el archivo: ${e.message}`, true); }
 }
-function openRoute(name, points, settings = null) {
+function openRoute(name, points, settings = null, {preserveStart=false}={}) {
   if(SYNC.applying){toast('Guardando cambios sincronizados. Vuelve a abrir la ruta.');return;}
   if(points.length>60000)throw Error('El track supera 60.000 puntos. Reduce el tamaño del archivo conservando los giros y vuelve a importarlo.');
   if (S.id && S.track) saveLast();
@@ -1282,7 +1289,7 @@ function openRoute(name, points, settings = null) {
     migrateFuel();
     // ajustes guardados por versiones anteriores (velocidad media o vatios sueltos) pasan a FTP y perfil de bici
     S.pace = R.migratePace(settings.flat && !settings.pace ? { mode: 'speed', kmh: settings.flat, terrain: S.pace.terrain, rider: S.pace.rider, bike: S.pace.bike } : S.pace);
-    if (!S.arrivalGoal && !S.cutoffs?.length && S.start < Date.now() - 8 * 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
+    if (!preserveStart && !S.arrivalGoal && !S.cutoffs?.length && S.start < Date.now() - 8 * 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
   }
   saveRecent(id, name, pts, S.dem);
   fitted = false;
@@ -4220,8 +4227,6 @@ function displayStudioHtml(){
       ${displayPrefs.fields.map((id,i)=>`<label>Campo ${i+1}<select data-studio-field="${i}">${DISPLAY_FIELDS.map((f,k)=>`<option value="${k}" ${k===5?'disabled':''} ${k===id?'selected':''}>${k===5?'Restante (ya visible)':f}</option>`).join('')}</select></label>`).join('')}
     </div>
     <label class="studio-toggle"><input type="checkbox" id="studio-profile" ${displayPrefs.profile?'checked':''}> Mostrar perfil de elevación</label>
-    <label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceSnapshot.useTerrain?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Incluir desnivel y subidas (TD2)</label>
-    <p class="hint race-info" id="studio-terrain-note" role="status">${terrainNote()}</p>
     <div class="studio-footer"><span id="studio-save-status" role="status">Los cambios se guardan en este dispositivo.</span><button class="btn small" data-act="studio-reset">Restablecer</button></div>
     <p class="hint race-info">La simulación utiliza vatios de prueba. En una salida real necesitas potenciómetro para ver potencia y NP. Puedes añadir dos campos opcionales.</p>
   </section>`;
@@ -4290,9 +4295,13 @@ function prepareStudioTransfer(){
     raceSnapshot.transfer={code,decoded:decodeDisplay(code,plan)};
   }catch(e){raceSnapshot.transfer={error:e.message};}
 }
+function studioTerrainHtml(){
+  return `<label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceSnapshot.useTerrain?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Incluir desnivel y subidas (TD2)</label>
+    <p class="hint race-info" id="studio-terrain-note" role="status">${terrainNote()}</p>`;
+}
 function terrainNote(){
-  if(!raceSnapshot.displayData.terrain)return 'Sin altimetría. El plan usa TD1.';
-  return raceSnapshot.useTerrain?'TD2 requiere una versión de Race Display que admita este formato. Si tu Garmin solo admite TD1, desmarca esta opción.':'TD1 compatible con la beta anterior. Desnivel y subidas solo están disponibles con TD2.';
+  if(!raceSnapshot.displayData.terrain)return 'Esta ruta no tiene altimetría: se genera TD1 automáticamente.';
+  return raceSnapshot.useTerrain?'TD2 seleccionado (recomendado). Desmarca solo si tu versión admite únicamente TD1.':'TD1 seleccionado: sin desnivel acumulado ni recuento de subidas pendientes.';
 }
 function studioCodeHtml(){
   const {code,error}=raceSnapshot.transfer;
@@ -4310,8 +4319,8 @@ function studioRefresh(save=true){
   box.querySelector('#studio-theme').value=displayPrefs.theme;
   box.querySelector('#studio-profile').checked=displayPrefs.profile;
   box.querySelectorAll('[data-studio-field]').forEach(x=>x.value=displayPrefs.fields[+x.dataset.studioField]);
-  box.querySelector('#studio-terrain-format').checked=raceSnapshot.useTerrain;
-  box.querySelector('#studio-terrain-note').textContent=terrainNote();
+  dialog.querySelector('#studio-terrain-format').checked=raceSnapshot.useTerrain;
+  dialog.querySelector('#studio-terrain-note').textContent=terrainNote();
   prepareStudioTransfer();
   if(save)box.querySelector('#studio-save-status').textContent=displaySave()?'Cambios guardados en este dispositivo.':'No se pudo guardar; cambios solo para esta sesión.';
   dialog.querySelector('#studio-transfer').innerHTML=studioCodeHtml();
@@ -4355,7 +4364,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
         <ol class="race-guide-steps">
           <li>Vincula tu Garmin en <b>Garmin Connect</b>. Consulta los dispositivos compatibles en la ficha de <b>Connect IQ</b>, elige tu dispositivo, pulsa <b>Instalar</b> y sincroniza.</li>
           <li>En el perfil de ciclismo de tu dispositivo, añade una pantalla de un único campo y selecciona <b>Connect IQ → TactikVelo Race Display</b>. Los nombres de los menús pueden variar según el modelo.</li>
-          <li>Para cada ruta, ${plan ? `copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Race Display</b> y copia el código del plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Código del plan TV1</b> y el de Display Studio en <b>Configuración TD1 / TD2 / TD3</b> en la v50. Si solo aparece TD1, deja desactivada la opción de terreno. Guarda y sincroniza.</li>
+          <li>Para cada ruta, ${plan ? `copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Race Display</b> y copia el código del plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Código del plan TV1</b> y el de Display Studio en <b>Configuración TD1 / TD2 / TD3</b> en la v50. TD1 y TD2 son alternativas, no dos campos. TD2 añade desnivel y subidas restantes; si solo aparece TD1, usa TD1. Guarda y sincroniza.</li>
         </ol>
         <div class="race-guide-links">${garminHelp(garminSupport,'Manual y ayuda de tu Garmin')}</div>
         <details class="race-guide-part"><summary>Comprobar el plan y resolver avisos</summary>
@@ -4432,12 +4441,12 @@ function prepareRacePair(mode, regenerate=false) {
   if(!tl)throw Error('Horario no disponible');
   const plan=buildRacePlan(S.track.points,tl,mode),fit=exportFIT(mode,plan.id),displayData=currentDisplayData(plan);
   let analytics=null;try{analytics=analyticsPlan(mode,'race',plan.id);}catch(e){toast('No se pudo preparar la referencia de Analytics.',true);}
-  pairedSnapshot={routeId:S.id,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(displayState.terrain&&displayData.terrain)};
+  pairedSnapshot={routeId:S.id,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(displayState.terrain!==false&&displayData.terrain)};
   return pairedSnapshot;
 }
 function prepareRaceScreen(mode,regenerate=false) {
   raceSnapshot=prepareRacePair(mode,regenerate);
-  raceSnapshot.useTerrain=Boolean(displayState.terrain&&raceSnapshot.displayData.terrain);
+  raceSnapshot.useTerrain=Boolean(displayState.terrain!==false&&raceSnapshot.displayData.terrain);
   prepareStudioTransfer();
 }
 function openFitMenu(regenerate=false) {
@@ -4503,11 +4512,12 @@ function raceReplayGuide(plan, expanded) {
     </div>
   </details>`;
 }
-function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
+function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, originOverride=null) {
   const fromGuide = Boolean(dialog.querySelector('.rd-guide, .race-dlg[data-origin="guide"]'));
   const fromHub = Boolean(dialog.querySelector('.race-actions, .race-dlg[data-origin="hub"]'));
-  const origin = fromGuide ? 'guide' : fromHub ? 'hub' : 'share';
-  const back = `<button class="btn block ghost" data-act="race-back">${fromGuide ? 'Volver a la prueba' : fromHub ? 'Volver a Race Display' : 'Volver a compartir'}</button>`;
+  const origin = originOverride || (dialog.querySelector('.race-dlg[data-origin="hub-list"]')?'hub-list':fromGuide?'guide':fromHub?'hub':'share');
+  const fromList=origin==='hub-list';
+  const back = `<button class="btn block ghost" data-act="race-back">${fromList?'Volver a mis planes':fromGuide?'Volver a la prueba':fromHub?'Volver a Race Display':'Volver a compartir'}</button>`;
   const old = dialog.querySelector('.race-dlg');
   const previous = old && raceSnapshot?.plan.distance === Math.round(S.track.distance)
     ? { pos: old.querySelector('#race-pos')?.value, delay: old.querySelector('#race-delay')?.value } : null;
@@ -4524,6 +4534,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
     const position=Number(previous?.pos ?? Math.round(plan.distance/2));
     const delta=Number(previous?.delay ?? -42);
     dialog.innerHTML=`<div class="dlg race-dlg" data-origin="${origin}"><h3><button class="linkbtn rd-back" data-act="race-back" aria-label="Volver">←</button><span>Preparar el Garmin</span><button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+      ${fromList?`<b class="race-route-name">${esc(S.name)}</b>`:''}
       <label class="fit-vp"><span>Referencia del plan</span><select data-race-mode aria-label="Plan Race Display"><option value="central" ${mode==='central'?'selected':''}>Plan central</option><option value="slow" ${mode==='slow'?'selected':''} ${!S.tlSlow?'disabled':''}>Plan conservador</option></select></label>
       <p class="race-summary"><b>${esc('TV'+plan.id)} · ${raceClock(plan.total)}</b> · ${km(plan.distance)} km · <span class="race-count">${plan.rows.length} controles</span></p>
       ${plan.maxError>15?`<p class="warn race-info">Horario simplificado: margen estimado de hasta ${plan.maxError} s en marcha.</p>`:''}
@@ -4531,13 +4542,17 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
       <details class="race-install race-studio-panel"><summary><b>Personalizar pantalla</b>${ic('chevronright')}</summary>${displayStudioHtml()}</details>
       <div class="race-code-tools">
         <span class="rd-section">Casilla 1 · Plan</span><b>Código del plan TV1</b>
-        <p class="hint race-info">En Connect IQ → TactikVelo Race Display → Configuración, pega el texto completo en <b>Código del plan TV1</b>. Incluye la ubicación aproximada de salida.</p>
+        <p class="hint race-info">TV1 lleva tu tiempo y potencia objetivo, los puntos de control y la ubicación aproximada de salida. Pégalo en <b>Código del plan TV1</b> en Connect IQ.</p>
         <button class="btn primary block" data-act="race-copy">${ic('clip')} Copiar código TV1</button>
         <p id="race-copy-status" role="status" class="hint race-info" hidden></p>
         <details class="race-code-manual"><summary>Ver código completo</summary><label class="race-guide-code">Código TV1<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label></details>
       </div>
-      <div class="race-code-tools"><span class="rd-section">Casilla 2 · Pantalla opcional</span><b>Configuración TD1 / TD2 / TD3</b><div id="studio-transfer">${studioCodeHtml()}</div></div>
-      <p class="hint race-info">Guarda los ajustes en Connect IQ y sincroniza tu Garmin. No necesitas guardar los códigos como archivos.</p>
+      <div class="race-code-tools"><span class="rd-section">Casilla 2 · Pantalla</span><b>Configuración TD1 / TD2 / TD3</b>
+        <p class="hint race-info"><b>TD2 · Completo (recomendado):</b> personalización, perfil de elevación, avisos y además desnivel positivo y subidas restantes.</p>
+        <p class="hint race-info"><b>TD1 · Compatible:</b> personalización, perfil y avisos, sin desnivel ni subidas restantes. Para versiones antiguas o rutas sin altimetría.</p>
+        ${studioTerrainHtml()}<div id="studio-transfer">${studioCodeHtml()}</div>
+        <p class="hint race-info">Si ves TD3 en Connect IQ, es la misma casilla. La web genera TD1 o TD2 para tus rutas; TD3 se usa en la demo.</p></div>
+      <p class="hint race-info"><b>Solo dos códigos:</b> TV1 en la primera casilla y el TD1 o TD2 generado en la segunda, nunca ambos TD. Guarda y sincroniza tu Garmin.</p>
       <details class="race-install race-preview-panel"><summary><b>Comparar posición y desfase manualmente</b>${ic('chevronright')}</summary>
         <div id="race-preview">${racePreviewHtml(plan,position,delta)}</div>
         <label class="race-range">Simular posición <input id="race-pos" type="range" min="0" max="${plan.distance}" value="${position}"></label>
@@ -4546,7 +4561,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
       </details>
       <button class="btn block rd-web" data-act="race-sim">${ic('play')} Simular en la web</button>
       ${raceReplayGuide(plan,replayOpen)}
-      ${raceInstallGuide(plan,storeUrl)}</div>`;
+      ${raceInstallGuide(plan,storeUrl)}${fromList?`<button class="btn block" data-act="hub-race-options">Más opciones de la ruta</button>${back}`:''}</div>`;
     if (studioOpen) dialog.querySelector('.race-studio-panel').open=true;
     if (previewOpen) dialog.querySelector('.race-preview-panel').open=true;
     if (guideOpen) dialog.querySelector('.race-install-help').open=true;
@@ -5445,7 +5460,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ' ' && e.target.classList?.contains('layersbtn')) { e.preventDefault(); e.target.click(); }
 });
 window.addEventListener('resize', () => { if (menuOpen()) closeMenu(); });
-dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null; START_PICK = null; if (!dialog.open) raceSnapshot = null; });
+dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null; START_PICK = null; if (!dialog.open) {raceSnapshot=null;if(dialog.querySelector('.race-dlg[data-origin="hub-list"]')&&S.track){dialog.innerHTML='';returnHome();}} });
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
   if (!k) return;
@@ -5516,13 +5531,14 @@ document.addEventListener('click', async (e) => {
   else if (act === 'recent') showRecent();
   else if (act === 'hub-race' || act === 'hub-analytics') hubChoose(act === 'hub-race' ? 'race' : 'analytics');
   else if (act === 'hub-routes') hubChoose('race',true);
-  else if (act === 'hub-open') hubOpen(b.dataset.id,b.dataset.module);
+  else if (act === 'hub-open') hubOpen(b.dataset.id,b.dataset.module,b.dataset.codes==='1');
   else if (act === 'analytics-report') analyticsUi?.openReport(b.dataset.id);
   else if (act === 'analytics-open') analyticsUi?.open();
   else if (act === 'analytics-save') analyticsSavePicker();
   else if (act === 'analytics-save-mode') { try{const p=analyticsPlan(b.dataset.mode); if(await keepAnalyticsPlan(p.mode,p.source,null,p)){toast('Referencia guardada');analyticsUi.open(p.id);}}catch(e){toast(e.message,true);} }
   else if (act === 'analytics-legacy') { try{await analyticsUi?.legacy(analyticsPlan('central','reconstruido'));}catch(e){toast(e.message,true);} }
   else if (act === 'hub-new') { dialog.close(); document.getElementById('file')?.click(); }
+  else if (act === 'hub-race-options') showRaceActions();
   else if (act === 'hub-enruta') { dialog.close(); enrutaEnter(document.querySelector('[data-act="er-open"]')); }
   else if (act === 'close') dialog.close();
   else if (act === 'example') {
@@ -5598,12 +5614,13 @@ document.addEventListener('click', async (e) => {
   else if (act === 'race-guide-back') { if(rdGuideReturn==='picker')hubChoose('race',true);else showRaceActions(); }
   else if (act === 'fit-menu') openFitMenu();
   else if (act === 'race-fit-refresh') openFitMenu(true);
-  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);raceSnapshot.useTerrain=false;displayState.terrain=false;studioRefresh();}
+  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);displayState.terrain=true;raceSnapshot.useTerrain=Boolean(raceSnapshot.displayData.terrain);studioRefresh();}
   else if (act === 'studio-copy' && raceSnapshot) await studioCopy();
   else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
   else if (act === 'race-refresh' && raceSnapshot) openRace(raceSnapshot.plan.mode,true);
   else if (act === 'race-back' || act === 'llevar') {
+    if(act==='race-back' && dialog.querySelector('.race-dlg[data-origin="hub-list"]')){returnHome();if(!S.track){raceSnapshot=null;hubChoose('race',true);}return;}
     if(act==='race-back' && dialog.querySelector('.race-dlg[data-origin="guide"]')) return showRaceGuide(rdGuideDemo,rdGuideRate,rdGuideReturn);
     raceSnapshot=null;
     if (act === 'race-back' && dialog.querySelector('.race-dlg[data-origin="hub"]')) return showRaceActions();
