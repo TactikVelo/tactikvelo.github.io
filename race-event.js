@@ -29,7 +29,7 @@ export function fromRecord(saved, routeId) {
   if (!saved) return null;
   const { plan, fit, displayData, useTerrain, displayCode, analytics, route, screen, checks } = saved;
   const decoded = decodeRacePlan(plan.code);
-  if (saved.id !== routeId || saved.version !== 1 || plan.id !== decoded.id ||
+  if (saved.id !== routeId || (route.id!=null && route.id!==routeId) || saved.version !== 1 || plan.id !== decoded.id ||
       !fit.blob?.size || !fit.stamp || !route.points?.length ||
       !route.timeline?.t || route.timeline.t.length !== route.points.length ||
       Math.round(route.points.at(-1).d) !== decoded.distance ||
@@ -57,6 +57,11 @@ function enqueue(id, task) {
 export function storeRace(snap) {
   const record=asRecord(snap);
   return enqueue(record.id, () => db.put('races',record));
+}
+// La primera preparación desde Mis rutas nunca sustituye una de otra pestaña.
+export function createRace(snap) {
+  const record=asRecord(snap);
+  return enqueue(record.id, () => db.add('races',record));
 }
 export function removeRace(id) {
   return enqueue(id, () => db.remove('races',id));

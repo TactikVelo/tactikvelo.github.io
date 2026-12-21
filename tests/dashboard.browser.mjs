@@ -1185,3 +1185,4 @@ await import('./work-sim.browser.mjs');
 await import('./work-analytics.browser.mjs');
 await import('./race-layout.browser.mjs');
 await import('./precision.browser.mjs');
+await import('./library-codes.browser.mjs');

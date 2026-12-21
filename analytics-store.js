@@ -24,6 +24,7 @@ async function run(name,mode,fn){
 }
 export const all=name=>run(name,'readonly',s=>s.getAll());
 export const get=(name,id)=>run(name,'readonly',s=>s.get(id));
+export const add=(name,data)=>run(name,'readwrite',s=>s.add(data));
 export const put=(name,data)=>run(name,'readwrite',s=>s.put(data));
 export const remove=(name,id)=>run(name,'readwrite',s=>s.delete(id));
 // Recuperación atómica: las cuatro tablas se confirman juntas o ninguna.

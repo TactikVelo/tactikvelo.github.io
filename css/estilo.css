@@ -1647,6 +1647,13 @@ main:has(>.hub) { max-width: 1080px; }
 .library-toolbar { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:.45rem; margin:.6rem 0; }
 .library-toolbar input,.library-toolbar select,.library-actions select { min-width:0; width:100%; min-height:44px; border:1px solid #CBD5E1; border-radius:2px; background:white; color:#0B111E; padding:.35rem; font:inherit; }
 .library-tools { grid-column:1/-1; font-size:.78rem; }
+.recent-list .library-codes { grid-column:1/-1; min-width:0; font-size:.78rem; overflow-wrap:anywhere; }
+.library-codes .library-code-meta { display:block; margin:0 0 .28rem; color:var(--muted); font:600 .72rem/1.35 var(--mono); }
+.library-codes .library-code-diff { display:block; color:var(--warn); font-size:.76rem; margin-bottom:.3rem; }
+.library-code-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; }
+.library-codes .btn.small { width:100%; min-width:0; min-height:44px; padding:.4rem .1rem; font-size:.8rem; line-height:1.15; white-space:normal; }
+.library-codes [data-lib-copy-status]:not([hidden]) { display:block; padding-top:.3rem; font-size:.78rem; font-weight:600; }
+.library-codes textarea { width:100%; min-width:0; margin-top:.3rem; font:1rem/1.2 var(--mono); }
 .library-tools summary,.library-backup summary { cursor:pointer; padding:.25rem 0; font-weight:600; }
 .library-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; margin:.4rem 0; }
 .library-backup { border-top:1px solid #CBD5E1; margin-top:.7rem; }
