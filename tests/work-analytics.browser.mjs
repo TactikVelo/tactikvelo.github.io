@@ -99,6 +99,19 @@ try{
     assert.equal(upgraded.splits[0].custom,'Conservar');
     assert.deepEqual(upgraded.work,full.work);
     assert.equal(await action('complete').count(),0);
+    const absent=analyzeRide(plan,ride(3).map(q=>({...q,w:null})));
+    absent.notes={0:'Nota antes de añadir potencia'};
+    const measured=analyzeRide(plan,ride(3));
+    const completed=await page.evaluate(async({absent,measured})=>{
+      const db=await import('./analytics-store.js');
+      await db.put('reports',absent);
+      if(!db.canAddPower(absent,measured))throw Error('No permite completar la potencia');
+      await db.completeReport(measured);
+      return db.get('reports',absent.id);
+    },{absent,measured});
+    assert.equal(completed.work.coverage,1);
+    assert.deepEqual(completed.notes,absent.notes);
+    assert.equal(completed.work.realKj,measured.work.realKj);
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('Trabajo en Analytics verificado a '+width+' px');

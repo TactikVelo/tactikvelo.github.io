@@ -68,3 +68,11 @@ test('no aconseja ganar tiempo en bajadas ni simula más vatios sin FTP', () => 
   assert.ok(!r.faster);
   assert.ok(!workStudy({...input,pace:{...pace,ftp:null}}).faster);
 });
+
+test('cada referencia aplica su propia reserva de trabajo en la última subida', () => {
+  const config={budget:316,reserve:113};
+  const r=workStudy({...input,config});
+  const slowCost=workAt(r.long,climbs[0].end)-workAt(r.long,climbs[0].start);
+  close(r.slowProtection,Math.max(0,config.reserve-slowCost));
+  close(workStudy(input).slowProtection,0);
+});

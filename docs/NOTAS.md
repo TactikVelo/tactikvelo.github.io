@@ -572,3 +572,11 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 - Display Studio permite Race Original o Race kJ, con subida automática independiente y banda de mapa sin cambios. Race Original conserva los campos y el diseño de desfase, potencia, NP y velocidad media.
 - Race kJ utiliza la curva de trabajo si existe. La vista automática se activa solo en rangos de subida del plan y con la navegación válida. Muestra trabajo previsto hasta cima y datos de trabajo total y referencia, sin inferir trabajo de un tramo que no se haya medido.
 - El formato V conserva los códigos antiguos y requiere v54 cuando se usa. [Guía](../garmin/race-display/CAMBIOS-v54.md).
+
+## v66 · Coherencia de referencias y registros
+
+- Planner, mapa y documentos de ruta muestran el horario conservador del plan logístico. GPX con horas guarda esa misma referencia en Analytics; FIT y Race Display conservan la referencia elegida para cada preparación. Las tomas fijas mantienen su posición, con las horas de la referencia correspondiente. La exportación desactivada de comida también se respeta en los avisos fijos TD.
+- El margen de trabajo de cada escenario usa su propio coste previsto de la última subida. No se modifican las cantidades ni el reparto nutricional.
+- El registro móvil muestra los eventos previstos también en modo fijo, identifica los pendientes y solo registra una toma por confirmación. El simulador no añade nuevos avisos durante la pérdida de referencia.
+- Analytics admite completar una actividad sin potencia con el mismo registro que sí contiene potencia, tras comprobar referencia y tiempos y preservando anotaciones.
+- Se conserva el formato y el campo Connect IQ v54. La validación del campo físico y sus avisos durante navegación real quedan pendientes.

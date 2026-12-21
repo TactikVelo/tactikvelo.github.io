@@ -132,8 +132,10 @@ function withBudget(study, config = {}) {
   const protection = Math.max(0, reserve - finalCost);
   const budget = positive(config.budget) || curve.total + protection;
   const margin = budget - curve.total - protection;
+  const slowFinalCost = last && study.long ? difference(study.long,last.start,last.end) : 0;
+  const slowProtection = last && study.long ? Math.max(0,positive(config.reserve)-slowFinalCost) : 0;
   const atFoot = last ? budget - workAt(curve, last.start) : null;
-  return { ...study, finalCost, reserve, budget, margin, protection, atFoot };
+  return { ...study, finalCost, reserve, budget, margin, protection, slowProtection, atFoot };
 }
 
 const num = new Intl.NumberFormat('es-ES', { maximumFractionDigits:1 });
@@ -176,13 +178,13 @@ function workChart({curve, long, budget, last}, points) {
   </figure>`;
 }
 
-function budgetText({ budget, margin, protection, long, finalCost, reserve, last, atFoot }, config) {
+function budgetText({ budget, margin, slowProtection, long, finalCost, reserve, last, atFoot }, config) {
   const exceeds = margin < -.001;
-  const slowOver = long && long.total + protection > budget + .001;
+  const slowOver = long && long.total + slowProtection > budget + .001;
   return `<div class="tv-work-note${exceeds ? ' tv-work-warning' : ''}">
     <b>${positive(config.budget) ? 'Objetivo' : 'Objetivo automático'} · ${kj(budget)}</b>
     <p>${exceeds ? 'Faltan ' + kj(-margin) + ' para cubrir el plan central y su reserva.' : margin > .001 ? 'Quedan ' + kj(margin) + ' de margen en el plan central.' : 'El plan central encaja sin margen adicional.'}
-    ${long ? (slowOver ? 'El conservador supera el objetivo en ' + kj(long.total + protection - budget) + '.' : 'El conservador también encaja.') : ''}</p>
+    ${long ? (slowOver ? 'El conservador supera el objetivo en ' + kj(long.total + slowProtection - budget) + '.' : 'El conservador también encaja.') : ''}</p>
     ${last ? `<b>Última subida · km ${km(last.start)}–${km(last.end)}</b>
       <p>Coste previsto de ${kj(finalCost)}. ${atFoot >= 0 ? 'Al pie quedan ' + kj(atFoot) + ' del objetivo.' : 'El objetivo se supera antes del pie.'}
       ${positive(config.reserve) ? 'Reserva elegida de ' + kj(reserve) + '. ' + (reserve < finalCost ? 'Se mantiene el coste completo de la subida.' : 'El exceso se aparta como margen.') : 'La reserva automática cubre la subida.'}</p>`

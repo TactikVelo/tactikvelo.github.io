@@ -264,6 +264,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     if ('simPlay' in d) return play();
     if ('simScene' in d) return void load(Number(d.simScene));
     if ('simAlert' in d) {
+      if(get('[data-sim-signal]').value!=='ok')return;
       pause(); cursor=field.advanceToAlert(); start=false;
     }
     if ('simConfirm' in d) {
@@ -373,13 +374,14 @@ function mountEnergy(get, route) {
     if (finished) message = 'Meta · '+index+' de '+count+' avisos emitidos.';
     else if (now) message = 'Aviso '+index+' de '+count+' · '+reasons[event.reason]+(confirmed(index)?' · Toma registrada':' · Ahora');
     else if (next.reason === 'complete') message = 'Se han emitido todos los avisos.';
+    else if (get('[data-sim-signal]').value!=='ok') message = 'Avisos en espera: sin referencia de navegación.';
     else if (next.reason === 'blocked') message = 'Aviso pendiente hasta reanudar la marcha.';
     else if (next.remainingKj > 1e-8) message = 'Próximo aviso en '+Math.ceil(next.remainingKj)+' kJ o en '+realTime(next.remainingSec)+' como máximo.';
     else message = 'Próximo aviso en '+realTime(next.remainingSec)+
       (next.reason === 'partial' ? ' · Reloj por falta de potencia.' : mode==='kj' ? ' · Intervalo mínimo.' : '.');
     const meal = route.meals?.[now ? index - 1 : index];
     at('next').textContent = !finished && meal?.label ? message+' · '+meal.label : message;
-    at('alert').disabled = finished || index >= count;
+    at('alert').disabled = finished || index >= count || get('[data-sim-signal]').value!=='ok';
     at('confirm').disabled = !index;
     at('confirm').textContent = !index ? 'Simular toma' : confirmed(index) ? 'Deshacer toma '+index : 'Simular toma '+index;
     // No reconstruir una lista larga en cada fotograma.
