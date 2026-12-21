@@ -1,4 +1,4 @@
-// Reproductor web. La pantalla v50 se carga solo al abrir el simulador.
+// Reproductor web. La pantalla se carga solo al abrir el simulador.
 // El plan queda fijado al abrirlo. Los controles no modifican Planner ni Connect IQ.
 const glyph = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 const buttons = (key, options) => options.map(([value, name]) =>
@@ -25,7 +25,7 @@ function shell() {
       </div>
       <div class="sim-panel">
         <div class="sim-meta"><b class="sim-name"></b><span class="sim-info"></span></div>
-        <div class="sim-tabs" role="group" aria-label="Vista del Edge">${buttons('view',[['start','Salida'],['race','En carrera']])}</div>
+        <div class="sim-tabs" role="group" aria-label="Vista del Edge">${buttons('view',[['start','Salida'],['race','En carrera'],['map','Mapa']])}</div>
         <div class="sim-progress">
           <div class="sim-times"><span class="sim-now"></span><b class="sim-km"></b><span class="sim-end"></span></div>
           <input type="range" min="0" max="1" step="1" value="0" aria-label="Instante de la simulación">
@@ -35,6 +35,7 @@ function shell() {
           <button type="button" data-sim-reset aria-label="Reiniciar" title="Reiniciar">${glyph('M4 10a8 8 0 1 1 1 7M4 4v6h6')}</button>
           <select data-sim-speed aria-label="Velocidad de reproducción">${[10,30,60,120].map(v=>`<option value="${v}" ${v===60?'selected':''}>${v}×</option>`).join('')}</select>
         </div>
+        <button type="button" data-sim-turn hidden>Ir al siguiente cruce</button>
         <div class="sim-length"></div>
         <div class="sim-tabs" role="group" aria-label="Escenario de prueba">${buttons('scene',[[1,'Adelantado'],[0,'En tiempo'],[2,'Retrasado']])}</div>
         <div class="sim-tabs" role="group" aria-label="Aspecto de prueba">${buttons('theme',[['light','Día'],['dark','Noche']])}</div>
@@ -43,6 +44,10 @@ function shell() {
           <p>Reproduce o arrastra la barra para visitar cualquier tramo. Al cambiar de escenario, el tiempo en marcha varía un 5 % y las paradas mantienen su duración.</p>
           <p>Los datos de sensores son simulados. Las distancias a los avisos salen del plan. No se graba ninguna actividad ni se cambia la configuración del Garmin.</p>
           <p class="sim-terrain" hidden>Para incluir desnivel y subidas, activa «Incluir desnivel y subidas (TD2)» en Preparar Race Display → Personalizar pantalla, si tu ruta tiene altimetría.</p>
+          <label>Señal en carrera<select data-sim-signal>
+            <option value="ok">En el trayecto</option><option value="lost">Sin GPS</option>
+            <option value="off">Fuera de trayecto</option>
+          </select></label>
           <label>Estado de salida<select data-sim-status>
             <option value="PLAN LISTO">Plan listo</option><option value="ESPERANDO GPS">Buscando GPS</option>
             <option value="ACTIVA EL TRAYECTO">Falta activar el trayecto</option><option value="TRAYECTO DISTINTO">Trayecto distinto</option>
@@ -54,7 +59,7 @@ function shell() {
   </div>`;
 }
 
-export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mode, displayError, stale }) {
+export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mode, displayError, stale, navigation }) {
   // Un diálogo independiente conserva el scroll, los códigos y la referencia al volver.
   if (document.getElementById('race-simulator')) return;
   const modal = document.createElement('dialog');
@@ -67,7 +72,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   const lifecycle = new AbortController();
   const options = {signal:lifecycle.signal};
   let timer=null, last=0, cursor=0, generation=0, field, dark;
-  let start=true, scenario=0, speed=60;
+  let start=true, map=false, scenario=0, speed=60, nextTurn;
   const mark = (attr,value) => {
     for (const b of modal.querySelectorAll('['+attr+']')) {
       const pressed=String(b.getAttribute(attr)===String(value));
@@ -86,7 +91,10 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   }
   function draw() {
     const second=Math.min(field.duration,Math.floor(cursor));
-    const state=field.render(second,{start,dark,speed,status:get('[data-sim-status]').value});
+    const state=field.render(second,{start,map,dark,speed,
+      status:get('[data-sim-status]').value,signal:get('[data-sim-signal]').value});
+    nextTurn=state.nextTurn;
+    get('[data-sim-turn]').hidden=nextTurn==null;
     if (state.finished) pause();
     range.max=field.duration;
     range.value=second;
@@ -99,11 +107,16 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     get('.sim-play-icon').classList.toggle('playing',timer!==null);
   }
   function controls() {
-    mark('data-sim-view',start?'start':'race');
+    mark('data-sim-view',map?'map':start?'start':'race');
     mark('data-sim-theme',dark?'dark':'light');
     mark('data-sim-scene',scenario);
     get('.sim-length').textContent='Recorrido completo a '+speed+'× · '+realTime(field.duration/speed);
-    get('.sim-hint').textContent='Potencia simulada. La NP aparece tras 10 min virtuales ('+600/speed+' s a '+speed+'×).';
+    get('.sim-hint').textContent=map ?
+      (demo?'Esquema de demostración. ':navigation?.turns?.length ?
+        'Esquema del track con los giros confirmados del FIT. ' :
+        'Esquema del track sin giros confirmados en el FIT. ')+
+      'El Edge usa su propia cartografía.' :
+      'Potencia simulada. La NP aparece tras 10 min virtuales ('+600/speed+' s a '+speed+'×).';
     draw();
   }
   function tick() {
@@ -132,9 +145,11 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     try {
       const {createEdge850}=await import('./lib/edge850-v50.js');
       if (!modal.open || id!==generation) return;
-      const next=await createEdge850(canvas,{planCode,displayCode,demo,scenario:scene,speed,dark});
+      const next=await createEdge850(canvas,{planCode,displayCode,demo,scenario:scene,speed,dark,navigation});
       if (!modal.open || id!==generation) return;
       field=next;
+      get('[data-sim-view="map"]').hidden=!field.hasMap;
+      if (!field.hasMap) map=false;
       scenario=scene;
       dark=next.dark;
       cursor=Math.round(fraction*field.duration);
@@ -157,8 +172,14 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     const d=b.dataset;
     if ('simPlay' in d) return play();
     if ('simScene' in d) return void load(Number(d.simScene));
-    if ('simView' in d) { pause(); start=d.simView==='start'; }
-    if ('simReset' in d) { pause(); cursor=0; start=true; }
+    if ('simView' in d) { pause(); start=d.simView==='start'; map=d.simView==='map' && field.hasMap; }
+    if ('simTurn' in d && nextTurn!=null) {
+      pause(); cursor=nextTurn; start=false; modal.scrollTop=0;
+    }
+    if ('simReset' in d) {
+      pause(); cursor=0; start=true; map=false;
+      get('[data-sim-signal]').value='ok';
+    }
     if ('simTheme' in d) dark=d.simTheme==='dark';
     controls();
   });
@@ -171,7 +192,10 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     controls();
   });
   get('[data-sim-status]').addEventListener('change',()=>{
-    pause(); start=true; controls(); modal.scrollTop=0;
+    pause(); start=true; map=false; controls(); modal.scrollTop=0;
+  });
+  get('[data-sim-signal]').addEventListener('change',()=>{
+    pause(); start=false; controls(); modal.scrollTop=0;
   });
   document.addEventListener('visibilitychange',()=>{
     if (document.hidden && timer!==null) { pause(); draw(); }

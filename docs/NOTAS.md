@@ -511,3 +511,17 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Inicio abre el último plan completo cuando está disponible; «Cambiar» muestra las rutas guardadas. Sección Garmin con preparación y prueba en casa separadas, y accesos al simulador web, demo y seguimiento móvil.
 - La guía de prueba permite elegir Mi plan o Demo y calcular la duración a 10×, 30×, 60× y 120×. Los valores se aplican manualmente en Connect IQ. Volver desde los códigos conserva la selección de la prueba; no envía datos ni modifica el campo.
 - Preparación distingue las dos casillas, conserva personalización, copia real y respaldo manual. FIT permanece en Llevar y compartir. Se mantienen los protocolos TV1 y TD1/TD2 de la web v56; TD3 es un formato del campo v50, no un nuevo exportador en esta entrega.
+
+## v58 · Transferencia Garmin clara
+- TV1 lleva la estrategia y TD1/TD2 son alternativas de personalización en la segunda casilla. TD2 añade desnivel positivo estimado y subidas restantes; TD1 permite compatibilidad con versiones anteriores o rutas sin altimetría. Se explica TD3 (demo), sin generar un tercer código para rutas.
+- TD2 y perfil activos por defecto; selector de terreno junto al código. Se conserva la elección explícita TD1. Restablecer recupera los valores predeterminados.
+- Desde Cambiar → planes guardados, «Códigos Garmin» accede directamente al plan, sin el menú intermedio. Se conserva el acceso a la guía de simulación v57 y a más opciones de la ruta; no se modifica el firmware.
+
+## v59 · Giros MTB y espacio adaptativo en Race Display v51
+
+- En el mapa de Planner, **Marcar giro** proyecta el toque sobre el recorrido. Si hay varias pasadas por el mismo lugar, se puede elegir el kilómetro. El sentido se confirma a mano. Los cruces anteriores siguen sin flecha hasta que se editen.
+- Al invertir la ruta hay que confirmar otra vez la dirección. El plan guardado conserva la confirmación y sus metros. Los enlaces simplificados conservan un cruce genérico.
+- En **Llevar y compartir → Trayecto FIT**, el archivo vinculado incluye los giros confirmados si «Tus waypoints» está activo. El nombre del próximo punto contiene el identificador TV del plan y la dirección. El FIT normal usa el tipo Garmin y la dirección legible.
+- El simulador comparte la misma copia del track y la lista final de giros del FIT vinculado. La vista **Mapa** dibuja el recorrido localmente y permite saltar al próximo cruce. Las curvas del GPX no generan órdenes de giro.
+- En el Edge, la página de mapa la gestiona Garmin. El nuevo campo muestra una banda compacta cuando la celda lo permite. En la página completa, sin tomas pendientes se aprovecha el espacio para el giro, el perfil o el tiempo restante.
+- [Preparación, capturas y validación de Race Display v51](../garmin/race-display/CAMBIOS-v51.md). La actualización web y la distribución de Connect IQ se hacen por separado.

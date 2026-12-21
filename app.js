@@ -1,7 +1,7 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
 import { showRaceSimulator } from './race-simulator.js';
-import { buildCourseFit, fitPlanSchedule, CAT_ICON } from './fit.js';
+import { buildCourseFit, fitPlanSchedule, CAT_ICON, plannerCoursePoints, confirmedTurn } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
 import { DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeDisplay, decodeDisplay, nextDisplayCue } from './display-studio.js';
 import { freezePlan, analyzeRide, calibrationCandidate, fingerprint, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
@@ -18,7 +18,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v57';
+const APP_VERSION = 'v59';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -96,6 +96,11 @@ const WP_TYPES = [
 ];
 const wpType = (id) => WP_TYPES.find((t) => t[0] === id) || WP_TYPES[WP_TYPES.length - 1];
 const wpIc = (id) => ic(wpType(id)[1]);
+const turnLabels = { IZQ: '↰ Izquierda', RECTO: '↑ Recto', DER: '↱ Derecha' };
+const turnSuffix = w => confirmedTurn(w) ? ' · ' + turnLabels[w.turn] : '';
+const wpKm = w => w.type === 'cruce' ? (w.d / 1000).toFixed(3).replace('.', ',') : km(w.d);
+const editTurnButton = (w,i) => w.type==='cruce' && !w.poi
+  ? `<button type="button" class="linkbtn" data-act="edit-turn" data-i="${i}">${confirmedTurn(w)?'Editar giro':'Indicar giro'}</button>` : '';
 
 // ---------- Estado ----------
 const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
@@ -1120,24 +1125,31 @@ function hubChoose(module, choose=false) {
   const list = libraryRoutes(), last = store.get(K_LAST, null);
   const title = module === 'race' ? 'Race Display' : 'Analytics';
   if (module==='race' && !choose && last?.stage==='plan' && list.some(r=>r.id===last.id)) return hubOpen(last.id,'race');
-  dialog.innerHTML = `<div class="dlg"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+  dialog.innerHTML = `<div class="dlg${module==='race'?' race-hub-list':''}"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     ${module === 'race' ? `<button class="btn block rd-demo" data-act="race-demo">${ic('play')} Demo en la web · 18 km</button>
       <button class="btn block" data-act="race-demo-guide">Probar demo en el Garmin</button>
-      <p class="garmin-subtitle">${list.length ? 'Abre tu plan para simularlo en la web o prepararlo para el Garmin.' : 'Puedes probar la demo sin GPS ni códigos.'}</p>`
+      <p class="garmin-subtitle">${list.length ? 'Elige un plan guardado para copiar sus códigos Garmin.' : 'Puedes probar la demo sin GPS ni códigos.'}</p>`
       : list.length ? '<p class="muted">Elige la ruta que quieres comparar con una actividad grabada.</p>' : ''}
-    ${list.length ? `<ul class="mini-list">${list.map(r => `<li><div><b>${esc(r.name)}</b><small class="muted">${recentPlan(r.id)?.stage === 'plan' ? 'Plan guardado' : 'En preparación'}${last?.id === r.id ? ' · Última ruta' : ''}</small></div><button class="btn small" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}">Abrir</button></li>`).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
+    ${list.length ? `<ul class="mini-list${module==='race'?' race-hub-plans':''}">${list.map(r => {
+      const ready=recentPlan(r.id)?.stage==='plan', direct=module==='race'&&ready;
+      return `<li><div><b>${esc(r.name)}</b><small class="muted">${ready?'Plan guardado':'En preparación'}${last?.id===r.id?' · Última ruta':''}</small></div><button class="btn small${direct?' primary':''}" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}" data-codes="${direct?1:0}">${direct?'Códigos Garmin':module==='race'?'Preparar ruta':'Abrir'}</button></li>`;
+    }).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
     ${module === 'race' ? raceInstallGuide() : ''}</div>`;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
-function hubOpen(id, module) {
+function hubOpen(id, module, codes=false) {
   const r = libraryRoutes().find(x => x.id === id);
   if (!r) return;
   const settings = recentPlan(r.id);
-  if (dialog.open) dialog.close();
-  openRoute(r.name, r.pts, { ...(settings || { id:r.id }), dem:r.dem });
-  if (S.stage !== 'plan') { toast('Completa primero la configuración en Planner'); return; }
-  if (module === 'analytics') return goTo('sec-compare');
+  const direct=module==='race'&&codes&&settings?.stage==='plan';
+  if (!direct&&dialog.open) dialog.close();
+  try { openRoute(r.name,r.pts,{...(settings||{id:r.id}),dem:r.dem},{preserveStart:direct}); }
+  catch(e) { toast('No se pudo cargar la ruta: '+e.message,true); return; }
+  if(S.id!==r.id)return;
+  if(S.stage!=='plan'){if(dialog.open)dialog.close();toast('Completa primero la configuración en Planner');return;}
+  if(module==='analytics')return goTo('sec-compare');
+  if(direct)return openRace(defaultRaceMode(),false,false,'hub-list');
   showRaceActions();
 }
 function showRaceActions(regenerate=false) {
@@ -1217,11 +1229,12 @@ function showRaceGuide(demo=false,rate=60,back='menu') {
 function simulateRace(demo) {
   const snapshot=demo?null:raceSnapshot;
   if (!demo && !snapshot) return toast('Abre primero un plan guardado.',true);
-  // Solo se pasan los códigos del plan ya visible. La demo ni siquiera necesita un track.
+  // La simulación y el FIT comparten el trazado y los giros del plan preparado.
   showRaceSimulator({
     owner:dialog, demo, name:demo?'Demo de 18 km':S.name,
     planCode:snapshot?.plan.code, displayCode:snapshot?.transfer.code,
     mode:snapshot?.plan.mode, displayError:snapshot?.transfer.error,
+    navigation:snapshot?.fit?.navigation,
     stale:demo?null:dialog.querySelector('.race-update')
   });
 }
@@ -1264,7 +1277,7 @@ async function readFile(file) {
     }
   } catch (e) { toast(`No se ha podido leer el archivo: ${e.message}`, true); }
 }
-function openRoute(name, points, settings = null) {
+function openRoute(name, points, settings = null, {preserveStart=false}={}) {
   if(SYNC.applying){toast('Guardando cambios sincronizados. Vuelve a abrir la ruta.');return;}
   if(points.length>60000)throw Error('El track supera 60.000 puntos. Reduce el tamaño del archivo conservando los giros y vuelve a importarlo.');
   if (S.id && S.track) saveLast();
@@ -1282,7 +1295,7 @@ function openRoute(name, points, settings = null) {
     migrateFuel();
     // ajustes guardados por versiones anteriores (velocidad media o vatios sueltos) pasan a FTP y perfil de bici
     S.pace = R.migratePace(settings.flat && !settings.pace ? { mode: 'speed', kmh: settings.flat, terrain: S.pace.terrain, rider: S.pace.rider, bike: S.pace.bike } : S.pace);
-    if (!S.arrivalGoal && !S.cutoffs?.length && S.start < Date.now() - 8 * 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
+    if (!preserveStart && !S.arrivalGoal && !S.cutoffs?.length && S.start < Date.now() - 8 * 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
   }
   saveRecent(id, name, pts, S.dem);
   fitted = false;
@@ -1673,9 +1686,9 @@ function renderPlan() {
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
       <div class="chiprow seg mini chips" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
-      <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
+      <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden><span>Toca el track donde quieras el waypoint</span> · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
-      <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button></div>
+      <div class="cardfoot"><button class="btn small" data-act="add-turn">+ Marcar giro</button><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button></div>
       </div>
     </details>
     <details class="card2 sub fsub" id="profbox" data-sec="subperfil" ${isOpen('subperfil', true) ? 'open' : ''}>
@@ -2214,13 +2227,17 @@ function initMap() {
   map.on('move zoom resize', () => windCanvasReset());
   map.on('click', (e) => {
     if (!S.addingWp) return;
-    const d = R.nearestD(S.track.points, e.latlng.lat, e.latlng.lng);
-    setAdding(false); wpDialog(d);
+    const turn = S.addingWp === 'turn';
+    const passes = turn ? R.junctionPasses(S.track.points, e.latlng.lat, e.latlng.lng)
+      : [R.nearestD(S.track.points, e.latlng.lat, e.latlng.lng)];
+    setAdding(false); wpDialog(passes[0], turn ? 'cruce' : null, -1, passes);
   });
 }
 function setAdding(on) {
   S.addingWp = on;
-  document.getElementById('maphint').hidden = !on;
+  const hint = document.getElementById('maphint');
+  hint.hidden = !on;
+  hint.querySelector('span').textContent = on==='turn' ? 'Toca el cruce en el track' : 'Toca el track donde quieras el waypoint';
   if (on) document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 // colores del track
@@ -2321,8 +2338,8 @@ function drawMap() {
   });
   if (S.mapWps || S.addingWp) S.wps.forEach((w, i) => {
     const p = w.poi && Number.isFinite(w.poi.lat) && Number.isFinite(w.poi.lon) ? w.poi : R.pointAt(P, w.d);
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [24, 24], html: `<div class="cnum wp" title="${esc(wpType(w.type)[2])}">${w.poi?.category==='water'?ic('drop'):w.poi?.category==='service'?ic('cup'):wpIc(w.type)}</div>` }) })
-      .bindPopup(w.poi ? poiPopup(w.poi.category,poiData(w.poi.category,w.poi.id)) : `<b>${esc(w.name)}</b><br>km ${km(w.d)} · ${hm(at(w.d))}<br><button class="linkbtn" data-act="del-wp" data-i="${i}">Quitar</button>`).addTo(mapLayer);
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [24, 24], html: `<div class="cnum wp" title="${esc(wpType(w.type)[2])}">${w.poi?.category==='water'?ic('drop'):w.poi?.category==='service'?ic('cup'):confirmedTurn(w)?turnLabels[w.turn][0]:wpIc(w.type)}</div>` }) })
+      .bindPopup(w.poi ? poiPopup(w.poi.category,poiData(w.poi.category,w.poi.id)) : `<b>${esc(w.name)}${turnSuffix(w)}</b><br>km ${wpKm(w)} · ${hm(at(w.d))}<br>${editTurnButton(w,i)} <button class="linkbtn" data-act="del-wp" data-i="${i}">Quitar</button>`).addTo(mapLayer);
   });
   if (S.feeding && S.mapFood) feeding().forEach((f, i) => {
     const p = R.pointAt(P, f.d);
@@ -4052,7 +4069,7 @@ function renderRest0() {
     <details class="sec" id="sec-avit" data-sec="avit" ${S.open.avit ? 'open' : ''}><summary class="sechead"><span class="stepb">04</span><span class="sect"><b>Avituallamiento</b><small>Cuánto comer y beber, y dónde</small></span><span class="ver">${S.open.avit ? 'Cerrar' : 'Ver'}</span></summary>${avit}${closeBtn('avit')}</details>
     <details class="sec" id="sec-export" data-sec="export" ${S.open.export ? 'open' : ''}><summary class="sechead"><span class="stepb">05</span><span class="sect"><b>Al ciclocomputador y compartir</b><small>Con las tomas y tus waypoints como avisos al llegar</small></span><span class="ver">${S.open.export ? 'Cerrar' : 'Ver'}</span></summary>
     <p>Descarga la ruta con tus waypoints para Garmin Connect, Wahoo, Karoo, iGPSport y otros.</p>
-    ${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}</b><small class="muted">km ${km(w.d)} · ${hm(at(w.d))}</small></div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
+    ${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}${turnSuffix(w)}</b><small class="muted">km ${wpKm(w)} · ${hm(at(w.d))}</small>${editTurnButton(w,i)}</div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}
     ${wpCleanHtml()}
     <button class="btn small" data-act="addwp">+ Añadir waypoint</button>
     <div class="export" style="margin-top:1rem">
@@ -4136,7 +4153,7 @@ function exportData() {
   const name = S.exp.name.trim() || S.name.slice(0, 15).trim() || 'Ruta';
   const P = S.track.points, wps = [], usedF = usedFountains();
   const pt = (d) => R.pointAt(P, d);
-  if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, d: w.d, ty: 'generic', name: w.name, desc: `${wpType(w.type)[2]} · km ${km(w.d)}`, sym: wpType(w.type)[3] }); });
+  if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, d: w.d, ty: 'generic', type: w.type, turn: confirmedTurn(w), name: w.name, desc: `${wpType(w.type)[2]} · km ${wpKm(w)}${turnSuffix(w)}`, sym: wpType(w.type)[3] }); });
   if (S.exp.walls && !S.wallsWhy) exportWalls().forEach((w) => {
     const d = Math.max(0, w.d - 150), p = pt(d); // el aviso salta 150 m antes de que empiece
     wps.push({ lat: p.lat, lon: p.lon, name: R.wallLabel(w), desc: `Muro del ${Math.round(w.avg * 100)} por ciento, ${Math.round(w.length)} m, empieza en el km ${km(w.d)}`, sym: 'Danger Area', d, ty: 'danger' });
@@ -4168,10 +4185,15 @@ function exportGPX() {
 function exportFIT(mode = FIT_VP, raceId = null) {
   const { name, wps, base } = exportData();
   // El piloto conserva el trazado completo para que la simplificación geométrica no descarte cambios de ritmo.
-  const schedule = fitPlanSchedule(S.track.points, S.tl, S.tlSlow, mode, raceId ? null : exportIdx(), wps.slice().sort((a,b)=>a.d-b.d).slice(0,250).map(w=>w.d));
+  const {cps, turns, omitted} = plannerCoursePoints(wps, S.track.distance, raceId);
+  const schedule = fitPlanSchedule(S.track.points, S.tl, S.tlSlow, mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
+  const navigation = raceId ? {
+    points: S.track.points.map(({lat,lon,d})=>({lat,lon,d})), turns,
+    excluded: S.wps.filter(confirmedTurn).length - turns.length, enabled: S.exp.wps
+  } : null;
   const bytes = buildCourseFit({ name: (raceId ? `TV${raceId} ${name}` : name).slice(0, 15), ...schedule, baseUnixMs: R.pastStart(S.start),
-    cps: wps.map((w) => ({ d: w.d, lat: w.lat, lon: w.lon, name: w.name, type: w.ty })), ascent: S.track.gain });
-  return { blob: new Blob([bytes], { type: 'application/octet-stream' }), file: `${base}${raceId ? `-TV${raceId}` : ''}.fit`, stamp:fitStamp(mode), n: Math.min(250, wps.length), cut: Math.max(0, wps.length - 250) };
+    cps, ascent: S.track.gain });
+  return { blob: new Blob([bytes], { type: 'application/octet-stream' }), file: `${base}${raceId ? `-TV${raceId}` : ''}.fit`, stamp:fitStamp(mode), n: cps.length, cut: omitted, navigation };
 }
 // Congelar el plan antes de que cambie el ritmo, el firme o la previsión.
 function analyticsPlan(mode='central',source='guardado',raceId=null) {
@@ -4220,8 +4242,6 @@ function displayStudioHtml(){
       ${displayPrefs.fields.map((id,i)=>`<label>Campo ${i+1}<select data-studio-field="${i}">${DISPLAY_FIELDS.map((f,k)=>`<option value="${k}" ${k===5?'disabled':''} ${k===id?'selected':''}>${k===5?'Restante (ya visible)':f}</option>`).join('')}</select></label>`).join('')}
     </div>
     <label class="studio-toggle"><input type="checkbox" id="studio-profile" ${displayPrefs.profile?'checked':''}> Mostrar perfil de elevación</label>
-    <label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceSnapshot.useTerrain?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Incluir desnivel y subidas (TD2)</label>
-    <p class="hint race-info" id="studio-terrain-note" role="status">${terrainNote()}</p>
     <div class="studio-footer"><span id="studio-save-status" role="status">Los cambios se guardan en este dispositivo.</span><button class="btn small" data-act="studio-reset">Restablecer</button></div>
     <p class="hint race-info">La simulación utiliza vatios de prueba. En una salida real necesitas potenciómetro para ver potencia y NP. Puedes añadir dos campos opcionales.</p>
   </section>`;
@@ -4251,13 +4271,15 @@ function racePreviewHtml(plan, d, delta) {
   }).join(''):'';
 
   const metricValues=['','—','—','—','—',km(plan.distance-d),raceClock(ref.t+delta),raceClock(Math.max(0,plan.total-ref.t))];
-  const cueText=type=>{const c=nextDisplayCue(display.cues,type,d);return c?distanceText(c.d-d):'—';};
+  const cues = ['F','W'].map(type=>nextDisplayCue(display.cues,type,d)).filter(Boolean);
+  const turn = raceSnapshot.fit.navigation?.turns.find(t=>t.d>=d && t.d-d<=200);
+  const strip = turn ? `<div class="studio-turn"><span>${turnLabels[turn.dir]}</span><b>${distanceText(turn.d-d)}</b></div>` : '';
   return `<div class="race-display studio-device ${displayPrefs.theme==='dark'?'studio-dark':'studio-light'}" aria-label="Simulación del campo Garmin">
     <div class="race-brand"><span>TACTIK<b>VELO</b></span><span class="race-target">OBJETIVO <strong>${raceClock(plan.total)}</strong></span></div>
     <div class="race-delta ${v.tone}"><span>DIFERENCIA PLAN · ESTIM.</span><strong>${v.value}</strong><span class="race-state">${v.status}</span></div>
     <div class="race-metrics"><div><small>POTENCIA 3 s · W</small><b>—</b></div><div><small>PLAN TRAMO · W</small><b>${ref.w<0?'—':ref.w}</b></div></div>
     <div class="race-metrics studio-effort"><div><small>NP ACUMULADA · W</small><b>—</b></div><div><small>VEL. MEDIA · km/h</small><b>${avg}</b></div></div>
-    <div class="race-progress">
+    <div class="race-progress${!cues.length && !turn ? ' studio-expanded' : ''}">
       <div class="studio-route-metrics"><div><small>RESTANTE · km</small><b>${km(Math.max(0,plan.distance-d))}</b></div><div><small>DESNIVEL + EST. · m</small><b>${terrain.ascent===null?'—':int(terrain.ascent)}</b></div><div><small>SUBIDAS</small><b>${terrain.ascent===null?'—':terrain.summits.length}</b></div></div>
       ${elev.length?`<svg class="studio-profile" viewBox="-2 0 104 40" preserveAspectRatio="none" role="img" aria-label="Perfil y posición a ${km(d)} km">
         <polygon points="0,39 ${points} 100,39" fill="#2589e8" opacity=".60"/>
@@ -4271,8 +4293,9 @@ function racePreviewHtml(plan, d, delta) {
       <progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress>
     </div>
     <div class="race-metrics studio-extra">${displayPrefs.fields.map(id=>id&&id!==5?`<div><small>${displayFieldLabels[id]}</small><b>${metricValues[id]}</b></div>`:'').join('')}</div>
-    <div class="race-metrics studio-nutrition"><div><small>PRÓX. COMIDA</small><b>${cueText('F')}</b></div><div><small>PRÓX. AGUA</small><b>${cueText('W')}</b></div></div>
-    <div class="race-next"><small>${next ? 'CONTROL' : 'META'} · <span>${next ? distanceText(gap) : 'FIN'}</span></small><b>PLAN ${raceClock(next?.t ?? plan.total)}</b></div>
+    ${cues.length ? `<div class="race-metrics studio-nutrition">${cues.map(c=>`<div data-cue="${c.type}"><small>PRÓX. ${c.type==='F'?'COMIDA':'AGUA'}</small><b>${distanceText(c.d-d)}</b></div>`).join('')}</div>` : strip}
+    ${!cues.length && !turn && !elev.length ? `<div class="race-metrics studio-remaining"><div><small>TIEMPO RESTANTE</small><b>${raceClock(Math.max(0,plan.total-ref.t))}</b></div></div>` : ''}
+    ${cues.length && turn ? strip : `<div class="race-next"><small>${next ? 'CONTROL' : 'META'} · <span>${next ? distanceText(gap) : 'FIN'}</span></small><b>PLAN ${raceClock(next?.t ?? plan.total)}</b></div>`}
   </div>`;
 }
 function currentDisplayData(plan){
@@ -4290,9 +4313,13 @@ function prepareStudioTransfer(){
     raceSnapshot.transfer={code,decoded:decodeDisplay(code,plan)};
   }catch(e){raceSnapshot.transfer={error:e.message};}
 }
+function studioTerrainHtml(){
+  return `<label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceSnapshot.useTerrain?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Incluir desnivel y subidas (TD2)</label>
+    <p class="hint race-info" id="studio-terrain-note" role="status">${terrainNote()}</p>`;
+}
 function terrainNote(){
-  if(!raceSnapshot.displayData.terrain)return 'Sin altimetría. El plan usa TD1.';
-  return raceSnapshot.useTerrain?'TD2 requiere una versión de Race Display que admita este formato. Si tu Garmin solo admite TD1, desmarca esta opción.':'TD1 compatible con la beta anterior. Desnivel y subidas solo están disponibles con TD2.';
+  if(!raceSnapshot.displayData.terrain)return 'Esta ruta no tiene altimetría: se genera TD1 automáticamente.';
+  return raceSnapshot.useTerrain?'TD2 seleccionado (recomendado). Desmarca solo si tu versión admite únicamente TD1.':'TD1 seleccionado: sin desnivel acumulado ni recuento de subidas pendientes.';
 }
 function studioCodeHtml(){
   const {code,error}=raceSnapshot.transfer;
@@ -4310,8 +4337,8 @@ function studioRefresh(save=true){
   box.querySelector('#studio-theme').value=displayPrefs.theme;
   box.querySelector('#studio-profile').checked=displayPrefs.profile;
   box.querySelectorAll('[data-studio-field]').forEach(x=>x.value=displayPrefs.fields[+x.dataset.studioField]);
-  box.querySelector('#studio-terrain-format').checked=raceSnapshot.useTerrain;
-  box.querySelector('#studio-terrain-note').textContent=terrainNote();
+  dialog.querySelector('#studio-terrain-format').checked=raceSnapshot.useTerrain;
+  dialog.querySelector('#studio-terrain-note').textContent=terrainNote();
   prepareStudioTransfer();
   if(save)box.querySelector('#studio-save-status').textContent=displaySave()?'Cambios guardados en este dispositivo.':'No se pudo guardar; cambios solo para esta sesión.';
   dialog.querySelector('#studio-transfer').innerHTML=studioCodeHtml();
@@ -4355,7 +4382,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
         <ol class="race-guide-steps">
           <li>Vincula tu Garmin en <b>Garmin Connect</b>. Consulta los dispositivos compatibles en la ficha de <b>Connect IQ</b>, elige tu dispositivo, pulsa <b>Instalar</b> y sincroniza.</li>
           <li>En el perfil de ciclismo de tu dispositivo, añade una pantalla de un único campo y selecciona <b>Connect IQ → TactikVelo Race Display</b>. Los nombres de los menús pueden variar según el modelo.</li>
-          <li>Para cada ruta, ${plan ? `copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Race Display</b> y copia el código del plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Código del plan TV1</b> y el de Display Studio en <b>Configuración TD1 / TD2 / TD3</b> en la v50. Si solo aparece TD1, deja desactivada la opción de terreno. Guarda y sincroniza.</li>
+          <li>Para cada ruta, ${plan ? `copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Race Display</b> y copia el código del plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Código del plan TV1</b> y el de Display Studio en <b>Configuración TD1 / TD2 / TD3</b> en la v50. TD1 y TD2 son alternativas, no dos campos. TD2 añade desnivel y subidas restantes; si solo aparece TD1, usa TD1. Guarda y sincroniza.</li>
         </ol>
         <div class="race-guide-links">${garminHelp(garminSupport,'Manual y ayuda de tu Garmin')}</div>
         <details class="race-guide-part"><summary>Comprobar el plan y resolver avisos</summary>
@@ -4432,13 +4459,33 @@ function prepareRacePair(mode, regenerate=false) {
   if(!tl)throw Error('Horario no disponible');
   const plan=buildRacePlan(S.track.points,tl,mode),fit=exportFIT(mode,plan.id),displayData=currentDisplayData(plan);
   let analytics=null;try{analytics=analyticsPlan(mode,'race',plan.id);}catch(e){toast('No se pudo preparar la referencia de Analytics.',true);}
-  pairedSnapshot={routeId:S.id,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(displayState.terrain&&displayData.terrain)};
+  pairedSnapshot={routeId:S.id,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(displayState.terrain!==false&&displayData.terrain)};
   return pairedSnapshot;
 }
 function prepareRaceScreen(mode,regenerate=false) {
   raceSnapshot=prepareRacePair(mode,regenerate);
-  raceSnapshot.useTerrain=Boolean(displayState.terrain&&raceSnapshot.displayData.terrain);
+  raceSnapshot.useTerrain=Boolean(displayState.terrain!==false&&raceSnapshot.displayData.terrain);
   prepareStudioTransfer();
+}
+function courseNotice(fit) {
+  const nav=fit.navigation;
+  if(!nav) return '';
+  const count=nav.turns.length;
+  const note=nav.excluded ? `<p class="warn">${nav.excluded===1?'1 giro sin incluir':nav.excluded+' giros sin incluir'}. ${nav.enabled ?
+    'Comprueba que cada giro esté dentro de la ruta, en un metro distinto y entre los 250 primeros avisos.' :
+    'Activa «Tus waypoints» en la exportación y actualiza el plan.'}</p>` : '';
+  return `<p class="hint race-info"><b>${count===1?'1 giro confirmado':count+' giros confirmados'}</b> en el FIT vinculado. Si editas un cruce, actualiza el plan y vuelve a enviar y activar el FIT, aunque el código TV1 siga igual.</p>${note}`;
+}
+function navigationGuide(fit) {
+  return `<details class="race-install race-navigation"><summary><b>Mapa y giros MTB · ${fit.navigation?.turns.length||0}</b>${ic('chevronright')}</summary>
+    <div class="race-guide-body">
+      ${courseNotice(fit)}
+      <p>En el mapa de Planner, pulsa <b>Marcar giro</b>, toca el cruce y confirma izquierda, recto o derecha. En el simulador, elige <b>Mapa</b> para repasar el trazado.</p>
+      <button type="button" class="btn block" data-act="add-turn">Marcar giro en el mapa</button>
+      <p>En <b>Llevar y compartir → Trayecto FIT</b> selecciona el trayecto vinculado y activa su navegación en el Edge.</p>
+      <p>Con el campo <b>Race Display v51</b>, elige una celda de ancho completo bajo el mapa si tu perfil de Garmin lo admite. Verás diferencia, potencia de 3 s y km restantes. Conserva otra página con Race Display a pantalla completa.</p>
+      <p>Si el mapa no admite el campo, alterna entre las dos páginas. Sin tomas ni giros próximos se amplía el perfil. El giro aparece a 200 m o menos solo si el Edge comunica el nombre y la distancia del próximo punto. Sigue el mapa de Garmin si falta el aviso.</p>
+    </div></details>`;
 }
 function openFitMenu(regenerate=false) {
   const back='<button class="btn block ghost" data-act="llevar">Volver a compartir</button>';
@@ -4448,8 +4495,9 @@ function openFitMenu(regenerate=false) {
     const {plan,fit,files}=raceSnapshot;
     linked=`<div class="race-code-tools"><b>Trayecto vinculado a Race Display · TV${plan.id}</b>
       <p class="hint race-info">Usa este archivo si llevas Race Display. Referencia ${plan.mode==='slow'?'conservadora':'central'} · ${raceClock(plan.total)}. Comprueba que coincide con el código del plan.</p>
+      ${courseNotice(fit)}
       ${fit.cut?`<p class="warn">Se incluyen los primeros ${fit.n} avisos; quedan fuera ${fit.cut}.</p>`:''}
-      <div class="race-update warn" role="status" hidden>Planner ha recalculado la ruta. Se conserva el trayecto vinculado anterior. Si actualizas, vuelve a copiar el código del plan y la configuración de pantalla.<button type="button" class="btn block" data-act="race-fit-refresh">Actualizar trayecto vinculado</button></div>
+      <div class="race-update warn" role="status" hidden>Ha cambiado la ruta o algún aviso. Se conserva el trayecto vinculado anterior. Si actualizas, vuelve a copiar el código del plan y la configuración de pantalla.<button type="button" class="btn block" data-act="race-fit-refresh">Actualizar trayecto vinculado</button></div>
       <button class="btn block" data-act="race-fit">${ic('downloadmenu')} Descargar FIT · TV${plan.id}</button>
       ${files?`<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>`:''}</div>`;
   } catch(e) { raceSnapshot=null;linked=`<p class="warn">Trayecto vinculado no disponible: ${esc(e.message)}</p>`; }
@@ -4503,11 +4551,12 @@ function raceReplayGuide(plan, expanded) {
     </div>
   </details>`;
 }
-function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
+function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, originOverride=null) {
   const fromGuide = Boolean(dialog.querySelector('.rd-guide, .race-dlg[data-origin="guide"]'));
   const fromHub = Boolean(dialog.querySelector('.race-actions, .race-dlg[data-origin="hub"]'));
-  const origin = fromGuide ? 'guide' : fromHub ? 'hub' : 'share';
-  const back = `<button class="btn block ghost" data-act="race-back">${fromGuide ? 'Volver a la prueba' : fromHub ? 'Volver a Race Display' : 'Volver a compartir'}</button>`;
+  const origin = originOverride || (dialog.querySelector('.race-dlg[data-origin="hub-list"]')?'hub-list':fromGuide?'guide':fromHub?'hub':'share');
+  const fromList=origin==='hub-list';
+  const back = `<button class="btn block ghost" data-act="race-back">${fromList?'Volver a mis planes':fromGuide?'Volver a la prueba':fromHub?'Volver a Race Display':'Volver a compartir'}</button>`;
   const old = dialog.querySelector('.race-dlg');
   const previous = old && raceSnapshot?.plan.distance === Math.round(S.track.distance)
     ? { pos: old.querySelector('#race-pos')?.value, delay: old.querySelector('#race-delay')?.value } : null;
@@ -4524,20 +4573,26 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
     const position=Number(previous?.pos ?? Math.round(plan.distance/2));
     const delta=Number(previous?.delay ?? -42);
     dialog.innerHTML=`<div class="dlg race-dlg" data-origin="${origin}"><h3><button class="linkbtn rd-back" data-act="race-back" aria-label="Volver">←</button><span>Preparar el Garmin</span><button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+      ${fromList?`<b class="race-route-name">${esc(S.name)}</b>`:''}
       <label class="fit-vp"><span>Referencia del plan</span><select data-race-mode aria-label="Plan Race Display"><option value="central" ${mode==='central'?'selected':''}>Plan central</option><option value="slow" ${mode==='slow'?'selected':''} ${!S.tlSlow?'disabled':''}>Plan conservador</option></select></label>
       <p class="race-summary"><b>${esc('TV'+plan.id)} · ${raceClock(plan.total)}</b> · ${km(plan.distance)} km · <span class="race-count">${plan.rows.length} controles</span></p>
       ${plan.maxError>15?`<p class="warn race-info">Horario simplificado: margen estimado de hasta ${plan.maxError} s en marcha.</p>`:''}
-      <div class="race-update warn" role="status" hidden>Planner ha recalculado el horario o los puntos de la estrategia. Se conservan los códigos del plan anterior.<button type="button" class="btn block" data-act="race-refresh">Actualizar plan y códigos</button></div>
+      <div class="race-update warn" role="status" hidden>Ha cambiado el horario, la ruta o algún aviso. Se conserva la versión anterior hasta que actualices el plan. Después, vuelve a enviar el FIT vinculado.<button type="button" class="btn block" data-act="race-refresh">Actualizar plan y códigos</button></div>
       <details class="race-install race-studio-panel"><summary><b>Personalizar pantalla</b>${ic('chevronright')}</summary>${displayStudioHtml()}</details>
       <div class="race-code-tools">
         <span class="rd-section">Casilla 1 · Plan</span><b>Código del plan TV1</b>
-        <p class="hint race-info">En Connect IQ → TactikVelo Race Display → Configuración, pega el texto completo en <b>Código del plan TV1</b>. Incluye la ubicación aproximada de salida.</p>
+        <p class="hint race-info">TV1 lleva tu tiempo y potencia objetivo, los puntos de control y la ubicación aproximada de salida. Pégalo en <b>Código del plan TV1</b> en Connect IQ.</p>
         <button class="btn primary block" data-act="race-copy">${ic('clip')} Copiar código TV1</button>
         <p id="race-copy-status" role="status" class="hint race-info" hidden></p>
         <details class="race-code-manual"><summary>Ver código completo</summary><label class="race-guide-code">Código TV1<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label></details>
       </div>
-      <div class="race-code-tools"><span class="rd-section">Casilla 2 · Pantalla opcional</span><b>Configuración TD1 / TD2 / TD3</b><div id="studio-transfer">${studioCodeHtml()}</div></div>
-      <p class="hint race-info">Guarda los ajustes en Connect IQ y sincroniza tu Garmin. No necesitas guardar los códigos como archivos.</p>
+      <div class="race-code-tools"><span class="rd-section">Casilla 2 · Pantalla</span><b>Configuración TD1 / TD2 / TD3</b>
+        <p class="hint race-info"><b>TD2 · Completo (recomendado):</b> personalización, perfil de elevación, avisos y además desnivel positivo y subidas restantes.</p>
+        <p class="hint race-info"><b>TD1 · Compatible:</b> personalización, perfil y avisos, sin desnivel ni subidas restantes. Para versiones antiguas o rutas sin altimetría.</p>
+        ${studioTerrainHtml()}<div id="studio-transfer">${studioCodeHtml()}</div>
+        <p class="hint race-info">Si ves TD3 en Connect IQ, es la misma casilla. La web genera TD1 o TD2 para tus rutas; TD3 se usa en la demo.</p></div>
+      <p class="hint race-info"><b>Solo dos códigos:</b> TV1 en la primera casilla y el TD1 o TD2 generado en la segunda, nunca ambos TD. Guarda y sincroniza tu Garmin.</p>
+      ${navigationGuide(raceSnapshot.fit)}
       <details class="race-install race-preview-panel"><summary><b>Comparar posición y desfase manualmente</b>${ic('chevronright')}</summary>
         <div id="race-preview">${racePreviewHtml(plan,position,delta)}</div>
         <label class="race-range">Simular posición <input id="race-pos" type="range" min="0" max="${plan.distance}" value="${position}"></label>
@@ -4546,7 +4601,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
       </details>
       <button class="btn block rd-web" data-act="race-sim">${ic('play')} Simular en la web</button>
       ${raceReplayGuide(plan,replayOpen)}
-      ${raceInstallGuide(plan,storeUrl)}</div>`;
+      ${raceInstallGuide(plan,storeUrl)}${fromList?`<button class="btn block" data-act="hub-race-options">Más opciones de la ruta</button>${back}`:''}</div>`;
     if (studioOpen) dialog.querySelector('.race-studio-panel').open=true;
     if (previewOpen) dialog.querySelector('.race-preview-panel').open=true;
     if (guideOpen) dialog.querySelector('.race-install-help').open=true;
@@ -4584,9 +4639,10 @@ function fitNote() {
   let wps;
   try { wps = exportData().wps; } catch { return 'Incluye puntos de trayecto para avisos en los modelos compatibles.'; }
   if (!wps.length) return 'Sin avisos: marca arriba qué quieres que te avise el ciclocomputador.';
-  const by = { comida: 0, agua: 0, subidas: 0, muros: 0, 'tuyos': 0 };
-  for (const w of wps) by[w.ty === 'food' ? 'comida' : w.ty === 'water' ? 'agua' : w.ty === 'danger' ? 'muros' : w.ty === 'generic' ? 'tuyos' : 'subidas']++;
-  const n = Math.min(250, wps.length), cut = wps.length - n;
+  const by = { comida: 0, agua: 0, subidas: 0, muros: 0, giros: 0, tuyos: 0 };
+  const {cps, omitted:cut} = plannerCoursePoints(wps, S.track.distance);
+  for (const w of cps) by[({food:'comida', water:'agua', danger:'muros', generic:'tuyos', left:'giros', right:'giros', straight:'giros'})[w.type] || 'subidas']++;
+  const n = cps.length;
   const det = Object.entries(by).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(', ');
   return `Lleva ${n} aviso${n === 1 ? '' : 's'} para Próximos puntos en modelos compatibles: ${det}.${cut ? ` El FIT incluye hasta 250: quedan fuera ${cut}, los últimos.` : ''}`;
 }
@@ -4833,7 +4889,7 @@ async function planLink() {
   if(S.wps.length>40||refills.length>40)throw Error('Demasiados puntos para un enlace; exporta el archivo');
   const plan = { name: S.name.slice(0,60), start:S.start,pace:S.pace,range:S.range,cnames:S.cnames,feeding:S.feeding,
     fuel:{officialOnly:officialOnly(),refills,drinkMode:'manual'},
-    wps:S.wps.map(w=>({d:Math.round(w.d),type:w.type,name:w.name,food:w.food||'no',water:w.water!==false,
+    wps:S.wps.map(w=>({d:Math.round(w.d),type:w.type,name:confirmedTurn(w)?'Cruce o desvío':w.name,food:w.food||'no',water:w.water!==false,
       ...(w.food==='trae'?{bring:R.cleanBring(w.bring)}:{}),...(w.stop>0?{stop:w.stop}:{}),...(w.poi?{poi:w.poi}:{})})) };
   // Intenta conservar el máximo detalle dentro del límite del lector.
   // Si el trazado se acorta demasiado o desplaza un punto táctico, no crea
@@ -4946,30 +5002,81 @@ async function shareCard() {
   } catch (err) { if (err.name !== 'AbortError') { saveBlob(cardName(), CARD.blob); toast('No se ha podido compartir: imagen descargada'); } }
 }
 
-function wpDialog(d) {
-  let type = officialOnly()?'oficial':'avit';
-  dialog.innerHTML = `<form class="dlg" method="dialog" id="wpform"><h3>Nuevo waypoint <small class="muted">km ${km(d)}</small> <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
-    <p class="hint">Qué hay en este punto</p>
-    <div class="types">${WP_TYPES.map(([id, , lab]) => `<button type="button" data-type="${id}" class="${id === type ? 'on' : ''}">${wpIc(id)} ${lab}</button>`).join('')}</div>
-    <label>Nombre del aviso<input id="wpname" maxlength="15" value="${officialOnly()?'Parada oficial':'Avituallamiento'}"></label>
-    <p class="hint">Es lo que te enseña el ciclocomputador al llegar: hasta 15 caracteres, lo que admite Garmin.</p>
-    <label>Kilómetro<input id="wpkm" type="number" step="${officialOnly()?'0.001':'0.1'}" min="0" max="${(S.track.distance / 1000).toFixed(3)}" value="${(d / 1000).toFixed(officialOnly()?3:1)}" inputmode="decimal"></label>
-    <button class="btn primary block" type="submit" style="margin-top:1rem">Añadir waypoint</button></form>`;
+// El trayecto invertido necesita una confirmación nueva para cada cruce.
+function reverseWaypoint(w,d) {
+  const moved={...w,d};
+  if (confirmedTurn(w)) {
+    delete moved.turn;
+    if (/\b(?:izq|der|izquierda|derecha|recto)\b|[↰↱↑]/i.test(moved.name)) moved.name='Cruce o desvío';
+  }
+  return moved;
+}
+
+function wpDialog(d, initialType = null, index = -1, passes = []) {
+  const existing = S.wps[index];
+  let type = initialType || (officialOnly()?'oficial':'avit');
+  const label = id => officialOnly() && id==='oficial' ? 'Parada oficial' : wpType(id)[2].slice(0,15);
+  const title = existing ? 'Editar cruce' : initialType==='cruce' ? 'Marcar giro' : 'Nuevo waypoint';
+  dialog.innerHTML = `<form class="dlg" method="dialog" id="wpform"><h3>${title} <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
+    ${initialType ? '' : `<p class="hint">Qué hay en este punto</p>
+    <div class="types">${WP_TYPES.map(([id, , lab]) => `<button type="button" data-type="${id}" class="${id === type ? 'on' : ''}">${wpIc(id)} ${lab}</button>`).join('')}</div>`}
+    <div id="wp-direction" ${type==='cruce'?'':'hidden'}>
+      <label>Dirección al llegar al cruce<select id="wpturn"><option value="">Sin indicación</option>
+        ${Object.entries(turnLabels).map(([id,text])=>`<option value="${id}" ${existing?.turn===id?'selected':''}>${text}</option>`).join('')}
+      </select></label>
+      <p class="hint">Confirma la salida según el sentido de marcha. Si pasas dos veces por aquí, comprueba el kilómetro.</p>
+      ${passes.length>1 ? `<div class="cardfoot"><b>Pasos cercanos</b>${passes.slice().sort((a,b)=>a-b).map(m=>`<button type="button" class="btn small" data-pass="${m}">km ${wpKm({type:'cruce',d:m})}</button>`).join('')}</div>` : ''}
+      ${S.exp.wps?'':'<p class="warn">Activa «Tus waypoints» en la exportación para incluir los giros.</p>'}
+    </div>
+    <label>Nombre del aviso<input id="wpname" maxlength="15" value="${esc(existing?.name || label(type))}"></label>
+    <p class="hint" id="wp-desc"></p>
+    <label>Kilómetro<input id="wpkm" type="number" step="0.001" min="0" max="${(S.track.distance / 1000).toFixed(3)}" value="${(d / 1000).toFixed(3)}" inputmode="decimal" required></label>
+    <p class="warn" role="alert" hidden id="wp-error"></p>
+    <button class="btn primary block" type="submit" style="margin-top:1rem">${existing?'Guardar cambios':initialType?'Guardar cruce':'Añadir waypoint'}</button></form>`;
+  const form=dialog.querySelector('#wpform'), name=form.querySelector('#wpname');
+  const direction=form.querySelector('#wpturn'), error=form.querySelector('#wp-error');
+  function describe() {
+    form.querySelector('#wp-direction').hidden = type!=='cruce';
+    form.querySelector('#wp-desc').textContent = type==='cruce' && direction.value
+      ? 'El nombre se conserva en Planner. En el FIT vinculado Garmin recibe el identificador del giro.'
+      : type==='cruce' ? 'Sin una dirección se guarda un punto sin flecha de giro.' : 'Hasta 15 caracteres para el ciclocomputador.';
+    error.hidden=true;
+  }
+  describe();
   dialog.showModal();
-  dialog.querySelector('.types').addEventListener('click', (e) => {
+  direction.addEventListener('change', describe);
+  form.querySelector('#wpkm').addEventListener('input',()=>{ error.hidden=true; });
+  form.querySelectorAll('[data-pass]').forEach(button=>button.addEventListener('click',()=>{
+    form.querySelector('#wpkm').value=(Number(button.dataset.pass)/1000).toFixed(3);
+    error.hidden=true;
+  }));
+  form.querySelector('.types')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-type]'); if (!b) return;
-    const old = wpType(type)[2]; type = b.dataset.type;
-    dialog.querySelectorAll('.types button').forEach((x) => x.classList.toggle('on', x === b));
-    const inp = dialog.querySelector('#wpname');
-    if (!inp.value || inp.value === old.slice(0, 15)) inp.value = wpType(type)[2].slice(0, 15);
+    if (!name.value || name.value === label(type)) name.value = label(b.dataset.type);
+    type = b.dataset.type;
+    form.querySelectorAll('.types button').forEach((x) => x.classList.toggle('on', x === b));
+    describe();
   });
-  dialog.querySelector('#wpform').addEventListener('submit', () => {
-    const kmv = parseFloat(String(dialog.querySelector('#wpkm').value).replace(',', '.'));
-    if(officialOnly()&&type==='oficial'&&(!(kmv>0&&kmv*1000<S.track.distance)||S.wps.some(w=>w.type==='oficial'&&!w.poi&&Math.abs(w.d-kmv*1000)<1))) { toast('Indica un kilómetro oficial único dentro de la ruta',true); return; }
-    const dd = Number.isFinite(kmv) ? Math.max(0, Math.min(S.track.distance, kmv * 1000)) : d;
-    S.wps.push({ d: dd, type, name: dialog.querySelector('#wpname').value.trim() || wpType(type)[2].slice(0, 15), ...(officialOnly()&&type==='oficial'?{water:true,stop:S.pace.stopMin||0}:{}) });
+  form.addEventListener('submit', (event) => {
+    const fail=msg=>{ event.preventDefault(); error.textContent=msg; error.hidden=false; };
+    const meters = Math.round(form.querySelector('#wpkm').valueAsNumber * 1000);
+    const turn = confirmedTurn({type,turn:direction.value});
+    const interior = meters>0 && meters<S.track.distance;
+    if(!Number.isFinite(meters)) return fail('Indica el kilómetro de la ruta.');
+    if(turn && !interior) return fail('El giro debe quedar entre la salida y la meta.');
+    if(turn && S.wps.some((w,i)=>i!==index && confirmedTurn(w) && Math.round(w.d)===meters))
+      return fail('Ya hay un giro en ese metro. Edita el cruce existente.');
+    if(officialOnly()&&type==='oficial'&&(!interior||S.wps.some(w=>w.type==='oficial'&&!w.poi&&Math.abs(w.d-meters)<1)))
+      return fail('Indica un kilómetro oficial único dentro de la ruta.');
+    const w = { ...existing, d:Math.max(0,Math.min(S.track.distance,meters)), type, name:name.value.trim() || label(type),
+      ...(officialOnly()&&type==='oficial'?{water:true,stop:S.pace.stopMin||0}:{}) };
+    if (turn) w.turn = turn;
+    else delete w.turn;
+    if (existing) S.wps[index] = w;
+    else S.wps.push(w);
     S.wps.sort((a, b) => a.d - b.d);
-    retime(); update(); toast('Waypoint añadido');
+    retime(); update();
+    toast(turn ? `${turnLabels[turn]} · km ${wpKm(w)}` : existing?'Cruce actualizado':'Waypoint añadido');
   });
 }
 
@@ -5445,7 +5552,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ' ' && e.target.classList?.contains('layersbtn')) { e.preventDefault(); e.target.click(); }
 });
 window.addEventListener('resize', () => { if (menuOpen()) closeMenu(); });
-dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null; START_PICK = null; if (!dialog.open) raceSnapshot = null; });
+dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null; START_PICK = null; if (!dialog.open) {raceSnapshot=null;if(dialog.querySelector('.race-dlg[data-origin="hub-list"]')&&S.track){dialog.innerHTML='';returnHome();}} });
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
   if (!k) return;
@@ -5516,13 +5623,14 @@ document.addEventListener('click', async (e) => {
   else if (act === 'recent') showRecent();
   else if (act === 'hub-race' || act === 'hub-analytics') hubChoose(act === 'hub-race' ? 'race' : 'analytics');
   else if (act === 'hub-routes') hubChoose('race',true);
-  else if (act === 'hub-open') hubOpen(b.dataset.id,b.dataset.module);
+  else if (act === 'hub-open') hubOpen(b.dataset.id,b.dataset.module,b.dataset.codes==='1');
   else if (act === 'analytics-report') analyticsUi?.openReport(b.dataset.id);
   else if (act === 'analytics-open') analyticsUi?.open();
   else if (act === 'analytics-save') analyticsSavePicker();
   else if (act === 'analytics-save-mode') { try{const p=analyticsPlan(b.dataset.mode); if(await keepAnalyticsPlan(p.mode,p.source,null,p)){toast('Referencia guardada');analyticsUi.open(p.id);}}catch(e){toast(e.message,true);} }
   else if (act === 'analytics-legacy') { try{await analyticsUi?.legacy(analyticsPlan('central','reconstruido'));}catch(e){toast(e.message,true);} }
   else if (act === 'hub-new') { dialog.close(); document.getElementById('file')?.click(); }
+  else if (act === 'hub-race-options') showRaceActions();
   else if (act === 'hub-enruta') { dialog.close(); enrutaEnter(document.querySelector('[data-act="er-open"]')); }
   else if (act === 'close') dialog.close();
   else if (act === 'example') {
@@ -5598,12 +5706,13 @@ document.addEventListener('click', async (e) => {
   else if (act === 'race-guide-back') { if(rdGuideReturn==='picker')hubChoose('race',true);else showRaceActions(); }
   else if (act === 'fit-menu') openFitMenu();
   else if (act === 'race-fit-refresh') openFitMenu(true);
-  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);raceSnapshot.useTerrain=false;displayState.terrain=false;studioRefresh();}
+  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);displayState.terrain=true;raceSnapshot.useTerrain=Boolean(raceSnapshot.displayData.terrain);studioRefresh();}
   else if (act === 'studio-copy' && raceSnapshot) await studioCopy();
   else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
   else if (act === 'race-refresh' && raceSnapshot) openRace(raceSnapshot.plan.mode,true);
   else if (act === 'race-back' || act === 'llevar') {
+    if(act==='race-back' && dialog.querySelector('.race-dlg[data-origin="hub-list"]')){returnHome();if(!S.track){raceSnapshot=null;hubChoose('race',true);}return;}
     if(act==='race-back' && dialog.querySelector('.race-dlg[data-origin="guide"]')) return showRaceGuide(rdGuideDemo,rdGuideRate,rdGuideReturn);
     raceSnapshot=null;
     if (act === 'race-back' && dialog.querySelector('.race-dlg[data-origin="hub"]')) return showRaceActions();
@@ -5694,8 +5803,16 @@ document.addEventListener('click', async (e) => {
     try { localStorage.setItem('pacing-route', JSON.stringify({ name: S.name || 'Mi ruta', pts: R.decimate(S.track.points, 3500) })); } catch { return toast('No se pudo pasar la ruta a Pacing'); }
     location.href = `${PACING_URL}?de=ruta`;
   }
-  else if (act === 'reverse') { if (S.range && !confirm('Invertir el sentido quita el tramo que has elegido. ¿Seguir?')) return; SMART_UNDO = null; if(S.range){restoreRangeSettings(null);S.surfOffset=0;} S.rangeArchive=null; const off = 0, flip = (d) => S.full.distance - (d + off); SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.cursorD = null; S.tCursor = null; S.reversed = !S.reversed; if (S.fuel?.avoid) S.fuel.avoid = S.fuel.avoid.map(flip); for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || r.font || undefined } : {}) })).reverse(); S.wps = S.wps.map((w) => ({ ...w, d: flip(w.d) })).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
-  else if (act === 'addwp') setAdding(true);
+  else if (act === 'reverse') { if (S.range && !confirm('Invertir el sentido quita el tramo que has elegido. ¿Seguir?')) return; SMART_UNDO = null; if(S.range){restoreRangeSettings(null);S.surfOffset=0;} S.rangeArchive=null; const off = 0, flip = (d) => S.full.distance - (d + off); SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; S.surf = null; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.cursorD = null; S.tCursor = null; S.reversed = !S.reversed; if (S.fuel?.avoid) S.fuel.avoid = S.fuel.avoid.map(flip); for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || r.font || undefined } : {}) })).reverse(); const hadTurns=S.wps.some(confirmedTurn); S.wps = S.wps.map((w) => reverseWaypoint(w,flip(w.d))).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(hadTurns ? 'Sentido cambiado. Vuelve a confirmar los giros.' : S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
+  else if (act === 'addwp' || act === 'add-turn') {
+    if (dialog.open) dialog.close();
+    goTo('mapcard');
+    setAdding(act === 'add-turn' ? 'turn' : true);
+  }
+  else if (act === 'edit-turn') {
+    const i=+b.dataset.i, w=S.wps[i];
+    if (w?.type==='cruce' && !w.poi) { map?.closePopup(); wpDialog(w.d, 'cruce', i); }
+  }
   else if (act === 'cancelwp') setAdding(false);
   else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Rellenarás en ese avituallamiento'); } }
   else if (act === 'st-add') {

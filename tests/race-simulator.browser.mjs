@@ -119,12 +119,14 @@ try {
     assert.ok(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await hub.locator('[data-act="race-guide-back"]').click();
     await hub.locator('[data-act="hub-routes"]').click();
+    assert.equal(await hub.locator('[data-act="hub-open"]').first().textContent(),'Códigos Garmin');
     await hub.locator('[data-act="hub-open"]').first().click();
+    await hub.locator('.race-dlg[data-origin="hub-list"]').waitFor();
+    assert.ok(await hub.locator('[data-act="race-copy"]').isVisible());
     await open('race-sim');
     const summary = await sim.innerText();
     const duration = Number(await time.getAttribute('max'));
     await close();
-    await hub.locator('[data-act="race-open"]').click();
     const code = hub.locator('#race-code-text');
     const central = decodeRacePlan(await code.inputValue());
     assert.equal(await code.inputValue(),beforeGuide);
