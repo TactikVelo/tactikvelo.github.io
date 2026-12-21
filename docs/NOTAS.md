@@ -494,7 +494,7 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Caso de prueba de diez rutas largas preparadas con sus estrategias y referencias de Analytics. El número de rutas no es un cupo fijo.
 - Garmin v50 es independiente: no se cambia pantalla, firmware o formato de transferencia.
 
-## v55 · Probar mi ruta en casa
+## Guía del Garmin v50 incluida en la web v56
 - Race Display abre la guía del simulador Garmin v50 junto a los códigos del plan. La vista web manual se identifica por separado.
 - Las duraciones de referencia utilizan el total del plan seleccionado y el escenario En tiempo. Los ajustes se aplican desde Connect IQ. Se mantienen los códigos, el campo Garmin y el menú de trayecto.
 
