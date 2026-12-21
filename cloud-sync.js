@@ -10,6 +10,17 @@ export const CLOUD_MAX_BYTES=CLOUD_MAX_MIB*1024*1024; // margen para la serializ
 const uid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const cloudReady=c=>c?.enabled!==false&&typeof c?.url==='string'&&/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(c.url)&&typeof c.publishableKey==='string'&&/^sb_publishable_[A-Za-z0-9_.-]+$/.test(c.publishableKey);
 export const emptyBackup=()=>({format:'tactikvelo-backup',version:1,created:Date.now(),routes:[],strategies:[],plans:[],reports:[],calibration:[]});
+// Tamaño UTF-8 del JSON, no el espacio en disco ni la cuota total del proveedor.
+export function cloudUsage(snapshot){
+  const bytes=new TextEncoder().encode(JSON.stringify(snapshot)).length;
+  return {bytes,mib:bytes/1024/1024,fraction:bytes/CLOUD_MAX_BYTES,nearLimit:bytes>=CLOUD_MAX_BYTES*0.8,overLimit:bytes>CLOUD_MAX_BYTES};
+}
+// Los fallos no deben provocar solicitudes cada minuto desde todos los equipos.
+// Primer fallo: dos minutos; tope: quince. El usuario puede reintentar manualmente.
+export function cloudRetryDelay(failures){
+  if(!Number.isFinite(failures)||failures<1)return 0;
+  return Math.min(15,2**Math.min(4,Math.floor(failures)))*60000;
+}
 export function checkedBackup(snapshot){
   const text=JSON.stringify(snapshot);
   if(new TextEncoder().encode(text).length>CLOUD_MAX_BYTES)throw Error('La biblioteca supera el límite de sincronización de '+CLOUD_MAX_MIB+' MB. Tus rutas siguen guardadas; puedes exportar una copia local.');
