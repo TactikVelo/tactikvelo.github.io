@@ -1,0 +1,141 @@
+// Motor de diagnóstico separado de los horarios de logística y de los avisos.
+// Todos los tiempos están en ms, las distancias en m. No modifica ningún plan.
+import { timeAt, gradeAt, pointAt, powerFor, windingFactors } from './lib/track.js';
+const finite=Number.isFinite;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const median=a=>{ const x=[...a].sort((a,b)=>a-b); return x.length?(x[Math.floor((x.length-1)/2)]+x[Math.ceil((x.length-1)/2)])/2:null; };
+const kinds=['carretera','pista','sendero'];
+export const precisionColors={alta:'#23764c',media:'#bd7900',baja:'#b12d35'};
+
+// Validación cronológica: cada salida de prueba se predice exclusivamente con
+// salidas anteriores. Los ajustes sin mejora observada no se aplican.
+export function precisionCalibration(rows,key) {
+  const unique=new Map();
+  for(const r of rows||[])if(r?.key===key&&typeof r.id==='string'&&finite(r.ratio)&&r.ratio>=.6&&r.ratio<=1.8)unique.set(r.id,r);
+  const recent=[...unique.values()].sort((a,b)=>(Number(a.id)||a.at||0)-(Number(b.id)||b.at||0)).slice(-20);
+  function fit(values) {
+    if(values.length<4)return {n:values.length,factor:1,validated:false,before:null,after:null};
+    const before=[],after=[];
+    for(let i=3;i<values.length;i++) {
+      const expected=clamp(median(values.slice(0,i)),.85,1.25);
+      before.push(Math.abs(values[i]-1));after.push(Math.abs(values[i]-expected));
+    }
+    const a=median(before),b=median(after),validated=b<a;
+    return {n:values.length,factor:validated?clamp(median(values),.85,1.25):1,validated,before:a,after:b,evaluated:after.length};
+  }
+  return {global:fit(recent.map(r=>r.ratio)),terrain:Object.fromEntries(kinds.map(k=>[k,fit(recent.map(r=>r.terrain?.[k]).filter(x=>finite(x)&&x>=.6&&x<=1.8))]))};
+}
+
+// Componente longitudinal de resistencia del aire aparente. Solo se usa
+// como sensibilidad, no como una predicción de seguridad o velocidad real.
+export function lateralDrag(v,head,cross,rho=1.225,cda=.32) {
+  const forward=v+head;
+  return .5*rho*cda*Math.hypot(forward,cross)*forward*v;
+}
+function lateralTimeFactor(v,head,cross,grade,physics) {
+  if(v<2||Math.abs(cross)<.5||v+head<=0||grade<-.015)return 1;
+  const baseline=powerFor(v,grade,{...physics,wind:head});
+  if(!(baseline>0))return 1;
+  const required=s=>powerFor(s,grade,{...physics,wind:head})+
+    lateralDrag(s,head,cross,physics.rho,physics.cda)-lateralDrag(s,head,0,physics.rho,physics.cda);
+  let lo=v/1.15,hi=v;
+  for(let i=0;i<20;i++){const m=(lo+hi)/2;if(required(m)>baseline)hi=m;else lo=m;}
+  return clamp(v/((lo+hi)/2),1,1.15);
+}
+function surfaceCoverage(segs,a,b) {
+  const length={carretera:0,pista:0,sendero:0};let last=a;
+  for(const s of segs) {
+    if(s.d1<=a)continue;if(s.d0>=b)break;
+    if(!kinds.includes(s.cls))continue;
+    const start=Math.max(a,last,s.d0),end=Math.min(b,s.d1);
+    if(end>start){length[s.cls]+=end-start;last=end;}
+  }
+  const known=Object.values(length).reduce((x,y)=>x+y,0)/(b-a);
+  const dominant=kinds.reduce((x,k)=>length[k]>length[x]?k:x,'carretera');
+  return {known,dominant:known>=.9&&length[dominant]/(b-a)>=.85?dominant:null,trail:length.sendero/(b-a)};
+}
+export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=false,noise=0,stale=false,confirmed=false,calibration,activeCalibration,physics={}}) {
+  const total=points?.at(-1)?.d;
+  if(!(total>0&&tl?.seg?.dt?.length===points.length-1))return null;
+  const step=Math.max(2000,total/150),segments=[...surfaces].filter(s=>finite(s.d0)&&finite(s.d1)).sort((a,b)=>a.d0-b.d0);
+  const meteo=[...weather].filter(w=>finite(w.d)).sort((a,b)=>a.d-b.d);
+  const baseWork=tl.seg.dt.reduce((sum,ms,i)=>sum+(finite(tl.seg.w?.[i])?ms*tl.seg.w[i]/1e6:0),0);
+  const slowWork=slow?.seg?.dt?.length===points.length-1?slow.seg.dt.reduce((sum,ms,i)=>sum+(finite(slow.seg.w?.[i])?ms*slow.seg.w[i]/1e6:0),0):null;
+  const hasWork=tl.seg.w?.length===points.length-1&&tl.seg.w.every(x=>finite(x)&&x>=0);
+  const bend= windingFactors(points), sectors=[];let i=0,wi=0,extra=0,centralExtra=0,physicsMs=0,physicsWork=0,passiveMs=0;
+  let weighted=0;
+  for(let a=0;a<total;a+=step){
+    const b=Math.min(total,a+step),s=surfaceCoverage(segments,a,b),mid=(a+b)/2;
+    while(wi+1<meteo.length&&Math.abs(meteo[wi+1].d-mid)<Math.abs(meteo[wi].d-mid))wi++;
+    const w=meteo[wi],validWeather=!stale&&w&&!w.outsideForecast&&[w.wind,w.windFrom,w.gust,w.rainProb,w.rel?.head,w.rel?.cross].every(finite);
+    const reasons=[];
+    if(s.known<.9)reasons.push('Firme incompleto');
+    if(!hasEle||noise>=4)reasons.push('Altitud insuficiente');
+    if(!validWeather)reasons.push('Meteo sin confirmar');
+    if(!confirmed)reasons.push('Ritmo sin confirmar');
+    const trained=calibration?.global?.validated;
+    if(!trained)reasons.push('Sin validación histórica');
+    let drive=0,slowDrive=0,windMs=0,turnMs=0;
+    while(i<points.length-1&&points[i+1].d<=a)i++;
+    for(let j=i;j<points.length-1&&points[j].d<b;j++){
+      const len=points[j+1].d-points[j].d;
+      if(len<=0)continue;
+      const frac=Math.max(0,Math.min(b,points[j+1].d)-Math.max(a,points[j].d))/len;
+      const ms=tl.seg.dt[j]*frac;
+      if(!finite(ms)||ms<0)continue;
+      drive+=ms;slowDrive+=(slow?.seg?.dt?.[j]??tl.seg.dt[j])*frac;
+      const speed=len/(tl.seg.dt[j]/1000);
+      if(bend[j]<1)turnMs+=ms;
+      // Nunca extrapolar el viento de un punto sobre senderos, descensos o
+      // curvas; el resultado es una sensibilidad experimental en asfalto.
+      if(validWeather&&s.dominant==='carretera'&&hasEle&&bend[j]===1&&speed>0){
+        const g=gradeAt(points,(points[j].d+points[j+1].d)/2,100);
+        const opts={mass:finite(physics.mass)?physics.mass:80,crr:finite(physics.crr)?physics.crr:.0045,cda:finite(physics.cda)?physics.cda:.32,rho:1.225};
+        const head=w.rel.head*.7/3.6,cross=w.rel.cross*.7/3.6;
+        const power=powerFor(speed,g,{...opts,wind:head})+lateralDrag(speed,head,cross,opts.rho,opts.cda)-lateralDrag(speed,head,0,opts.rho,opts.cda);
+        physicsMs+=ms;physicsWork+=Math.max(0,power/.97)*ms/1e6;
+        if(power<=0)passiveMs+=ms;
+        windMs+=ms*(lateralTimeFactor(speed,w.rel.head*.7/3.6,w.rel.cross*.7/3.6,g,opts)-1);
+      }
+    }
+    if(turnMs>drive*.1&&s.trail>.1)reasons.push('Geometría sinuosa; dificultad real desconocida');
+    const level=!hasEle||s.known<.5||!validWeather?'baja':reasons.length?'media':'alta';
+    const local=calibration?.terrain?.[s.dominant];
+    // Comparar el factor validado con el utilizado ya en el plan para no
+    // multiplicar dos veces el mismo error histórico.
+    const desired=(trained?calibration.global.factor:activeCalibration?.factor||1)*(local?.validated?local.factor:activeCalibration?.terrain?.[s.dominant]||1);
+    const applied=(activeCalibration?.factor||1)*(activeCalibration?.terrain?.[s.dominant]||1);
+    const adjust=clamp(desired/applied,.9,1.1);
+    const refined=drive*adjust+windMs;
+    const uncertainty=Math.max(slowDrive-drive,drive*(level==='alta'?.06:level==='media'?.12:.22));
+    extra+=uncertainty;centralExtra+=refined-drive;weighted+=(b-a)*(level==='alta'?1:0);
+    sectors.push({a,b,known:s.known,dominant:s.dominant,level,reasons,drive,refined,uncertainty,windMs,turnMs});
+  }
+  const refined=Math.max(0,tl.total+centralExtra);
+  return {sectors,central:tl.total,slow:slow?.total??null,refined,lower:Math.max(tl.total-tl.moving,refined-extra),upper:refined+extra,highCoverage:weighted/total,
+    windMs:sectors.reduce((a,s)=>a+s.windMs,0),physics:physicsMs>0?{ms:physicsMs,work:physicsWork,passive:passiveMs}:null,work:hasWork?baseWork:null,slowWork:hasWork?slowWork:null,calibration};
+}
+
+// ETA independiente: se conserva el horario y las paradas restantes. Los
+// intervalos GPS demasiado cortos, inmóviles, discontinuos o invertidos no
+// sirven para inferir ritmo. El intervalo mostrado es orientativo, no probabilístico.
+export function arrivalForecast(points,t,d,now,observations=[],fixedAt=now){
+  if(!(points?.length>1)||!t||points.length!==t.length||!finite(now)||!finite(fixedAt)||now<fixedAt||now-fixedAt>30000||!finite(d)||d<0||d>points.at(-1).d)return null;
+  const total=points.at(-1).d,planned=timeAt(points,t,d),remaining=Math.max(0,t.at(-1)-planned);
+  const dw=t.dw||[],stops=dw.filter(s=>s.d>=d).reduce((a,s)=>a+s.ms,0);
+  const moving=Math.max(0,remaining-stops);
+  if(!finite(moving)||!finite(stops))return null;
+  let actual=0,expected=0,metres=0;
+  for(let i=1;i<observations.length;i++){
+    const a=observations[i-1],b=observations[i],dt=b.t-a.t,dd=b.d-a.d;
+    if(!(dt>0&&dt<=45000&&dd>10&&dd/dt<.035&&a.d>=0&&b.d<=total)||dw.some(s=>s.d>=a.d&&s.d<=b.d))continue;
+    const p=timeAt(points,t,b.d)-timeAt(points,t,a.d);
+    if(!(p>0))continue;
+    actual+=dt;expected+=p;metres+=dd;
+  }
+  const adapted=metres>=1000&&actual>=120000&&expected>0;
+  const ratio=adapted?clamp(actual/expected,.85,1.25):1;
+  const spread=adapted?.12:.20;
+  const eta=now+stops+moving*ratio;
+  return {eta,lower:now+stops+moving*Math.max(.7,ratio-spread),upper:now+stops+moving*(ratio+spread),adapted,ratio};
+}

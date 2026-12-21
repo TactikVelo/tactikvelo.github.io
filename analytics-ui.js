@@ -1,3 +1,4 @@
+import { precisionCalibration } from './precision-engine.js';
 import { analyzeRide, calibrationCandidate, clock, delta, stopScenario } from './analytics.js';
 import * as db from './analytics-store.js';
 import { parseRideFIT, parseRideGPX, timeCalibration, timeCalibrationKey as keyOf, BIKE_PROFILES } from './logic.js';
@@ -268,11 +269,15 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const r=report,p=plan,rows=calRows(),sample=calibrationCandidate(r,p,{group,comparable}),saved=rows.some(x=>x.id===String(r.c.t0)&&x.key===keyOf(p.pace));
     const current=timeCalibration(rows,p.pace),next=sample&&!saved?timeCalibration([...rows,sample],p.pace):current;
     const reason=calibrationReason(r,p,sample,saved);
+    const validation=precisionCalibration(rows,keyOf(p.pace));
     return `<div class="an-pair"><section class="an-card"><h3>Ajustar el tiempo en Planner</h3>
       <p>El ajuste afecta a la estimación en marcha de próximas rutas. Se conservan el plan original, el FTP y los vatios objetivo.</p><div class="an-results two">${metrics('Muestra válida',String(current.n))}${metrics('Factor actual',current.factor.toFixed(3))}</div>
       <p class="hint">Se aplica la mediana de hasta cinco salidas a partir de la tercera comparable. Se requiere al menos un 98 % reconocido, sin huecos, con previsión completa y una diferencia de hasta 30 minutos respecto a la hora de salida.</p>
       ${current.accuracy?`<p class="hint">Desviación mediana histórica sin ajuste: <b class="num">${Math.round(current.accuracy.medianAbs*100)} %</b>. No es una validación de la predicción futura.</p>`:''}
       ${Object.entries(current.terrain).map(([k,f])=>`<p class="hint">${esc(k)} · factor específico <b class="num">${f.toFixed(3)}</b></p>`).join('')}
+      <h3>Motor 2.0 · validación cronológica</h3>
+      <p class="hint">Cada prueba utiliza solo actividades anteriores. El ajuste experimental no modifica las referencias guardadas.</p>
+      ${[['General',validation.global],...Object.entries(validation.terrain)].map(([k,v])=>`<p class="hint"><b>${esc(k)}</b> · ${v.n} muestras · ${v.evaluated?`${v.evaluated} pruebas · error mediano ${Math.round(v.before*100)} % → ${Math.round(v.after*100)} % · ${v.validated?'mejora observada':'sin mejora'}`:'faltan muestras (mínimo 4)'}</p>`).join('')}
       </section><section class="an-card"><h3>Valorar esta salida</h3>
       <label class="check"><input type="checkbox" id="an-comparable" ${comparable?'checked':''}> Misma bici, ritmo y condiciones comparables</label><label class="check"><input type="checkbox" id="an-group" ${group?'checked':''}> Actividad en grupo</label>
       <p class="hint">${reason||'Factor previsto tras registrar · '+next.factor.toFixed(3)}</p>

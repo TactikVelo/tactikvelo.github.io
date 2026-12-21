@@ -1,5 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
+import { precisionStudy, precisionColors, precisionCalibration } from './precision-engine.js';
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
 import { scheduleFuel } from './work-fuel.js';
 import { strategyFor, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
@@ -23,7 +24,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v67';
+const APP_VERSION = 'v68';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1949,11 +1950,11 @@ function renderPlan() {
   main.innerHTML = `
     <div id="top"></div>
     <details class="sec" id="sec-resumen" data-sec="resumen" ${isOpen('resumen', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">01</span><span class="sect"><b>Salida</b><small><span class="when-open">Hora, viento, temperatura, lluvia, luz y puertos</span><span class="when-closed" id="s1sum"></span></small></span><span class="ver">${verTxt('resumen', true)}</span></summary><div id="s1"></div></details>
-    <details class="sec" id="sec-mapa" data-sec="mapa" ${isOpen('mapa', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">02</span><span class="sect"><b>Mapa, perfil y subidas</b><small><span class="when-open">Colorea por viento, temperatura o firme</span><span class="when-closed" id="s2sum"></span></small></span><span class="ver">${verTxt('mapa', true)}</span></summary>
+    <details class="sec" id="sec-mapa" data-sec="mapa" ${isOpen('mapa', true) ? 'open' : ''}><summary class="sechead"><span class="stepb">02</span><span class="sect"><b>Mapa, perfil y subidas</b><small><span class="when-open">Colorea por viento, temperatura, firme o precisión</span><span class="when-closed" id="s2sum"></span></small></span><span class="ver">${verTxt('mapa', true)}</span></summary>
     <details class="card2 sub fsub" id="mapcard" data-sec="submapa" ${isOpen('submapa', true) ? 'open' : ''}>
       <summary class="subhead"><h3>El mapa<small class="fsum" id="mapsum"></small></h3><span class="ver">${verTxt('submapa', true)}</span></summary>
       <div class="subbody">
-      <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['track', 'Track'], ['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
+      <div class="colorby"><span class="lbl">Colorear por</span><div class="seg" id="modes">${[['track', 'Track'], ['viento', 'Viento'], ['rachas', 'Rachas'], ['temp', 'Temp.'], ['superficie', 'Firme'], ['precision', 'Precisión']].map(([k, l]) => `<button data-mode="${k}">${l}</button>`).join('')}</div></div>
       <div id="legend" class="legend"></div>
       <p class="hint" id="surfstatus"></p>
       <div class="chiprow seg mini chips" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
@@ -2370,6 +2371,7 @@ function renderTop() {
       ${gridRuta}
       ${workSummary()}
       ${workDetails()}
+      ${precisionHtml()}
       <details class="fact"><summary><b>¿Cómo se calculan los kJ?</b></summary>
         <p>En Planner estimamos la potencia y el tiempo de cada tramo según tu ritmo, el perfil, el firme y el viento disponible. En el Garmin, el potenciómetro mide lo que pedaleas. Un minuto a 300 W suma 18 kJ.</p>
         <p>El pulso te ayuda a interpretar el esfuerzo. En una bajada a 0 W puede seguir alto mientras los kJ se mantienen. Si se pierde la señal de potencia, se muestra el trabajo parcial.</p>
@@ -2566,11 +2568,13 @@ function headShare() {
 const sw = (c, l) => `<span><i style="background:${c}"></i>${l}</span>`;
 function renderLegend() {
   const el = document.getElementById('legend');
-  const ms = document.getElementById('mapsum'); if (ms) ms.textContent = ({ track: 'Track', viento: 'Viento', rachas: 'Rachas', temp: 'Temperatura', superficie: 'Firme' })[S.mode] || 'Viento';
+  const ms = document.getElementById('mapsum'); if (ms) ms.textContent = ({ track: 'Track', viento: 'Viento', rachas: 'Rachas', temp: 'Temperatura', superficie: 'Firme', precision: 'Precisión' })[S.mode] || 'Viento';
   const p = pal();
   const arrows = () => (S.mapArrows ? `<b>Flechas</b>${sw(p.cara, 'De cara')}${sw(p.lateral, 'Lateral')}${sw(p.poco, 'Poco')}${sw(p.favor, 'A favor')}` : '');
   if (S.mode === 'track') {
     el.innerHTML = `<b>Track</b>${sw('#D2FF00', 'Tu ruta')}${arrows()}`;
+  } else if (S.mode === 'precision') {
+    el.innerHTML = '<b>Calidad de datos</b>'+Object.entries(precisionColors).map(([k,c])=>sw(c,k)).join('');
   } else if (S.mode === 'superficie') {
     el.innerHTML = `<b>Track</b>${['carretera', 'pista', 'sendero', ''].map((k) => sw(surfColor(k), SURF[k])).join('')}`;
   } else if (S.mode === 'temp') {
@@ -2611,6 +2615,11 @@ function drawMap() {
   if (S.mode === 'track') {
     // una sola línea en volt con carcasa marino y flechitas de sentido
     L.polyline(P.map((p) => [p.lat, p.lon]), { color: '#D2FF00', weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapLayer);
+  } else if (S.mode === 'precision') {
+    for (const q of precisionFor()?.sectors||[]) {
+      const a=R.pointAt(P,q.a),b=R.pointAt(P,q.b);
+      L.polyline([[a.lat,a.lon],...P.slice(R.indexAt(P,q.a),R.indexAt(P,q.b)).map(p=>[p.lat,p.lon]),[b.lat,b.lon]],{color:precisionColors[q.level],weight:6,opacity:.95,interactive:false}).addTo(mapLayer);
+    }
   } else if (S.mode === 'superficie' && S.surf) {
     // por firme: tramos de carretera, pista y sendero; lo que aún no se sabe, en gris claro
     const segs = surfSegs(), known = segs.length ? segs[segs.length - 1].d1 : 0;
@@ -2772,7 +2781,10 @@ function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = P
     }
   }
   let strip = '';
-  if (S.mode === 'superficie') {
+  if (S.mode === 'precision') {
+    for (const q of precisionFor()?.sectors||[]) if(q.b>d0&&q.a<d1) strip += `<rect x="${x(Math.max(q.a,d0))}" y="${base+22}" width="${x(Math.min(q.b,d1))-x(Math.max(q.a,d0))+.5}" height="6" fill="${precisionColors[q.level]}"/>`;
+    strip += `<text x="${L0-5}" y="${base+28}" text-anchor="end" class="sl">Datos</text>`;
+  } else if (S.mode === 'superficie') {
     for (const g of surfSegs()) if (g.d1 > d0 && g.d0 < d1) strip += `<rect x="${x(Math.max(g.d0, d0))}" y="${base + 22}" width="${x(Math.min(g.d1, d1)) - x(Math.max(g.d0, d0)) + .5}" height="6" fill="${surfColor(g.cls)}"/>`;
     strip += `<text x="${L0 - 5}" y="${base + 28}" text-anchor="end" class="sl">Firme</text>`;
   } else if (S.along) {
@@ -2835,7 +2847,7 @@ function renderProfile() {
     ${S.profColor === 'pendiente'
       ? '<div class="legend"><b>Pendiente</b><span><i style="background:var(--g1)"></i>&lt; 3 % y bajadas</span><span><i style="background:var(--g2)"></i>3-6 %</span><span><i style="background:var(--g3)"></i>6-9 %</span><span><i style="background:var(--g4)"></i>9-12 %</span><span><i style="background:var(--g5)"></i>&gt; 12 %</span></div>'
       : catLegend()}
-    ${S.mode === 'superficie' ? `<div class="legend"><b>Franja (igual que el mapa): firme</b>${['carretera', 'pista', 'sendero', ''].map((k) => sw(surfColor(k), SURF[k])).join('')}</div>`
+    ${S.mode === 'precision' ? `<div class="legend"><b>Franja: calidad de datos</b>${Object.entries(precisionColors).map(([k,c])=>sw(c,k)).join('')}</div>` : S.mode === 'superficie' ? `<div class="legend"><b>Franja (igual que el mapa): firme</b>${['carretera', 'pista', 'sendero', ''].map((k) => sw(surfColor(k), SURF[k])).join('')}</div>`
       : S.mode === 'temp' || S.mode === 'rachas' ? `<div class="legend"><b>Franja (igual que el mapa): ${S.mode === 'temp' ? 'temperatura' : 'rachas'}</b></div>`
       : S.mode === 'track' ? `<div class="legend"><b>Franja: viento</b>${sw(pal().cara, 'De cara')}${sw(pal().lateral, 'Lateral')}${sw(pal().poco, 'Poco viento')}${sw(pal().favor, 'Favorable')}</div>`
       : `<div class="legend"><b>Franja (igual que el mapa): viento</b>${sw(pal().cara, 'De cara')}${sw(pal().lateral, 'Lateral')}${sw(pal().poco, 'Poco viento')}${sw(pal().favor, 'Favorable')}</div>`}`;
@@ -3769,6 +3781,45 @@ function workSummary() {
 function workDetails() {
   return workPlanHtml({points:S.track.points,tl:S.tl,slow:S.tlSlow,pace:S.pace,climbs:S.climbs,config:workConfig(),open:isOpen('work-plan'),
     options:{...envFor(S.start),surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain}});
+}
+// El estudio de precisión no cambia el horario fijado, las tomas ni los códigos.
+let precisionMemo=null, precisionA=null;
+function precisionFor(){
+  if(!S.tl||!S.track)return null;
+  const confirmed=paceQ().allOk;
+  const key=[S.tl,S.tlSlow,S.surf,S.along,S.wxStale,confirmed];
+  if(precisionMemo?.key.every((v,i)=>v===key[i]))return precisionMemo.value;
+  const bp=R.BIKE_PROFILES[S.pace.profile]||R.BIKE_PROFILES.road_endurance;
+  const value=precisionStudy({points:S.track.points,tl:S.tl,slow:S.tlSlow,surfaces:surfSegs(),weather:S.along||[],hasEle:S.track.hasEle,noise:S.track.quality?.noise||0,stale:!!S.wxStale,confirmed,
+    calibration:precisionCalibration(timeRows(),R.timeCalibrationKey(S.pace)),activeCalibration:timeCal(),physics:{mass:S.pace.rider+S.pace.bike,cda:bp.cda,crr:bp.crr}});
+  precisionMemo={key,value};return value;
+}
+function precisionRouteKey(){const points=S.track.points;return JSON.stringify([S.id,S.reversed,S.range,points.length,points[0].lat,points[0].lon,points.at(-1).lat,points.at(-1).lon,S.track.distance]);}
+function precisionHtml(){
+  const p=precisionFor();if(!p)return '';
+  const count=p.sectors.reduce((a,q)=>(a[q.level]=(a[q.level]||0)+1,a),{});
+  const formatK=n=>n==null?'—':int(n)+' kJ';
+  const row=(name,total,work)=>`<tr><th scope="row">${name}</th><td class="num">${total==null?'—':dur(total)}</td><td class="num">${formatK(work)}</td></tr>`;
+  const c=p.calibration.global;
+  const routeKey=precisionRouteKey();
+  const frozen=precisionA?.key===routeKey?precisionA:null;
+  return `<details class="fact precision-panel" data-sec="precision-engine" ${isOpen('precision-engine')?'open':''}>
+    <summary><b>Precisión y comparar escenarios</b><span class="s1-value">${int(p.highCoverage*100)} % datos de calidad alta</span></summary>
+    <div class="precision-body">
+      <table class="precision-table"><thead><tr><th>Referencia</th><th>Tiempo</th><th>Trabajo previsto</th></tr></thead><tbody>
+      ${row('Central',p.central,p.work)}${row('Conservadora',p.slow,p.slowWork)}${row('Motor 2.0 · prueba',p.refined,null)}${frozen?row('Plan A fijado',frozen.total,frozen.work):''}
+      </tbody></table>
+      <div class="row"><button class="btn small" data-act="precision-pin">Fijar plan A</button>${frozen?'<button class="btn small" data-act="precision-unpin">Quitar comparación</button>':''}</div>
+      ${frozen?`<p class="hint">Cambio del plan actual respecto a A: <b class="num">${analyticsDelta(p.central-frozen.total)}</b>. A permanece en esta sesión; no sobrescribe la ruta.</p>`:''}
+      <p class="hint">Horquilla orientativa: <b class="num">${dur(p.lower)} – ${dur(p.upper)}</b>. No es un intervalo estadístico ni cambia el plan guardado.</p>
+      ${p.physics?`<p class="hint">Sensibilidad física en asfalto confirmado: ${dur(p.physics.ms)} analizados, de los que ${dur(p.physics.passive)} no requieren empuje en el modelo. Trabajo mecánico estimado en esa parte: ${formatK(p.physics.work)}. No extrapolado al resto.</p>`:''}
+      ${p.windMs>0?'<p class="hint">Sensibilidad al viento lateral en asfalto: +'+dur(p.windMs)+'.</p>':''}
+      ${p.work!=null && p.slowWork!=null?`<p class="hint">El trabajo del escenario lento supone su potencia prevista durante el tiempo adicional. Parte de esa diferencia puede corresponder a incertidumbre del terreno; no se considera trabajo medido.</p>`:''}
+      <p class="hint">Validación histórica: ${c.validated?'ajuste experimental con mejora observada en '+c.evaluated+' pruebas cronológicas':c.n<4?'faltan actividades comparables (mínimo 4)':'sin mejora en las pruebas; se conserva el ajuste actual'}.</p>
+      <div class="legend">${Object.entries(precisionColors).map(([k,color])=>sw(color,k+' · '+(count[k]||0)+' tramos')).join('')}</div>
+      <button class="btn small" data-act="precision-map">Ver mapa de precisión</button>
+      <details><summary>Tramos con incertidumbre</summary><ul class="precision-sectors">${p.sectors.filter(q=>q.level!=='alta').slice(0,20).map(q=>`<li><b>km ${km(q.a)}–${km(q.b)}</b> · ${esc(q.reasons.join(' · '))}</li>`).join('')||'<li>Sin incidencias de calidad detectadas.</li>'}</ul></details>
+    </div></details>`;
 }
 function mealSummary() {
   const c=workConfig(), result=foodSchedule();
@@ -6210,6 +6261,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'analytics-report') analyticsUi?.openReport(b.dataset.id);
   else if (act === 'analytics-open') analyticsUi?.open();
   else if (act === 'analytics-save') analyticsSavePicker();
+  else if (act === 'precision-pin') { const p=precisionFor();if(p){precisionA={key:precisionRouteKey(),total:p.central,work:p.work};S.open['precision-engine']=true;renderTop();} }
+  else if (act === 'precision-unpin') { precisionA=null;S.open['precision-engine']=true;renderTop(); }
+  else if (act === 'precision-map') { S.mode='precision'; openProfile(); update(); document.getElementById('mapcard')?.scrollIntoView({block:'start'}); }
   else if (act === 'analytics-save-mode') { try{const p=analyticsPlan(b.dataset.mode); if(await keepAnalyticsPlan(p.mode,p.source,null,p)){toast('Referencia guardada');analyticsUi.open(p.id);}}catch(e){toast(e.message,true);} }
   else if (act === 'analytics-legacy') { try{await analyticsUi?.legacy(analyticsPlan('central','reconstruido'));}catch(e){toast(e.message,true);} }
   else if (act === 'hub-new') { dialog.close(); document.getElementById('file')?.click(); }
