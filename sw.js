@@ -1,7 +1,7 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
 // Solo toca archivos de este mismo origen; no guarda mapas, previsión ni datos de OpenStreetMap.
 // Sube el número de CACHE junto a APP_VERSION en app.js en cada nueva versión.
-const CACHE = 'tv-v64';
+const CACHE = 'tv-v65';
 const PRECACHE = [
   'work-settings.js', 'work-plan.js', 'work-fuel.js', 'css/work-settings.css', 'css/work-plan.css',
   './', 'index.html', 'app.js', 'logic.js', 'fit.js', 'race-plan.js', 'race-simulator.js', 'race-event.js', 'race-mobile.js', 'lib/edge850-v50.js', 'lib/mtb-map.js', 'lib/edge850-fonts.js', 'display-studio.js', 'garmin-transfer.js', 'analytics.js', 'analytics-ui.js', 'analytics-chart.js', 'analytics-map.js', 'analytics-report.js', 'analytics-store.js', 'cloud-sync.js', 'lib/track.js', 'card.js', 'share-card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',

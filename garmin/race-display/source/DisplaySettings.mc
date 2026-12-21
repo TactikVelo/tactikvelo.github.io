@@ -31,6 +31,20 @@ class WorkPlan {
 // TD1 y TD2 usan W para agua. TD3 separa bebida (D) y recarga (R).
 class DisplaySettings {
     var work as WorkPlan?;
+    var layout as Number = 0;
+    var climbRanges as Array<Number> = [];
+    function activeClimb(d as Float) as Number {
+        if(layout<2){return -1;}
+        for(var i=0;i<climbRanges.size();i+=2){
+            if(d>=climbRanges[i] && d<climbRanges[i+1]){return i;}
+        }
+        return -1;
+    }
+    function nextTop(d as Float) as Number? {
+        for(var i=1;i<climbRanges.size();i+=2){if(climbRanges[i]>d){return climbRanges[i];}}
+        for(var j=0;j<summits.size();j++){if(summits[j]>d){return summits[j];}}
+        return null;
+    }
     var mapFields as Array<Number> = [0,1,2];
     var fields as Array<Number> = [0,0];
     var dark as Boolean = true;
@@ -69,6 +83,19 @@ class DisplaySettings {
             if(band[0]>7 || band[1]>7 || band[2]>7 || band[0]==band[1] ||
                band[1]==band[2] || band[0]==band[2]){return false;}
             start+=4;
+        }
+        var view=0, ranges=[] as Array<Number>;
+        if(start<end && chars[start]==31){
+            if(td3 || start+4>end){return false;}
+            view=chars[start+1];var count=value(chars,start+2,2);
+            start+=4;
+            if(view<1 || view>3 || count>40 || start+8*count>end){return false;}
+            var lastTop=0;
+            for(var k=0;k<count;k++){
+                var foot=value(chars,start,4),top=value(chars,start+4,4);
+                if(foot<lastTop || top<=foot || top>route.distance){return false;}
+                ranges.add(foot);ranges.add(top);lastTop=top;start+=8;
+            }
         }
         var strategy=null as WorkPlan?;
         if(start<end && chars[start]==20){
@@ -135,7 +162,7 @@ class DisplaySettings {
             else{return false;}
             decoded.add([typ,d]);last=d;
         }
-        work=strategy;mapFields=band;splitWater=td3;
+        layout=view;climbRanges=ranges;work=strategy;mapFields=band;splitWater=td3;
         fields=[chars[6],chars[7]];dark=chars[8]==13;profile=p;cues=decoded;ascent=asc;knots=positions;summits=tops;
         return true;
     }

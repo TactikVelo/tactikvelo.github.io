@@ -77,6 +77,17 @@ try{
       if(process.env.STUDIO_SCREENSHOTS)await screen.screenshot({path:process.env.STUDIO_SCREENSHOTS+'/total-'+width+'-'+i+'.png'});
       await slots.nth(i).selectOption(String(initial[i]));
     }
+    await panel.locator('#studio-layout').selectOption('kj');
+    let view=decodeDisplay(await field.inputValue(),plan);
+    assert.equal(view.view.layout,'kj');
+    await panel.locator('#studio-screens canvas[aria-label*="RACE kJ"]').waitFor({timeout:5000});
+    await panel.locator('#studio-autoclimb').check();
+    view=decodeDisplay(await field.inputValue(),plan);
+    assert.equal(view.view.autoClimb,true);
+    if(view.view.climbs.length)await panel.locator('#studio-screens canvas[aria-label*="SUBIDA AUTOMATICA"]').waitFor({timeout:5000});
+    await panel.locator('#studio-autoclimb').uncheck();
+    await panel.locator('#studio-layout').selectOption('original');
+    assert.equal(decodeDisplay(await field.inputValue(),plan).view,undefined);
     await panel.locator('[data-map-field="0"]').selectOption('3');
     assert.deepEqual(decodeDisplay(await field.inputValue(),plan).mapFields,[3,1,0]);
     await panel.locator('[data-act="studio-classic"]').click();

@@ -128,9 +128,23 @@ test('El validador de Garmin y la web coinciden en K1 con y sin terreno',{skip:s
     writeFileSync(b,code);
     return spawnSync('python3',[cli,'--code',a,'--display',b,'--check-only'],{encoding:'utf8'});
   };
-  for(const code of [td1,td2,encodeDisplay(plan,{},profile,marks,{...work,mode:'time'}),encodeDisplay(plan,{},[],water(157),{...work,mode:'off',count:0})]){
+  for(const code of [td1,td2,encodeTerrainDisplay(plan,{...prefs,layout:"kj",autoClimb:true},profile,marks,terrain,work,[{start:500,end:1500}]),encodeDisplay(plan,{},profile,marks,{...work,mode:'time'}),encodeDisplay(plan,{},[],water(157),{...work,mode:'off',count:0})]){
     const result=validate(code);
     assert.equal(result.status,0,result.stderr);
   }
   for(const code of [corrupt(2,'0'),corrupt(43,'0001')])assert.equal(validate(code).status,2);
+});
+
+test('v54: diseño y subidas opcionales con códigos anteriores intactos',()=>{
+  const ranges=[{start:500,end:1500},{start:3000,end:5000}];
+  const code=encodeDisplay(plan,{layout:'kj',autoClimb:true,fields:[8,3]},[],[],null,ranges);
+  assert.equal(code,'TD1X7783D0V30200DW015O02BC03UWV2R');
+  assert.deepEqual(decodeDisplay(code,plan).view,{layout:'kj',autoClimb:true,climbs:ranges});
+  const combined=encodeTerrainDisplay(plan,{...prefs,layout:'kj',autoClimb:true},profile,marks,terrain,work,ranges);
+  const decoded=decodeDisplay(combined,plan);
+  assert.equal(decoded.view.layout,'kj');assert.deepEqual(decoded.view.climbs,ranges);
+  assert.deepEqual(decoded.work,work);
+  assert.equal(encodeDisplay(plan,prefs,[],marks,work),td1);
+  assert.throws(()=>decodeDisplay(checked(code.slice(0,-3).replace('V3','V9')),plan));
+  assert.throws(()=>encodeDisplay(plan,{layout:'kj'},[],[],work,[{start:0,end:2000},{start:500,end:3000}]));
 });

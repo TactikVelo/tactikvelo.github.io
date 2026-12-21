@@ -17,9 +17,9 @@ const profile = Array.from({length:24},(_,i)=>Math.min(30,i*5));
 function fixture(mode='kj', device=true) {
   const strategy = {enabled:true,mode,firstKj:180,everyKj:50,firstMin:12,everyMin:11,
     backupMin:20,budget:410,reserve:0,live:device};
-  const prefs = {fields:[0,0], mapFields:[0,1,3],theme:'light'};
+  const prefs = {fields:[0,0], mapFields:[0,1,3],theme:'light',...(device?{layout:'kj'}:{})};
   const displayCode = encodeTerrainDisplay(plan,prefs,profile,[{type:'F',d:3000},{type:'W',d:9000}],
-    terrain,device ? {...strategy,count:3,samples:work.samples} : null);
+    terrain,device ? {...strategy,count:3,samples:work.samples} : null,[{start:0,end:3000}]);
   const stops = points.slice(1,-1).map(({d})=>({d,kind:'stop'}));
   return {name:'Trabajo variable',planCode:plan.code,displayCode,
     navigation:{points,turns:[{dir:'IZQ',d:3800}]},
@@ -83,7 +83,7 @@ try {
     assert.equal(await txt('kj'),'168');
     assert.equal(await txt('delta'),'0');
     assert.equal(await txt('projection'),'390');
-    assert.match(await label(),/168 kJ.*0 VS. PLAN.*COMIDA EN.*12 kJ.*AGUA/);
+    assert.match(await label(),/VS. PLAN kJ 0.*TOTAL kJ 168.*COMIDA EN.*12 kJ.*AGUA/);
     await el('alert').click();
     assert.equal(await now(),810);
     assert.match(await label(),/COMIDA 1\/3 AHORA.*IZQUIERDA/);
@@ -127,7 +127,7 @@ try {
     await seek(400);
     assert.equal(await txt('kj'),'—');
     assert.equal(await txt('delta'),'—');
-    assert.match(await label(),/-- kJ.*-- VS. PLAN.*COMIDA RELOJ/);
+    assert.match(await label(),/VS. PLAN kJ --.*kJ PARC. --.*COMIDA RELOJ/);
     await el('alert').click();
     assert.equal(await now(),780,'El reloj sin sensor excluye la parada');
     await effort('gap');
