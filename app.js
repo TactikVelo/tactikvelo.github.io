@@ -2,7 +2,8 @@
 import * as R from './logic.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
-import { scheduleFuel } from './work-fuel.js';
+import { scheduleFuel, effectiveWorkConfig } from './work-fuel.js';
+import { hydrationReminders, portionTag, portionName } from './hydration-reminders.js';
 import { strategyFor, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
 import { savedRace, storeRace, createRace, removeRace, courseStops } from './race-event.js';
 import { openRaceMobile } from './race-mobile.js';
@@ -24,7 +25,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v76';
+const APP_VERSION = 'v78';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1173,13 +1174,13 @@ let raceLoad=0, raceWriteError='';
 function eventWork(tl) {
   const work=routeWork(tl), c=workConfig();
   const schedule=S.feeding?foodSchedule(tl):null;
-  const strategy={...c,enabled:!!schedule?.dynamic,mode:schedule?.dynamic?schedule.mode:c.mode};
+  const strategy={...effectiveWorkConfig(c),selectedMode:c.mode,enabled:!!schedule?.dynamic,mode:schedule?.dynamic?schedule.mode:effectiveWorkConfig(c).mode};
   const lastClimb=S.climbs.at(-1), last=lastClimb?{start:lastClimb.start,end:lastClimb.end}:null;
   const protection=work && last ? c.reserve || workAt(work,last.end)-workAt(work,last.start) : 0;
   const meals=(schedule?.tomas||[]).filter(f=>f.items.some(it=>it.food?.kind!=='bebida')).map(f=>({
     d:f.d,ms:f.ms,kj:workAt(work,f.d),label:tomaLabel(f)
   }));
-  return {work,strategy,last,protection,meals,foodCount:strategy.enabled?schedule.count:0,
+  return {work,strategy,last,protection,meals,drinkReminders:drinkRemindersFor(tl,schedule,c),foodCount:strategy.enabled?schedule.count:0,
     timingNotice:c.enabled&&schedule?schedule.reason:''};
 }
 function eventRoute(snap) {
@@ -4128,14 +4129,16 @@ function workSettings({fromTactic=false}={}) {
     toast(ok?'Estrategia actualizada en Planner. Las versiones fijadas se conservan.':'Aplicada a la ruta. No se pudo guardar la preferencia.',!ok);
     if(fromTactic) { dialog.innerHTML=tacticInfoHtml(); dialog.showModal(); }
   }, config=>{
-    if (!config.enabled || !base.length) return '';
+    const drinks=drinkRemindersFor((!planContext&&S.tlSlow)||S.tl,null,config);
+    const liquid=config.drinkPortion?drinks.length+' recordatorios de bebida previstos.':'';
+    if (!config.enabled || !base.length) return liquid;
     const scenario=(label,tl)=>{
       const result=foodSchedule(tl,config,base);
       if(!result.dynamic) return label+' · '+result.reason;
       const first=result.tomas[0];
       return `${label} · ${result.count} tomas. Primera en el km ${km(first.d)} a los ${Math.round(first.ms/60000)} min${workLabel(routeWork(tl),first.d)}. ${result.reason}`;
     };
-    return [scenario('Central',S.tl),S.tlSlow?scenario('Conservador',S.tlSlow):''].filter(Boolean).join('\n');
+    return [scenario('Central',S.tl),S.tlSlow?scenario('Conservador',S.tlSlow):'',liquid].filter(Boolean).join('\n');
   });
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
@@ -4248,13 +4251,16 @@ function precisionHtml(){
 }
 function mealSummary() {
   const c=workConfig(), result=foodSchedule();
-  const text=(result.dynamic?cadenceText({...c, mode:result.mode}):'Horario del plan')+(S.tlSlow?' · Referencia conservadora':' · Referencia central');
+  const reminders=drinkRemindersFor((!planContext&&S.tlSlow)||S.tl,result,c);
+  const text=(result.dynamic?cadenceText(c):'Horario del plan')+(S.tlSlow?' · Referencia conservadora':' · Referencia central');
   const first=result.tomas[0];
   return `<details class="planner-detail" data-sec="meal-alerts" ${isOpen('meal-alerts') ? 'open' : ''}>
-    <summary><b>Avisos de comida</b><small class="planner-note">${first ? 'Primera toma a las '+hm(S.start+first.ms) : 'Sin tomas previstas'}</small><span>Detalles</span></summary>
-    <div class="work-controls"><p>${esc(text)}</p>
+    <summary><b>Estrategia nutricional</b><small class="planner-note">${c.enabled?c.mode==='adaptive'?'Adaptativa':c.mode==='kj'?'Por kJ':'Por tiempo':'Horario del plan'} · ${reminders.length} avisos de bebida</small><span>Detalles</span></summary>
+    <div class="work-controls"><p>${esc(text)}</p><p class="hint">Avisos sin pulsaciones. La comida y la bebida del plan son previsiones.</p>
       ${c.enabled && result.reason ? `<p role="status">${esc(result.reason)}</p>` : ''}
-      <button class="btn small" type="button" data-act="work-settings">Por kJ o tiempo</button>
+      <p>${first?'Primera comida prevista · '+hm(S.start+first.ms):'Sin tomas previstas'}${c.drinkPortion?' · '+reminders.length+' recordatorios de '+portionName(c.drinkPortion):''}</p>
+      ${reminders.length?'<details><summary>Ver avisos de bebida</summary><ul>'+reminders.map(q=>'<li>Km '+km(q.d)+' · '+hm(S.start+q.ms)+' · '+esc(q.label)+'</li>').join('')+'</ul></details>':''}
+      <button class="btn small" type="button" data-act="work-settings">Elegir modalidad y avisos</button>
     </div></details>`;
 }
 // Generar una sola cesta según la previsión de avituallamiento. Para preparar
@@ -4266,6 +4272,16 @@ function foodSchedule(tl=null,settings=workConfig(),tomas=withPlan(feedingPlan))
   const timeline=tl||(!planContext&&S.tlSlow)||S.tl;
   const result=scheduleFuel({points:S.track.points,tl:timeline,tomas,config,terrain:S.pace.terrain});
   return result.dynamic?result:{...result,tomas:result.tomas.map(f=>({...f,ms:R.timeAt(S.track.points,timeline.t,f.d)}))};
+}
+function drinkRemindersFor(tl=S.tl, schedule=null, config=workConfig()) {
+  if(!S.feeding||!config.drinkPortion||!tl)return [];
+  const calculate=()=>{
+    const food=schedule||foodSchedule(tl,config);
+    const water=[...usedWaterNow(),...picksNow()].map(q=>({...q,ms:R.timeAt(S.track.points,tl.t,q.d)}));
+    return hydrationReminders({points:S.track.points,tl,legs:drinkObjPlan().legs,
+      portion:config.drinkPortion,meals:food.tomas,water,terrain:S.pace.terrain});
+  };
+  return tl===S.tl?calculate():withTimeline(tl,S.etas,S.along,calculate);
 }
 function feeding() { return foodSchedule().tomas; }
 function feedingPlan() {
@@ -4778,7 +4794,7 @@ function fuelHtmlPlan(tomas) {
 
     ${hourHtml}
     ${repartoFA}
-    ${workConfig().enabled?'<p class="hint">El reparto base define el inventario. Los avisos por kJ o minutos ajustan las horas cuando caben todas las tomas.</p>':''}
+    ${workConfig().enabled?'<p class="hint">El reparto base define el inventario. La modalidad elegida ajusta los avisos conservando las cantidades configuradas.</p>':''}
     ${hpUse ? '<p class="hint">Con tu hora tipo no se usa el reparto automático.</p>' : `    <div class="seg narrow"><button data-feedmode="smart" class="${S.feedMode === 'smart' ? 'on' : ''}">Inteligente</button><button data-feedmode="manual" class="${S.feedMode === 'manual' ? 'on' : ''}">Cada X min</button></div>
     <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`}
     ${hpUse ? '' : `<details class="more"><summary>Cómo se prepara el inventario</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.feedMode === 'smart' && S.fuelCad ? S.fuelCad : S.every} minutos${S.feedMode === 'smart' ? (S.fuelCad && S.fuelCad !== S.every ? ` (ajustado a lo que llevas, para repartir unidades enteras; tú tienes puesto ${S.every})` : '') + '. Cada toma va donde mejor sienta: rodando en llano o en una bajada suave, y unos 5 a 30 minutos antes de un puerto largo, para llegar con energía. Se mueve (hasta unos 20 minutos) para no caer en una bajada rápida ni en una rampa dura, y los huecos quedan parejos' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; si marcas pastillas de sales, las reparte para llegar a tu objetivo de sodio (o, sin objetivo, una cada hora con calor y cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>`}
@@ -5042,7 +5058,7 @@ function exportWalls() {
   return [...wr.rows, ...wr.inner.values()].sort((x, y) => x.d - y.d);
 }
 /** Los avisos del .gpx y del .fit: cada uno con su coordenada, su km (`d`) y su icono de Garmin (`ty`). */
-function exportData(schedule=null, omitMeals=false, timeline=S.tl) {
+function exportData(schedule=null, omitMeals=false, timeline=S.tl, omitDrink=false) {
   const exportAt=d=>S.start+R.timeAt(S.track.points,timeline.t,d);
   const name = S.exp.name.trim() || S.name.slice(0, 15).trim() || 'Ruta';
   const P = S.track.points, wps = [], usedF = usedFountains();
@@ -5060,6 +5076,10 @@ function exportData(schedule=null, omitMeals=false, timeline=S.tl) {
       const desc = `${hm(schedule?.dynamic ? S.start+f.ms : exportAt(f.d))} · ${f.items.map((it) => `${it.n > 1 ? `${it.n}x ` : ''}${it.food?.name || ''}`).join(' + ')} · ${Math.round(f.grams)} g`.replace(/·/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
       wps.push({ lat: p.lat, lon: p.lon, d: f.d, ty: onlyDrink ? 'water' : 'food', name: tomaLabel(f), desc, sym: onlyDrink ? 'Drinking Water' : 'Food' });
     });
+    for(const q of omitDrink?[]:drinkRemindersFor(timeline,schedule)){
+      const p=pt(q.d);
+      wps.push({lat:p.lat,lon:p.lon,d:q.d,ty:'water',name:q.portion===1?'Beber 1/4':'Beber 1/2',desc:q.label+' (previsto)',sym:'Drinking Water'});
+    }
     for (const x of picksNow()) { const p = pt(x.d); wps.push({ lat: p.lat, lon: p.lon, d: x.d, ty: 'water', name: 'Coger bidón', desc: hm(exportAt(x.d)), sym: 'Drinking Water' }); }
     // un relleno en una fuente ya sale como esa fuente (más abajo): un solo aviso por sitio
     const usedD = S.exp.fuentes ? usedF.map((u) => u.f.d) : [];
@@ -5081,7 +5101,7 @@ function exportGPX() {
 function exportFIT(mode = fitMode(), raceId = null, work = null) {
   const timeline=requireTimeline(mode);
   const meals=S.feeding ? foodSchedule(timeline) : null;
-  const { name, wps, base } = exportData(meals, !!(raceId && work?.count),timeline);
+  const { name, wps, base } = exportData(meals, !!(raceId && work?.count),timeline,!!(raceId&&workConfig().drinkDisplay));
   // El piloto conserva el trazado completo para que la simplificación geométrica no descarte cambios de ritmo.
   const {cps, turns, omitted} = plannerCoursePoints(wps, S.track.distance, raceId);
   const schedule = fitPlanSchedule(S.track.points, timeline, S.tlSlow, mode==='precision'?'central':mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
@@ -5105,7 +5125,8 @@ function analyticsPlan(mode='central',source='guardado',raceId=null) {
   const head=valid.length?valid.reduce((sum,w)=>sum+Math.max(0,w.rel.head),0)/valid.length:null;
   return freezePlan({routeId:S.id,name:S.name,start:S.start,mode,points:S.track.points,timeline:tl,baseline,pace:S.pace,surfaces:surfSegs(),hasEle:S.track.hasEle,
     stops:[...S.wps,...usedWaterNow().map(q=>({d:q.d,name:q.name||'Relleno'}))],
-    climbs:S.climbs.map(c=>({name:climbName(c)||'Subida '+climbNo(c),start:c.start,end:c.end})),raceId,source,head,calibrationModel});
+    climbs:S.climbs.map(c=>({name:climbName(c)||'Subida '+climbNo(c),start:c.start,end:c.end})),raceId,source,head,calibrationModel,
+    nutrition:S.feeding?{mode:workConfig().enabled?workConfig().mode:'off',meals:foodSchedule(tl).tomas.map(q=>({d:q.d,ms:q.ms})),drinks:drinkRemindersFor(tl).map(({d,ms,portion})=>({d,ms,portion}))}:null});
 }
 async function keepAnalyticsPlan(mode,source,raceId=null,snapshot=null) {
   if(!analyticsUi)return false;
@@ -5304,7 +5325,7 @@ function racePreviewHtml(plan, d, delta) {
   }).join(''):'';
 
   const metricValues=['','—','—','—','—',km(plan.distance-d),raceClock(ref.t+delta),raceClock(Math.max(0,plan.total-ref.t)),'—'];
-  const cues = ['F','W'].map(type=>nextDisplayCue(display.cues,type,d)).filter(Boolean);
+  const cues = ['F','Q','H','W'].map(type=>nextDisplayCue(display.cues,type,d)).filter(Boolean);
   const turn = raceSnapshot.fit.navigation?.turns.find(t=>t.d>=d && t.d-d<=200);
   const strip = turn ? `<div class="studio-turn"><span>${turnLabels[turn.dir]}</span><b>${distanceText(turn.d-d)}</b></div>` : '';
   const climb=display.view?.autoClimb?display.view.climbs.find(c=>d>=c.start&&d<c.end):null;
@@ -5341,7 +5362,7 @@ function racePreviewHtml(plan, d, delta) {
       <progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress>
     </div>
     <div class="race-metrics studio-extra">${displayPrefs.fields.map(id=>id&&id!==5?`<div><small>${displayFieldLabels[id]}</small><b>${metricValues[id]}</b></div>`:'').join('')}</div>
-    ${cues.length ? `<div class="race-metrics studio-nutrition">${cues.map(c=>`<div data-cue="${c.type}"><small>PRÓX. ${c.type==='F'?'COMIDA':'AGUA'}</small><b>${distanceText(c.d-d)}</b></div>`).join('')}</div>` : strip}
+    ${cues.length ? `<div class="race-metrics studio-nutrition">${cues.map(c=>`<div data-cue="${c.type}"><small>PRÓX. ${c.type==='F'?'COMIDA':c.type==='Q'?'BEBIDA 1/4':c.type==='H'?'BEBIDA 1/2':'AGUA'}</small><b>${distanceText(c.d-d)}</b></div>`).join('')}</div>` : strip}
     ${!cues.length && !turn && !elev.length ? `<div class="race-metrics studio-remaining"><div><small>TIEMPO RESTANTE</small><b>${raceClock(Math.max(0,plan.total-ref.t))}</b></div></div>` : ''}
     ${cues.length && turn ? strip : `<div class="race-next"><small>${next ? 'CONTROL' : 'META'} · <span>${next ? distanceText(gap) : 'FIN'}</span></small><b>PLAN ${raceClock(next?.t ?? plan.total)}</b></div>`}
   </div>`;
@@ -5355,9 +5376,10 @@ function currentDisplayData(plan){
   const last=S.climbs.at(-1);
   const added=curve && last ? Math.max(0,config.reserve-(workAt(curve,last.end)-workAt(curve,last.start))) : 0;
   const budget=config.budget || (added?Math.round(curve.total+added):0);
-  const work=curve?{...config,budget,mode:dynamic?schedule.mode:'off',count:dynamic?schedule.count:0,samples:curve.samples}:null;
+  const work=curve?{...effectiveWorkConfig(config),budget,mode:dynamic?schedule.mode:'off',count:dynamic?schedule.count:0,samples:curve.samples}:null;
   const cues=S.feeding?[
     ...(S.exp.tomas?schedule.tomas:[]).filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
+    ...(S.exp.tomas&&config.drinkDisplay?drinkRemindersFor(tl,schedule,config).map(q=>({type:portionTag(q.portion),d:q.d})):[]),
     ...usedWaterNow().map(q=>({type:'W',d:q.d})),
     ...picksNow().map(q=>({type:'W',d:q.d}))
   ]:[];
@@ -5396,7 +5418,7 @@ function studioCodeHtml(){
   const format=code.slice(0,3);
   const prefs=raceSnapshot.transfer.decoded;
   const ultra=prefs?.requiredVersion===55?('Código compacto para rutas largas: requiere Race Display v55. '+(prefs.positionResolution===1?'Posiciones al metro. ':'Paso de '+prefs.positionResolution+' m (error máximo '+prefs.positionResolution/2+' m). ')):'';
-  const notice=ultra+(prefs?.view?((prefs.requiredVersion===55?'':'Las vistas Race kJ y Subida requieren Race Display v54. ')+'Vuelve a copiar TD1/TD2.'+
+  const notice=(prefs?.requiredVersion===56?'Los avisos de fracciones en el campo requieren Race Display v56 compatible. Con v55 desactiva esa opción y regenera el FIT. ':'')+ultra+(prefs?.view?((prefs.requiredVersion>=55?'':'Las vistas Race kJ y Subida requieren Race Display v54. ')+'Vuelve a copiar TD1/TD2.'+
     (!prefs.work?' Sin curva de trabajo: solo podrás ver el total medido. Revisa el plan en Planner.':'')+
     (prefs.view.autoClimb&&!prefs.view.climbs.length?' No hay subidas detectadas en esta preparación. La pantalla seleccionada se mantiene.':'')):prefs?.work?'':prefs?.fields?.includes(8)
     ? 'El total de kJ en Race Original requiere Race Display v52.1. Si usas una versión anterior, elige otro campo.'

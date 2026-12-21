@@ -6,10 +6,17 @@ import { workAt, workCurve } from './work-plan.js';
 const MIN_KJ_SEC = 10 * 60;
 const positive = n => Number.isFinite(n) && n > 0;
 
+// El protocolo K1 ya admite trabajo y un límite temporal común. La modalidad
+// adaptativa usa también el intervalo habitual de tiempo como límite adicional.
+export function effectiveWorkConfig(config) {
+  return config?.mode==='adaptive'?{...config,mode:'kj',backupMin:Math.max(10,Math.min(config.backupMin,config.everyMin))}:config;
+}
+
 /** Un aviso, a partir del último atendido. index es el número de tomas ya
  * atendidas. Una laguna de potencia invalida sólo ese intervalo. 0 W sí vale. */
 export function nextFuelAlert({config, count, elapsedSec, kj, lastSec = 0, lastKj = 0,
   index = 0, partial = false, blocked = false}) {
+  config=effectiveWorkConfig(config);
   const mode = config?.enabled === false ? 'off' : config?.mode;
   const idle = {index, mode, due:false, remainingSec:null, remainingKj:null};
   if (mode !== 'kj' && mode !== 'time') return {...idle, mode:'off', reason:'off'};
@@ -63,6 +70,7 @@ function firstDue(from, end, alertAt) {
 /** Recoloca sólo las tomas automáticas. Si la ruta no admite la secuencia
  * completa, conserva el plan previo tal cual y explica el motivo. */
 export function scheduleFuel({points, tl, tomas = [], config, terrain = 'road'}) {
+  config=effectiveWorkConfig(config);
   const count = tomas.length;
   const keep = reason => ({tomas, count, reason, dynamic:false, mode:'off', backupCount:0, delayedCount:0});
   if (!config?.enabled || config.mode === 'off') return keep('Se conserva el horario del plan.');

@@ -456,7 +456,8 @@ class DeviceRaceView extends RaceView {
             }
             return;
         }
-        var at=studioInvalid?null:studio.nextCue(kind,d);
+        var portion=kind==26 || kind==17;
+        var at=studioInvalid?null:studio.nextCue(kind,!pre && portion?d-50:d);
         if(!pre && replay!=null && replay.cueNow(kind)){at=d.toNumber();}
         if(at==null){return;}
         var title=cueTitle(kind);
@@ -467,10 +468,11 @@ class DeviceRaceView extends RaceView {
             rect(dc,x-w/2,424,w,4,cueAccent(kind));
             startLabel(dc,x,446,title,glyph,color,color,w-6);
         }else{
-            var label=at>d && w>140?title+" EN":title;
-            named(dc,x,495,glyph,label,color);
+            var label=at>d && w>140 && !portion?title+" EN":title;
+            if(portion){caption(dc,x,495,label,color,w-12);}
+            else{named(dc,x,495,glyph,label,color);}
         }
-        if(!pre && at<=d){
+        if(!pre && at<=d+(portion?50:0)){
             centerText(dc,x,528,strong,"AQUI",ink);
         }else if(pre){
             var unit=at<1000?"m":"km";

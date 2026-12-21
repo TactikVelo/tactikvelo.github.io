@@ -17,6 +17,8 @@ class RaceReplay {
     var foodUntil as Number = -1;
     var waterUntil as Number = -1;
     var drinkUntil as Number = -1;
+    var quarterUntil as Number = -1;
+    var halfUntil as Number = -1;
     var refillUntil as Number = -1;
     var priorKj as Float = 0.0;
     var fractionJ as Float = 0.0;
@@ -92,7 +94,7 @@ class RaceReplay {
         if(target>duration){target=duration;}
         if(target<0){target=0;}
         if(target<second || target==0){
-            segment=0;second=0;cueIndex=0;foodUntil=-1;waterUntil=-1;
+            segment=0;second=0;cueIndex=0;foodUntil=-1;waterUntil=-1;quarterUntil=-1;halfUntil=-1;
             drinkUntil=-1;refillUntil=-1;priorKj=0.0;fractionJ=0.0;
             v.resetMeasures();
         }
@@ -151,6 +153,8 @@ class RaceReplay {
             var until=second+3*speed;
             if(kind==15 && !v.studio.liveFood()){foodUntil=until;}
             else if(kind==13){drinkUntil=until;}
+            else if(kind==26){quarterUntil=until;}
+            else if(kind==17){halfUntil=until;}
             else if(kind==27){refillUntil=until;}
             else if(kind==32){waterUntil=until;}
             cueIndex++;
@@ -161,6 +165,8 @@ class RaceReplay {
         if(second>=duration){return false;}
         if(kind==15){return second<foodUntil;}
         if(kind==13){return second<drinkUntil;}
+        if(kind==26){return second<quarterUntil;}
+        if(kind==17){return second<halfUntil;}
         if(kind==27){return second<refillUntil;}
         return kind==32 && second<waterUntil;
     }

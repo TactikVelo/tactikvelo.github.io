@@ -206,12 +206,14 @@ class DisplaySettings {
         var p=[] as Array<Number>;
         for(var j=10;j<profileEnd;j++){p.add(chars[j]);}
         var decoded=[] as Array<Array<Number>>;
-        var last=-1;var lastF=-1;var lastW=-1;var lastD=-1;var lastR=-1;
+        var last=-1;var lastF=-1;var lastW=-1;var lastD=-1;var lastR=-1;var lastQ=-1;var lastH=-1;
         for(var k=start;k<cueEnd;k+=5){
             var typ=chars[k];var d=value(chars,k+1,4);
             if(d<last || d>=route.distance){return false;}
             if(typ==15 && d!=lastF){lastF=d;}
             else if(!td3 && typ==32 && d!=lastW){lastW=d;}
+            else if(!td3 && typ==26 && d!=lastQ){lastQ=d;}
+            else if(!td3 && typ==17 && d!=lastH){lastH=d;}
             else if(td3 && typ==13 && d!=lastD){lastD=d;}
             else if(td3 && typ==27 && d!=lastR){lastR=d;}
             else{return false;}

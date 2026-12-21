@@ -2,6 +2,7 @@ import { arrivalForecast } from './precision-engine.js';
 // Mapa de consulta. No toca el mapa, el cursor ni los ajustes de la ruta abierta en Planner.
 import { indexAt, pointAt, timeAt, routePos, nearestD } from './logic.js';
 import { workAt } from './work-plan.js';
+import { createRouteReminders } from './route-reminders.js';
 
 const decimal = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const km = d => decimal.format(d / 1000) + ' km';
@@ -61,102 +62,6 @@ function profile(points, total, stops, hasEle) {
 
 const workLabel = kj => Math.round(kj) + ' kJ';
 
-// Identificador local de esta edición de la ruta. El registro contiene solo
-// estados, nunca la posición GPS, los nombres de las tomas ni la geometría.
-function registerKey(route, meals) {
-  const identity = JSON.stringify([route.id, route.name, route.start, route.points.at(-1).d,
-    route.points[0].lat, route.points[0].lon, route.strategy?.mode,
-    meals.map(m => [m.d, m.ms, m.kj, m.label])]);
-  let id = 0;
-  for (let i=0; i<identity.length; i++) id = Math.imul(id,31) + identity.charCodeAt(i) | 0;
-  return 'tv-rm-intakes-v1-' + (id >>> 0);
-}
-
-function intakeRegister(root, route, meals, select) {
-  const get = selector => root.querySelector(selector);
-  const key = registerKey(route,meals);
-  const flags = meals.map(() => 0);
-  root.innerHTML = `<strong class="rm-intake-title"></strong>
-    <div class="rm-intake-actions">
-      <button class="btn small primary" data-rm-flag="1">Tomada</button>
-      <button class="btn small" data-rm-flag="2">Omitida</button>
-    </div>
-    <details><summary></summary><div class="rm-intake-list"></div></details>
-    <label class="check"><input type="checkbox" data-rm-keep>Recordar el registro en este dispositivo</label>
-    <small class="rm-intake-status" role="status"></small>`;
-  const remember = get('[data-rm-keep]'), feedback = get('.rm-intake-status');
-  try {
-    const saved = JSON.parse(localStorage.getItem(key));
-    if (Array.isArray(saved) && saved.length === flags.length && saved.every(s=>[0,1,2].includes(s))) {
-      flags.splice(0,flags.length,...saved);
-      remember.checked = true;
-    }
-  } catch { /* registro temporal */ }
-  function save() {
-    try {
-      if (remember.checked) localStorage.setItem(key,JSON.stringify(flags));
-      else localStorage.removeItem(key);
-      feedback.textContent = remember.checked ? 'Guardado en este dispositivo.' : 'El registro se borrará al salir.';
-    } catch {
-      feedback.textContent = remember.checked ? 'No se pudo guardar. Se conserva en esta pantalla.' : 'No se pudo borrar el registro guardado.';
-      remember.checked = false;
-    }
-  }
-  remember.onchange = save;
-  let current = -1;
-  const title = i => 'Toma ' + (i+1) + ' · ' + (meals[i].label || km(meals[i].d));
-  const rows = meals.map((m,i)=>{
-    const row = document.createElement('div');
-    row.innerHTML = '<button type="button" class="rm-intake-goto"></button><button type="button" class="btn small" data-rm-undo>Deshacer</button>';
-    const go = row.firstElementChild, undo = row.lastElementChild;
-    go.onclick = () => select({ d:m.d, name:title(i) });
-    undo.onclick = () => set(i,0);
-    undo.setAttribute('aria-label','Deshacer toma ' + (i+1));
-    get('.rm-intake-list').append(row);
-    return {go,undo};
-  });
-  let refresh = () => {};
-  function render() {
-    const omitted = flags.filter(n=>n===2).length;
-    get('summary').textContent = 'Tomadas ' + flags.filter(n=>n===1).length + '/' + meals.length
-      + ' · Omitidas ' + omitted;
-    rows.forEach(({go,undo},i) => {
-      go.textContent = title(i) + ' · ' + km(meals[i].d) + ' · ' + ['Pendiente','Tomada','Omitida'][flags[i]];
-      undo.hidden = !flags[i];
-    });
-  }
-  function set(i,value) {
-    if (i < 0 || i >= flags.length) return;
-    flags[i] = value;
-    if (remember.checked) save();
-    render();
-    refresh();
-  }
-  root.querySelectorAll('[data-rm-flag]').forEach(b=>b.onclick = () => set(current, Number(b.dataset.rmFlag)));
-  render();
-  return (distance, kj, ms, readout, gps) => {
-    refresh = () => {
-      // Explorar la ruta o perder señal nunca modifica una toma.
-      // Durante el seguimiento, conservar la toma recién pasada aunque el GPS
-      // haya saltado unos metros. En el perfil se consulta el punto exacto.
-      const grace = gps ? 100 : 1;
-      const overdue=meals.findIndex((m,i)=>!flags[i] && m.d < distance-grace);
-      current = overdue>=0?overdue:meals.findIndex((m,i) => !flags[i] && m.d >= distance - grace);
-      const next = overdue<0?meals[current]:null;
-      const item = meals[current];
-      const delta = item && route.strategy?.mode === 'time' && Number.isFinite(item.ms) && Number.isFinite(ms)
-        ? Math.ceil(Math.max(0,item.ms-ms)/60000) + ' min'
-        : item && route.strategy?.enabled && Number.isFinite(kj) && Number.isFinite(item.kj) ? workLabel(Math.max(0,item.kj-kj)) : item && km(Math.max(0,item.d-distance));
-      const text = !item ? 'Registro completo' : next ? 'Toma ' + (current+1) + (item.d <= distance+1 ? ' · aquí' : ' en ' + delta)
-        : 'Toma ' + (current+1) + ' pendiente de registrar';
-      readout.textContent = text;
-      get('.rm-intake-title').textContent = item ? title(current) + ' · ' + km(item.d) : text;
-      get('.rm-intake-actions').hidden = !item;
-    };
-    refresh();
-  };
-}
-
 export function openRaceMobile({route, focusD, onExit}) {
   if (document.getElementById('race-mobile')) return;
   const total = route?.points?.at(-1)?.d;
@@ -172,7 +77,11 @@ export function openRaceMobile({route, focusD, onExit}) {
   const work = route.work?.samples?.length && Number.isFinite(route.work.total) ? route.work : null;
   const meals = Array.isArray(route.meals)
     ? route.meals.filter(m => Number.isFinite(m?.d) && m.d >= 0 && m.d <= total).sort((a,b)=>a.d-b.d) : [];
-  const hasWork = work || meals.length;
+  const drinks=(route.drinkReminders||[]).filter(m=>Number.isFinite(m?.d)&&m.d>0&&m.d<total).map(m=>({...m,drink:true}));
+  const hasWork = work || meals.length || drinks.length;
+  const combined=[...meals,...drinks].sort((a,b)=>a.d-b.d||Number(!!a.drink)-Number(!!b.drink));
+  const reminders = createRouteReminders(combined);
+  const waterStops = stops.filter(s=>s.kind==='water');
   const last = work && route.last?.start >= 0 && route.last.start < route.last.end && route.last.end <= total
     && Number.isFinite(route.protection) && route.protection > 0 ? route.last : null;
   const planned = d => {
@@ -193,10 +102,11 @@ export function openRaceMobile({route, focusD, onExit}) {
       <small class="rm-offline" role="status" hidden>Falta cartografía · Trazado disponible</small>
       <div class="rm-read"><strong></strong><span></span><b></b></div>
       <div class="rm-next"></div>
+      ${waterStops.length ? '<div class="rm-next-water"></div>' : ''}
       <p class="hint rm-arrival" hidden></p>
       ${hasWork ? `<div class="rm-work">
         ${work ? '<b></b><small></small><progress aria-label="Trabajo previsto completado"></progress>' : ''}
-        ${meals.length ? '<span></span>' : ''}
+        ${combined.length ? '<span class="rm-meal" role="status" aria-live="polite"></span>' : ''}
         ${last ? '<small class="rm-protection"></small>' : ''}
       </div>` : ''}
       ${profile(points,total,stops,hasEle)}
@@ -210,7 +120,7 @@ export function openRaceMobile({route, focusD, onExit}) {
       <button class="btn small" data-rm-gps aria-pressed="false">${icon('gps')}Seguir GPS</button>
     </div>
     <p class="rm-status hint" role="status">Desliza el perfil o elige un punto. El GPS es opcional.</p>
-    ${meals.length ? '<section class="rm-intakes" aria-label="Registro de tomas"></section>' : ''}
+    ${combined.length ? '<p class="hint rm-intake-info">Avisos automáticos según el punto del plan. No hay que confirmar tomas. El móvil no mide lo que comes ni bebes.</p>' : ''}
     <h3>Rutómetro</h3><div class="rm-stops"></div>
     <p class="hint">${work ? 'Los kJ son los previstos en este punto del plan. El GPS indica tu posición. ' : ''}Las horas son las previstas en el plan. El mapa de fondo requiere conexión. El seguimiento se detiene al salir u ocultar la pantalla.</p>
     </aside></div>`;
@@ -239,7 +149,41 @@ export function openRaceMobile({route, focusD, onExit}) {
   const buttons = [];
   let distance = 0, lines, samplesCache;
   const sampled = () => samplesCache ??= samples(points,total);
-  const register = meals.length ? intakeRegister(find('.rm-intakes'),route,meals,select) : null;
+  const reminderBox = find('.rm-meal');
+  let reminderTimer;
+  function paintReminder(state, d, kj, ms, following) {
+    if(!reminderBox)return;
+    const item=state.meal;
+    let label='Sin más avisos previstos';
+    if(item) {
+      const delta=route.strategy?.mode==='time' && Number.isFinite(item.ms)&&Number.isFinite(ms)
+        ? Math.ceil(Math.max(0,item.ms-ms)/60000)+' min previstos'
+        : route.strategy?.enabled && Number.isFinite(item.kj)&&Number.isFinite(kj)
+          ? workLabel(Math.max(0,item.kj-kj))+' previstos'
+          : km(Math.max(0,item.d-d));
+      label=item.drink?(state.active?'AVISO DE BEBIDA · '+item.label:item.label+' · en '+km(Math.max(0,item.d-d))):
+        state.active?'AVISO DE COMIDA · '+(item.label||'Punto del plan'):
+        'Toma '+(combined.slice(0,state.index+1).filter(x=>!x.drink).length)+(item.d<=d?' · aquí':' en '+delta);
+    }
+    if(reminderBox.textContent!==label)reminderBox.textContent=label;
+    reminderBox.classList.toggle('rm-meal-active',!!state.active&&following);
+  }
+  function refreshReminder(d,kj,ms,following) {
+    clearTimeout(reminderTimer);
+    const now=Date.now();
+    const state=following?reminders.update(d,now):reminders.preview(d);
+    paintReminder(state,d,kj,ms,following);
+    if(state.active)reminderTimer=setTimeout(()=>{
+      if(!modal.open)return;
+      paintReminder(reminders.current(d,Date.now()),d,kj,ms,true);
+    },Math.max(1,state.expiresAt-now+10));
+  }
+  function suspendReminders() {
+    clearTimeout(reminderTimer);
+    reminders.suspend();
+    const d=distance;
+    paintReminder(reminders.preview(d),d,workAt(work,d),times?.length===points.length?timeAt(points,times,d):null,false);
+  }
   function show(d, center = false, zoom = false) {
     distance = Math.min(total,Math.max(0,d));
     const pos = pointAt(points,distance), stamp = planned(distance);
@@ -258,7 +202,9 @@ export function openRaceMobile({route, focusD, onExit}) {
           : 'Hasta la última cima · ' + workLabel(Math.max(0,workAt(work,last.end)-kj));
       }
     }
-    register?.(distance,kj,times?.length === points.length ? timeAt(points,times,distance) : null,find('.rm-work span'),gps.getAttribute('aria-pressed') === 'true');
+    refreshReminder(distance,kj,times?.length === points.length ? timeAt(points,times,distance) : null,gps.getAttribute('aria-pressed') === 'true');
+    const water=waterStops.find(s=>s.d>=distance);
+    if(waterStops.length)find('.rm-next-water').textContent=water?'Agua prevista · '+km(water.d-distance)+' · '+water.name:'Sin más puntos de agua en el plan';
     slider.setAttribute('aria-valuetext',km(distance) + (work ? ' · ' + workLabel(kj) + ' previstos' : ''));
     find('.rm-profile i').style.left = (distance/total*100)+'%';
     read.querySelector('strong').textContent = km(distance);
@@ -350,6 +296,7 @@ export function openRaceMobile({route, focusD, onExit}) {
       watch = null;
     }
     gps.setAttribute('aria-pressed','false');
+    suspendReminders();
     gps.innerHTML = icon('gps') + 'Seguir GPS';
   }
   gps.onclick = () => {
@@ -366,15 +313,15 @@ export function openRaceMobile({route, focusD, onExit}) {
         clearTimeout(stale);
         const now = Date.now();
         if (coords.accuracy > 100 || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude) || now - timestamp > 30000) {
-          clearArrival();notice.textContent = 'Señal GPS imprecisa. Se conserva el último punto.';
+          clearArrival();suspendReminders();notice.textContent = 'Señal GPS imprecisa. Se conserva el último punto.';
           return;
         }
         const pos = routePos(sampled(),coords.latitude,coords.longitude,{prevD:previous,dtMs:previous===null ? 0 : now-lastFix,maxOff:100});
-        if (!pos || pos.outside) { clearArrival();notice.textContent='Fuera del recorrido. Se conserva el último punto.'; return; }
+        if (!pos || pos.outside) { clearArrival();suspendReminders();notice.textContent='Fuera del recorrido. Se conserva el último punto.'; return; }
         show(pos.d,true,previous===null);
         previous = pos.d; lastFix = now;updateArrival(pos.d,now,timestamp);
         notice.textContent = 'GPS activo · Quedan ' + km(total-pos.d);
-        stale = setTimeout(()=>{clearArrival();notice.textContent='Sin señal GPS reciente. Se conserva el último punto.';},30000);
+        stale = setTimeout(()=>{clearArrival();suspendReminders();notice.textContent='Sin señal GPS reciente. Se conserva el último punto.';},30000);
       }, e=>{
         if (generation !== current) return;
         stopGps(e.code===1 ? 'Ubicación denegada. Puedes consultar el mapa sin GPS.' : 'GPS sin señal. Puedes volver a intentarlo.');
@@ -398,6 +345,6 @@ export function openRaceMobile({route, focusD, onExit}) {
   find('[data-rm-back]').onclick = back;
   modal.addEventListener('cancel',e=>{ e.preventDefault(); back(); });
   modal.addEventListener('close',()=>{
-    life.abort(); stopGps(); observer.disconnect(); map.remove(); modal.remove(); onExit?.();
+    life.abort(); stopGps(); clearTimeout(reminderTimer); observer.disconnect(); map.remove(); modal.remove(); onExit?.();
   },{once:true});
 }

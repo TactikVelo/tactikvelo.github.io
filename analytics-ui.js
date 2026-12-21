@@ -1,3 +1,4 @@
+import { reminderCoverage } from './hydration-reminders.js';
 import { precisionCalibration } from './precision-engine.js';
 import { analyzeRide, calibrationCandidate, clock, delta, stopScenario } from './analytics.js';
 import * as db from './analytics-store.js';
@@ -80,6 +81,17 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
         <span><strong class="num ${tone(diff)}">${signed(diff)}</strong><small>${partial(r)?'Tramo común':'En meta'}</small></span>${ic('chevronright')}</button>`;
     }).join('');
   }
+  function nutritionHistory(plans,reports){
+    const modes={time:'Por tiempo',kj:'Por kJ',adaptive:'Adaptativa',off:'Horario del plan'};
+    const map=new Map(plans.map(p=>[p.id,p.nutrition?.mode]));
+    const lines=Object.entries(modes).map(([key,label])=>{
+      const rows=reports.filter(r=>map.get(r.planId)===key&&['clear','crowded','missed'].includes(r.notes?.nutritionFeedback));
+      if(!rows.length)return '';
+      const count=v=>rows.filter(r=>r.notes.nutritionFeedback===v).length;
+      return `<li><b>${label}</b> · ${rows.length} valoraciones · ${count('clear')} oportunos · ${count('crowded')} juntos · ${count('missed')} difíciles de ver</li>`;
+    }).filter(Boolean);
+    return lines.length?`<section class="an-card"><h3>Aprendizaje de los avisos</h3><ul>${lines.join('')}</ul><p class="hint">Valoraciones voluntarias de las salidas. Sirven para revisar los ajustes de los avisos; no cambian las cantidades ni los planes guardados.</p></section>`:'';
+  }
   async function open(preselect=null,{refresh=false}={}){
     view='list';
     const token=++seq,previousOpen=refresh&&find('.an-legacy')?.open;
@@ -100,7 +112,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
           <details class="an-legacy"><summary>Rutas antiguas sin referencia guardada</summary><p class="hint">El plan se reconstruirá con los ajustes actuales. Esta comparación queda fuera de la calibración.</p>${recentRoutes().map(r=>`<button class="an-list" data-act="hub-open" data-module="analytics" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>Abrir en Planner</small></span>${ic('chevronright')}</button>`).join('')||'<p class="hint">No hay rutas recientes.</p>'}</details>
         </section>
         <section class="an-card"><h3>Salidas analizadas</h3>${reportList(reports)}</section>
-        </div>`);
+        </div>${nutritionHistory(plans,reports)}`);
       if(previousOpen)find('.an-legacy').open=true;
       if(refresh){message('Actividades actualizadas.');dialog.scrollTop=scroll;find('[data-an="refresh"]')?.focus({preventScroll:true});}
     }catch(e){if(token===seq&&active)show(`<p class="warn">${esc(e.message||'Almacenamiento no disponible')}</p>`);}
@@ -228,7 +240,13 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       <p class="hint">Vuelve a elegir el archivo original para añadir ${report.splits?'el trabajo en kJ':'parciales, tiempos de paso y trabajo en kJ'}. Se conservan el plan, el resultado y las notas.</p></div>
       ${button('complete','Elegir actividad original','small')}${filePicker('an-complete-file')}</section>`;
   }
-  function summary(){return overview(report,ic)+explorer(plan,report,tab,position,motion,work)+rideComparison(report,previous);}
+  function nutritionReview(){
+    const n=plan.nutrition;if(!n||!Array.isArray(n.meals)||!Array.isArray(n.drinks))return '';
+    const label={kj:'Por kJ',time:'Por tiempo',adaptive:'Adaptativa',off:'Horario del plan'}[n.mode]||'Plan guardado';
+    const covered=xs=>reminderCoverage(xs,report.ranges||[]);
+    return `<section class="an-card"><h3>Estrategia nutricional · ${label}</h3><div class="an-results two">${metrics('Puntos de comida reconocidos',covered(n.meals)+'/'+n.meals.length)}${metrics('Puntos de bebida reconocidos',covered(n.drinks)+'/'+n.drinks.length)}</div><p class="hint">Coincidencia geográfica con el plan. El archivo no acredita que el aviso se haya mostrado ni lo que tomaste. Los avisos dinámicos pueden cambiar de punto.</p><label>¿Cómo funcionaron los avisos?<select class="an-note" data-i="nutritionFeedback">${[['','Sin valorar'],['clear','Claros y oportunos'],['crowded','Demasiado juntos'],['missed','Difíciles de ver']].map(([value,text])=>`<option value="${value}" ${(report.notes?.nutritionFeedback||'')===value?'selected':''}>${text}</option>`).join('')}</select></label><label>Observaciones después de la salida<textarea class="an-note" data-i="nutrition" maxlength="300" rows="2">${esc(report.notes?.nutrition||'')}</textarea></label><p class="hint" role="status" id="an-note-status"></p></section>`;
+  }
+  function summary(){return overview(report,ic)+nutritionReview()+explorer(plan,report,tab,position,motion,work)+rideComparison(report,previous);}
   function segments(){return explorer(plan,report,tab,position,motion,work)+'<div id="an-segments">'+segmentTables(report,plan,sorted)+'</div>';}
   function stops(){
     const r=report,notes=r.notes||{},diff=r.stopped-r.plannedStop;
@@ -242,7 +260,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     return `<div class="an-pair">
       <section class="an-card"><h3>Paradas estimadas</h3>
       <div class="an-results two">${metrics('Previstas',clock(r.plannedStop))}${metrics('Detectadas',clock(r.stopped),'',tone(diff))}</div>
-      <p class="hint">El GPS permite estimar la duración. Puedes anotar el motivo y las recargas en cada parada.</p>
+      <p class="hint">El GPS permite estimar la duración. Los avisos de comida y agua no acreditan ingestas. Puedes anotar el motivo y las recargas en cada parada después de la salida.</p>
       ${list||'<p class="hint">Sin paradas previstas ni detectadas.</p>'}
       <p class="hint" role="status" id="an-note-status"></p></section>
       <section class="an-card"><h3>Impacto en el tiempo</h3>

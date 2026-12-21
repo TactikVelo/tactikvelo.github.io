@@ -32,7 +32,7 @@ export function displayProfile(points, hasEle) {
 const enc=(n,w)=>n.toString(36).toUpperCase().padStart(w,'0');
 // Each cue is a position already present in the Planner strategy. No intake is inferred.
 export function displayCues(cues,distance) {
-  return [...new Map(cues.filter(c=>['F','W'].includes(c.type)&&Number.isFinite(c.d))
+  return [...new Map(cues.filter(c=>['F','W','Q','H'].includes(c.type)&&Number.isFinite(c.d))
     .map(c=>({...c,d:Math.round(c.d)})).filter(c=>c.d>=0&&c.d<distance)
     .map(c=>[c.type+c.d,c])).values()].sort((a,b)=>a.d-b.d||a.type.localeCompare(b.type));
 }
@@ -308,7 +308,7 @@ export function decodeDisplay(code,plan) {
   let cueEnd=end,terrain;
   if(code.startsWith('TD2')){
     let i=start;
-    while(i<end&&['F','W'].includes(code[i]))i+=5;
+    while(i<end&&['F','W','Q','H'].includes(code[i]))i+=5;
     cueEnd=i;
     const samples=[];
     if(code[i]==='A'&&i+100<=end){
@@ -351,10 +351,10 @@ export function decodeDisplay(code,plan) {
   const cues=[];
   for(let i=start;i<cueEnd;i+=5){
     const type=code[i],d=parseInt(code.slice(i+1,i+5),36);
-    if(!['F','W'].includes(type)||d>=plan.distance||d<(cues.at(-1)?.d??0)||cues.some(c=>c.d===d&&c.type===type))throw Error('Punto de pantalla inválido');
+    if(!['F','W','Q','H'].includes(type)||d>=plan.distance||d<(cues.at(-1)?.d??0)||cues.some(c=>c.d===d&&c.type===type))throw Error('Punto de pantalla inválido');
     cues.push({type,d});
   }
-  return {fields,...(positionResolution?{requiredVersion:55,positionResolution}:{}),...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(work?{work}:{}),...(terrain?{terrain}:{})};
+  return {fields,...(positionResolution?{requiredVersion:55,positionResolution}:{}),...(cues.some(q=>['Q','H'].includes(q.type))?{requiredVersion:56}:{}),...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(work?{work}:{}),...(terrain?{terrain}:{})};
 }
 export function nextDisplayCue(cues,type,d) {
   return cues.find(c=>c.type===type&&c.d>=d)??null;

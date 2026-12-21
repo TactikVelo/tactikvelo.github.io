@@ -523,7 +523,8 @@ class RaceView extends WatchUi.DataField {
         var spec=studio.work;
         if(typ==15 && spec!=null && spec.mode!=0){return intake.countdown(spec,workKj);}
         if(replay!=null && replay.cueNow(typ)){return "AQUI";}
-        var d=studio.nextCue(typ,progress);
+        var d=studio.nextCue(typ,(typ==26 || typ==17)?progress-50:progress);
+        if((typ==26 || typ==17) && d!=null && d-progress<=50){return "AQUI";}
         if(d==null){return "--";}
         return formatDistance(d-progress);
     }
@@ -534,7 +535,7 @@ class RaceView extends WatchUi.DataField {
     function pendingKinds() as Array<Number> {
         var out=[] as Array<Number>;
         if(studioInvalid || finishTime!=null || (started && reference==null)){return out;}
-        var kinds=studio.splitWater?[15,13,27]:[15,32];
+        var kinds=studio.splitWater?[15,13,27]:[15,26,17,32];
         for(var i=0;i<kinds.size();i++){
             var kind=kinds[i];
             var spec=studio.work;
@@ -542,14 +543,15 @@ class RaceView extends WatchUi.DataField {
                 if(intake.pending(spec)){out.add(kind);}
                 continue;
             }
-            if((replay!=null && replay.cueNow(kind)) || studio.nextCue(kind,progress)!=null){out.add(kind);}
+            if((kind==26 || kind==17) && studio.liveFood() && intake.showMs>0){continue;}
+            if((replay!=null && replay.cueNow(kind)) || studio.nextCue(kind,(kind==26 || kind==17)?progress-50:progress)!=null){out.add(kind);}
         }
         return out;
     }
     function cueTitle(kind as Number) as String {
         var spec=studio.work;
         if(kind==15 && spec!=null && spec.mode!=0){return intake.title(spec);}
-        return kind==15?"COMIDA":kind==13?"BEBIDA":kind==27?"RECARGA":"AGUA";
+        return kind==15?"COMIDA":kind==26?"BEBIDA 1/4":kind==17?"BEBIDA 1/2":kind==13?"BEBIDA":kind==27?"RECARGA":"AGUA";
     }
     function cueStrip(dc as Graphics.Dc,w as Numeric,y as Numeric,h as Numeric,ink as Number,
                       kinds as Array<Number>,turn as Number) as Void {
@@ -559,9 +561,9 @@ class RaceView extends WatchUi.DataField {
                 var kind=kinds[i];
                 var label=cueTitle(kind);
                 if(dc.getTextWidthInPixels(label,Graphics.FONT_XTINY)+10>w/count){
-                    label=label.equals("COMIDA RELOJ")?"RELOJ":kind==15?"COM.":kind==13?"BEB.":kind==27?"REC.":"AGUA";
+                    label=label.equals("COMIDA RELOJ")?"RELOJ":kind==15?"COM.":kind==26?"1/4":kind==17?"1/2":kind==13?"BEB.":kind==27?"REC.":"AGUA";
                 }
-                var now=kind==15 && studio.liveFood() && intake.showMs>0;
+                var now=(kind==15 && studio.liveFood() && intake.showMs>0)||((kind==26 || kind==17) && cueDistance(kind).equals("AQUI"));
                 if(now){rect(dc,i*w/count,y,w/count,h,AMBER);}
                 pair(dc,w*(2*i+1)/(2*count),y,w/count,h,label,cueDistance(kind),now?NAVY:ink);
             }

@@ -14,16 +14,16 @@ const plan = buildRacePlan(points,{t});
 const work = {samples:points.map(({d},i)=>({d,kj:[0,150,270,390,390][i]})),total:390};
 const terrain = {samples:points.map(({d},i)=>({d,gain:i?220:0})),gain:220,summits:[3000]};
 const profile = Array.from({length:24},(_,i)=>Math.min(30,i*5));
-function fixture(mode='kj', device=true) {
+function fixture(mode='kj', device=true, drinks=false) {
   const strategy = {enabled:true,mode,firstKj:180,everyKj:50,firstMin:12,everyMin:11,
     backupMin:20,budget:410,reserve:0,live:device};
   const prefs = {fields:[0,0], mapFields:[0,1,3],theme:'light',...(device?{layout:'kj'}:{})};
-  const displayCode = encodeTerrainDisplay(plan,prefs,profile,[{type:'F',d:3000},{type:'W',d:9000}],
+  const displayCode = encodeTerrainDisplay(plan,prefs,profile,[{type:'F',d:3000},{type:'W',d:9000},...(drinks?[{type:'Q',d:5000}]:[])],
     terrain,device ? {...strategy,count:3,samples:work.samples} : null,[{start:0,end:3000}]);
   const stops = points.slice(1,-1).map(({d})=>({d,kind:'stop'}));
   return {name:'Trabajo variable',planCode:plan.code,displayCode,
     navigation:{points,turns:[{dir:'IZQ',d:3800}]},
-    route:{points,stops,hasEle:true,work,strategy,foodCount:3}};
+    route:{points,stops,hasEle:true,work,strategy,foodCount:3,...(drinks?{drinkReminders:[{d:5000,portion:1,label:'Beber 1/4 bidón'}]}:{})}};
 }
 
 const root = resolve(import.meta.dirname,'..');
@@ -87,15 +87,13 @@ try {
     await el('alert').click();
     assert.equal(await now(),810);
     assert.match(await label(),/COMIDA 1\/3 AHORA.*IZQUIERDA/);
-    assert.match(await txt('count'),/^0\/3/,'Un aviso no confirma la toma');
-    await el('confirm').click();
-    assert.match(await txt('count'),/^1\/3/);
+    assert.match(await txt('count'),/^1\/3 avisos emitidos/);
+    assert.equal(await el('confirm').count(),0);
+    assert.match(await sim.locator('.sim-fuel li').first().textContent(),/Aviso emitido/);
     await seek(700);
     assert.match(await txt('count'),/^0\/3/);
     await seek(810);
     assert.match(await txt('count'),/^1\/3/);
-    await el('confirm').click();
-    assert.match(await txt('count'),/^0\/3/);
     await el('alert').click();
     assert.equal(await now(),1410,'Se respeta el mínimo aun si se alcanza antes el trabajo');
     await seek(1260);
@@ -179,6 +177,11 @@ try {
     assert.equal(await el('effort').count(),0);
     await el('alert').click();
     assert.equal(await now(),780,'La alternativa por tiempo no requiere curva de trabajo');
+    await close();
+    await open(fixture('kj',true,true));
+    assert.match(await sim.locator('[data-sim-drink]').innerText(),/Beber 1\/4/);
+    assert.match(await label(),/BEBIDA 1\/4/);
+    assert.equal(await el('confirm').count(),0);
     await close();
     assert.deepEqual(errors,[]);
     await page.close();
