@@ -139,6 +139,8 @@ try {
     await hub.locator('.race-studio-panel > summary').click();
     await hub.locator('#studio-terrain-format').check();
     await hub.locator('#studio-theme').selectOption('light');
+    await hub.locator('[data-studio-field="0"]').selectOption('8');
+    await hub.locator('[data-act="studio-kj"]').click();
     const slow = await code.inputValue(), display = await hub.locator('#studio-code').inputValue();
     const plan = decodeRacePlan(slow);
     assert.equal(plan.mode, 'slow');
@@ -153,6 +155,29 @@ try {
     const day = await image();
     await sim.locator('[data-sim-theme="dark"]').click();
     assert.ok(await image() !== day);
+    await seek(Math.floor(plan.total/4));
+    const at=await seconds(),kmAt=await sim.locator('.sim-km').innerText();
+    const select=async(view,expected)=>{
+      const b=sim.locator('[data-sim-view="'+view+'"]');
+      await b.click();
+      assert.equal(await b.getAttribute('aria-pressed'),'true');
+      assert.equal(await seconds(),at);
+      assert.equal(await sim.locator('.sim-km').innerText(),kmAt);
+      assert.match(await screen.getAttribute('aria-label'),expected);
+    };
+    await select('original',/TOTAL kJ/);
+    const original=await image();
+    await select('kj',/RACE kJ/);
+    assert.notEqual(await image(),original);
+    await select('climb',/SUBIDA AUTOMATICA/);
+    await select('map',/ESQUEMA.*TRABAJO kJ/);
+    await select('race',/TOTAL kJ/);
+    assert.equal(await image(),original);
+    assert.ok(await sim.locator('.sim-layouts').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await play.click();
+    await sim.locator('[data-sim-view="kj"]').click();
+    assert.equal(await sim.locator('.sim-verb').textContent(),'Pausar');
+    await play.click();
     await close();
     assert.equal(await code.inputValue(), slow);
     assert.equal(await hub.locator('#studio-code').inputValue(), display);

@@ -74,7 +74,8 @@ function shell(hasRoute, route) {
         <div class="sim-meta"><b class="sim-name"></b><span class="sim-info"></span></div>
         ${hasRoute?`<div class="sim-map" role="region" aria-label="Mapa del recorrido simulado"></div>
         <p class="sim-map-note" hidden>Mapa base incompleto. Puedes seguir viendo el trazado.</p>`:''}
-        <div class="sim-tabs" role="group" aria-label="Vista del Edge">${buttons('view',[['start','Salida'],['race','En carrera'],['map','Mapa Edge']])}</div>
+        <div class="sim-tabs sim-layouts" role="group" aria-label="Vista del Edge">${buttons('view',[['start','Salida'],['race','Mi pantalla'],['original','Race Original'],['kj','Race kJ'],['climb','Subida'],['map','Mapa Edge']])}</div>
+        <p class="sim-compare-note" role="status" hidden></p>
         <div class="sim-progress">
           <div class="sim-times"><span class="sim-now"></span><b class="sim-km"></b><span class="sim-end"></span></div>
           ${hasRoute?`<div class="sim-profile" role="slider" aria-label="Posición en el perfil" tabindex="0" aria-valuemin="0" aria-valuenow="0"><canvas aria-hidden="true"></canvas></div>`:''}
@@ -95,7 +96,7 @@ function shell(hasRoute, route) {
         <details class="sim-help"><summary>Cómo probar tu pantalla</summary>
           ${hasRoute && route.work ? '<p>Compara los kJ al mismo kilómetro. La proyección en meta suma lo simulado y el trabajo que falta según el plan. El llano incluye pendientes entre −3 % y 3 %. Sin altimetría, se supone terreno llano.</p><p>Cambiar de esfuerzo o de ritmo repite el cálculo desde la salida y borra las tomas de prueba. Puedes saltar a cada aviso y registrar la toma por separado. Todo queda en esta simulación.</p>' : ''}
           ${hasRoute?'<p>Toca el perfil o elige un punto para saltar a él. El mapa y el Edge siguen la misma distancia simulada. El mapa base requiere conexión.</p>':''}
-          <p>Reproduce o arrastra la barra para visitar cualquier tramo. Al cambiar de escenario, el tiempo en marcha varía un 5 % y las paradas mantienen su duración.</p>
+          <p>«Mi pantalla» reproduce tu configuración y subida automática. Los botones Race Original, Race kJ y Subida permiten comparar los diseños en el mismo instante sin modificar el Garmin. Reproduce o arrastra la barra para visitar cualquier tramo. Al cambiar de escenario, el tiempo en marcha varía un 5 % y las paradas mantienen su duración.</p>
           <p>Los sensores son simulados. Los avisos dinámicos dependen del trabajo o del tiempo en marcha. Los puntos fijos salen del plan. No se graba ninguna actividad ni se cambia la configuración del Garmin.</p>
           <p class="sim-terrain" hidden>Para incluir desnivel y subidas, activa «Incluir desnivel y subidas (TD2)» en Preparar el Garmin, si tu ruta tiene altimetría.</p>
           <label>Señal en carrera<select data-sim-signal>
@@ -132,7 +133,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   const lifecycle = new AbortController();
   const options = {signal:lifecycle.signal};
   let timer=null, last=0, cursor=0, generation=0, field, dark;
-  let start=true, map=false, nextTurn, scenario=0, speed=60, routeView=null, frame;
+  let start=true, map=false, layout='configured', nextTurn, scenario=0, speed=60, routeView=null, frame;
   function jumpTo(meters) {
     pause();
     cursor=field.arrivalAt(Math.round(meters));
@@ -162,7 +163,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   }
   function draw() {
     const second=Math.min(field.duration,Math.floor(cursor));
-    const state=field.render(second,{start,map,dark,speed,
+    const state=field.render(second,{start,map,layout,dark,speed,
       status:get('[data-sim-status]').value,signal:get('[data-sim-signal]').value});
     nextTurn=state.nextTurn;
     get('[data-sim-turn]').hidden=nextTurn==null;
@@ -182,7 +183,12 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     get('.sim-play-icon').classList.toggle('playing',timer!==null);
   }
   function controls() {
-    mark('data-sim-view',map?'map':start?'start':'race');
+    mark('data-sim-view',map?'map':start?'start':layout==='configured'?'race':layout);
+    const comparison=!start&&!map&&layout!=='configured',note=get('.sim-compare-note');
+    note.hidden=!comparison;
+    if(comparison) note.textContent='Vista de comparación. No cambia tu configuración.'+
+      (layout==='kj'||layout==='climb' ? (!field.hasEncodedWork&&field.hasPreviewWork?' Estimaciones del Planner; inclúyelas en el código seleccionando el diseño en Display Studio.':!field.hasEncodedWork?' Sin curva de trabajo: las estimaciones quedan en blanco.':''):'')+
+      (layout==='climb'?' Subida forzada para comparar; «Mi pantalla» recupera el cambio automático.':'');
     mark('data-sim-theme',dark?'dark':'light');
     mark('data-sim-scene',scenario);
     get('.sim-length').textContent='Recorrido completo a '+speed+'× · '+realTime(field.duration/speed);
@@ -270,15 +276,19 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
       pause(); energy.toggle(frame);
     }
     if ('simView' in d) {
-      pause(); setPane('edge');
+      setPane('edge');
       start=d.simView==='start';
       map=d.simView==='map' && field.hasMap;
+      if(start) pause();
+      // Cambiar la vista no reconstruye el estado ni modifica el código.
+      if(['original','kj','climb'].includes(d.simView)) layout=d.simView;
+      else if(d.simView==='race') layout='configured';
     }
     if ('simTurn' in d && nextTurn!=null) {
       pause(); cursor=nextTurn; start=false; modal.scrollTop=0;
     }
     if ('simReset' in d) {
-      pause(); cursor=0; start=true; map=false;
+      pause(); cursor=0; start=true; map=false; layout='configured';
       energy?.reset();
       get('[data-sim-signal]').value='ok';
     }
