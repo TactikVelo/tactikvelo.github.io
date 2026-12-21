@@ -2223,7 +2223,7 @@ function tacticWorkHtml() {
   const review=schedule && !officialOnly() ? `<button type="button" class="btn block" data-act="tactica-review-tomas">Ver distribución de tomas</button>` : '';
   return `<section class="tactic-state tactic-work" aria-label="Trabajo y avisos">
     <strong>Trabajo de la ruta · ${curve?int(curve.total)+' kJ previstos':'sin estimación'}</strong>
-    <p class="tactic-state-summary">Avisos · ${esc(mode)}${schedule?' · '+schedule.count+' tomas previstas':''}</p>
+    <p class="tactic-work-summary hint">Avisos · ${esc(mode)}${schedule?' · '+schedule.count+' tomas previstas':''}</p>
     ${schedule && config.enabled && schedule.reason?'<p class="hint">'+esc(schedule.reason)+'</p>':''}
     <button type="button" class="btn block" data-act="tactica-work-settings">Configurar estrategia y avisos</button>
     ${review}
