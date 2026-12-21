@@ -13,6 +13,6 @@ export const SUPABASE_SYNC = Object.freeze({
   publishableKey: 'sb_publishable_QNgAauN2-w67v8iSaXlVqA_FpDupgBI',
   enabled: true,
   beta: false,
-  // Cambiar a 'v1' únicamente tras desplegar y verificar el guard de revisión del servidor.
-  revisionGuard: false
+  // Guard de revisiones instalado y verificado en Supabase (20261221172940).
+  revisionGuard: 'v1'
 });
