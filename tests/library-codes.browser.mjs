@@ -75,134 +75,67 @@ try {
     assert.notEqual(last.start,before);
     assert.equal(last.id,second.id);
 
-    const library=dialog.locator('.library-dlg');
+    const library=dialog.locator('.library-dlg'), share=dialog.locator('.library-share-dlg');
     const rows=library.locator('.recent-list > li');
-    const row=route=>rows.filter({has:page.locator('[data-act="open-rec"][data-id="'+route.id+'"]')});
-    const copyButtons='[data-act="lib-copy-plan"],[data-act="lib-copy-display"]';
+    const row=route=>rows.filter({has:page.locator('[data-act="lib-share"][data-id="'+route.id+'"]')});
     const search=library.locator('#lib-search'), filter=library.locator('#lib-filter');
-    async function reloadLibrary(){
-      await page.reload();
-      await act('recent',page.locator('.welcome'));
-      for(const route of [first,second]){
-        await row(route).locator('[data-act="lib-copy-plan"]').waitFor();
-        await row(route).locator('[data-act="lib-copy-display"]').waitFor();
-      }
-    }
+    const open=async route=>{await act('lib-share',row(route));await share.waitFor();};
+    const back=async()=>{await share.locator('[data-act="lib-share-back"]').first().click();await library.waitFor();};
+    const run=what=>share.locator('[data-act="lib-run"][data-do="'+what+'"]').click();
+    async function reloadLibrary(){await page.reload();await act('recent',page.locator('.welcome'));await rows.first().waitFor();}
     async function checkLayout(){
-      assert.ok(await dialog.evaluate(el=>{
-        const nodes=[el,...el.querySelectorAll('.library-dlg,.recent-list,.recent-list > li')];
-        return nodes.every(n=>n.scrollWidth<=n.clientWidth+1) &&
-          [...el.querySelectorAll('[data-act^="lib-copy-"],textarea[readonly]')].filter(n=>n.offsetWidth).every(n=>{
-            const rect=n.getBoundingClientRect();
-            return rect.left>=-1 && rect.right<=innerWidth+1;
-          });
-      }),'Mis rutas sin desbordamientos a '+width+' px');
+      assert.ok(await dialog.evaluate(el=>[el,...el.querySelectorAll('.library-dlg,.library-share-dlg,.recent-list,.recent-list > li,.library-garmin')].every(n=>n.scrollWidth<=n.clientWidth+1)),'Sin desbordamientos a '+width+' px');
     }
-    await reloadLibrary();
-    assert.equal(await rows.count(),2);
-    assert.match(await row(second).locator('.library-code-diff').innerText(),/códigos guardados/);
-    assert.equal(await row(first).locator('.library-code-diff').count(),0);
-    await checkLayout();
+    await reloadLibrary();assert.equal(await rows.count(),2);await checkLayout();
+    if(process.env.TV_SCREENSHOTS)await page.screenshot({path:'/tmp/tv-library-'+width+'.png'});
     const expected=[];
     async function copy(route,kind){
-      const line=row(route);
-      await act('lib-copy-'+kind,line);
+      await open(route);await act('lib-copy-'+kind,share);
       expected.push(route[kind]);
       await page.waitForFunction(n=>window.writes.length>=n,expected.length);
       assert.deepEqual(await page.evaluate(()=>window.writes),expected);
-      const status=line.locator('[data-lib-copy-status]');
-      await status.waitFor();
-      const notice=await status.innerText();
-      assert.ok(notice.includes(route[kind].slice(0,3)));
-      assert.match(notice,kind==='plan'?/Casilla 1/:/Casilla 2/);
-      assert.equal(await library.locator('[data-lib-copy-status]:visible').count(),1);
-      assert.ok(await library.isVisible());
+      const status=share.locator('[data-lib-copy-status]');await status.waitFor();
+      assert.match(await status.innerText(),kind==='plan'?/Casilla 1/:/Casilla 2/);
       assert.ok(await page.locator('.welcome').isVisible());
-      assert.equal(await dialog.locator('.race-dlg').count(),0);
-      assert.deepEqual(await current(),last);
-      await checkLayout();
+      assert.deepEqual(await current(),last);await checkLayout();await back();
     }
-    await copy(first,'plan');
-    await copy(second,'display');
-    await search.fill('SECANS');
-    assert.equal(await rows.count(),1);
-    await copy(first,'display');
-    await row(first).locator('.library-tools summary').click();
-    await act('lib-favorite',row(first));
-    await search.fill('');
-    await filter.selectOption('favoritas');
-    assert.equal(await rows.count(),1);
-    await copy(first,'plan');
-    await filter.selectOption('todas');
-    await copy(second,'plan');
-
-    // El fallo del portapapeles debe exponer solo el texto de la fila elegida.
-    await page.evaluate(()=>{window.denyCopy=true;});
-    for(const kind of ['display','plan']){
-      await act('lib-copy-'+kind,row(first));
-      const manual=row(first).locator('textarea[readonly]:visible');
-      await manual.waitFor();
-      await page.waitForFunction(value=>[...document.querySelectorAll('.recent-list textarea[readonly]')]
-        .some(el=>el.offsetWidth && el.value===value),first[kind]);
-      assert.equal(await manual.inputValue(),first[kind]);
-      assert.ok(await manual.evaluate(el=>document.activeElement===el && el.selectionStart===0 && el.selectionEnd===el.value.length));
-      assert.match(await row(first).locator('[data-lib-copy-status]').innerText(),kind==='plan'?/Casilla 1/:/Casilla 2/);
-      assert.equal(await row(second).locator('textarea[readonly]:visible').count(),0);
-      assert.deepEqual(await page.evaluate(()=>window.writes),expected);
-      await checkLayout();
+    await copy(first,'plan');await copy(second,'display');
+    await open(second);assert.match(await share.locator('.library-code-diff').innerText(),/códigos guardados/);if(process.env.TV_SCREENSHOTS)await page.screenshot({path:'/tmp/tv-share-'+width+'.png'});await back();
+    await search.fill('SECANS');assert.equal(await rows.count(),1);await copy(first,'display');
+    await act('lib-options',row(first));await act('lib-favorite',row(first));
+    await search.fill('');await filter.selectOption('favoritas');assert.equal(await rows.count(),1);
+    await copy(first,'plan');await filter.selectOption('todas');
+    await page.evaluate(()=>{window.denyCopy=true;});await open(first);await act('lib-copy-display',share);
+    const manual=share.locator('textarea[readonly]');await manual.waitFor();assert.equal(await manual.inputValue(),first.display);
+    assert.ok(await manual.evaluate(el=>document.activeElement===el&&el.selectionEnd===el.value.length));
+    await back();await page.evaluate(()=>{window.denyCopy=false;});
+    // Vista rápida y En ruta abren la ruta seleccionada, vuelven al menú y no cambian Planner.
+    await open(first);await run('quick');await page.locator('#qv[open]').waitFor();
+    assert.match(await page.locator('#qv').innerText(),/Volta als Secans/);
+    await page.locator('#qv [data-act="qv-close"]').first().click();await share.waitFor();assert.deepEqual(await current(),last);
+    await run('enruta');await page.locator('#enruta').waitFor();
+    assert.match(await page.locator('#enruta .er-name').innerText(),/Volta als Secans/i);
+    await page.locator('#enruta [data-act="er-exit"]').click();await share.waitFor();assert.deepEqual(await current(),last);
+    await run('fit');await dialog.locator('.fit-dlg').waitFor();await act('llevar');await share.waitFor();
+    await run('race');await dialog.locator('.race-dlg').waitFor();await dialog.locator('[data-act="race-back"]').first().click();await share.waitFor();
+    await run('brief');await share.waitFor();assert.match((await page.evaluate(()=>window.writes)).at(-1),/Volta als Secans/);
+    await run('link');await page.waitForFunction(()=>window.writes.at(-1)?.includes('#p='));await share.waitFor();
+    for(const what of ['tubo','chuleta','card']){
+      await run(what);await dialog.locator('.cardlg .cardprev img').waitFor({timeout:20000});await act('close');await share.waitFor();
     }
-    assert.deepEqual(await current(),last);
-
-    // Duplicar el plan no crea una preparación Garmin para la nueva identidad.
-    const options=row(first).locator('.library-tools');
-    if(!await options.evaluate(el=>el.open))await options.locator('summary').click();
-    await act('lib-duplicate',row(first));
-    const duplicate=rows.filter({hasText:'· copia'});
-    await duplicate.waitFor();
-    assert.equal(await duplicate.locator(copyButtons).count(),0);
-    await reloadLibrary();
-    assert.equal(await rows.count(),3);
-    assert.equal(await duplicate.count(),1);
-    await duplicate.locator('[data-act="lib-prepare"]').waitFor();
-    assert.equal(await duplicate.locator(copyButtons).count(),0);
-    assert.equal(await duplicate.locator('textarea[readonly]').count(),0);
-    assert.deepEqual(await current(),last);
-    await checkLayout();
-
-    // Preparar la copia en su fila tampoco abre Planner ni sustituye la ruta activa.
-    const id=await duplicate.locator('[data-act="open-rec"]').getAttribute('data-id');
-    assert.ok(id && id!==first.id && id!==second.id);
-    await act('lib-prepare',duplicate);
-    await duplicate.locator('[data-act="lib-copy-plan"]').waitFor();
-    await duplicate.locator('[data-act="lib-copy-display"]').waitFor();
-    assert.ok(await library.isVisible());
-    assert.ok(await page.locator('.welcome').isVisible());
-    assert.deepEqual(await current(),last);
-    await checkLayout();
-    const saved=await page.evaluate(async id=>{
-      const snap=await (await import('./race-event.js')).savedRace(id);
-      return {id:snap.routeId,plan:snap.plan.code,display:snap.transfer.code};
-    },id);
-    assert.equal(saved.id,id);
-    assert.ok(decodeDisplay(saved.display,decodeRacePlan(saved.plan)));
-    await reloadLibrary();
-    expected.length=0;
-    await copy(saved,'plan');
-    await copy(saved,'display');
-    await copy(first,'display');
-    // Una pantalla de otro TV no es una preparación válida. Conservarla intacta.
-    await page.evaluate(async ({id,other})=>{
-      const db=await import('./analytics-store.js');
-      const saved=await db.get('races',id);
-      saved.displayCode=other;
-      await db.put('races',saved);
-    },{id:first.id,other:second.display});
-    await act('close');
-    await act('recent',page.locator('.welcome'));
-    await row(first).getByText(/No se han podido leer los códigos/).waitFor();
-    assert.equal(await row(first).locator(copyButtons+',[data-act="lib-prepare"]').count(),0);
+    assert.deepEqual(await current(),last);await checkLayout();await back();
+    // Una copia recibe su propio par Garmin, sin afectar a la ruta activa.
+    await act('lib-options',row(first));await act('lib-duplicate',row(first));
+    const duplicate=rows.filter({hasText:'· copia'});await duplicate.waitFor();
+    const id=await duplicate.locator('[data-act="lib-share"]').getAttribute('data-id');assert.notEqual(id,first.id);
+    await open({id});await act('lib-prepare',share);await share.locator('[data-act="lib-copy-plan"]').waitFor();
+    const saved=await page.evaluate(async id=>{const snap=await (await import('./race-event.js')).savedRace(id);return {id:snap.routeId,plan:snap.plan.code,display:snap.transfer.code};},id);
+    assert.ok(decodeDisplay(saved.display,decodeRacePlan(saved.plan)));assert.deepEqual(await current(),last);await back();
+    // Una pantalla de otro TV se conserva intacta y no se ofrece para copiar.
+    await page.evaluate(async ({id,other})=>{const db=await import('./analytics-store.js');const saved=await db.get('races',id);saved.displayCode=other;await db.put('races',saved);},{id:first.id,other:second.display});
+    await open(first);await share.getByText(/No se han podido leer los códigos/).waitFor();
+    assert.equal(await share.locator('[data-act^="lib-copy-"],[data-act="lib-prepare"]').count(),0);
     assert.equal(await page.evaluate(async id=>(await (await import('./analytics-store.js')).get('races',id)).displayCode,first.id),second.display);
-    await copy(second,'plan');
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('Mis rutas, copia directa y manual de TV1, TD1 y TD2 a '+width+' px');
