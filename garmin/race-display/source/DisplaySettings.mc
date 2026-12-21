@@ -33,17 +33,25 @@ class DisplaySettings {
     var work as WorkPlan?;
     var layout as Number = 0;
     var climbRanges as Array<Number> = [];
+    // Buscar la siguiente cima en O(log n), también en recorridos muy largos.
+    private function upperTop(list as Array<Number>,d as Float,stride as Number) as Number {
+        var lo=0,hi=list.size()/stride;
+        while(lo<hi){
+            var mid=(lo+hi)/2;
+            if(list[mid*stride+stride-1]<=d){lo=mid+1;}else{hi=mid;}
+        }
+        return lo*stride;
+    }
     function activeClimb(d as Float) as Number {
         if(layout<2){return -1;}
-        for(var i=0;i<climbRanges.size();i+=2){
-            if(d>=climbRanges[i] && d<climbRanges[i+1]){return i;}
-        }
-        return -1;
+        var i=upperTop(climbRanges,d,2);
+        return i<climbRanges.size() && d>=climbRanges[i]?i:-1;
     }
     function nextTop(d as Float) as Number? {
-        for(var i=1;i<climbRanges.size();i+=2){if(climbRanges[i]>d){return climbRanges[i];}}
-        for(var j=0;j<summits.size();j++){if(summits[j]>d){return summits[j];}}
-        return null;
+        var i=upperTop(climbRanges,d,2);
+        if(i<climbRanges.size()){return climbRanges[i+1];}
+        var j=upperTop(summits,d,1);
+        return j<summits.size()?summits[j]:null;
     }
     var mapFields as Array<Number> = [0,1,2];
     var fields as Array<Number> = [0,0];
@@ -85,16 +93,41 @@ class DisplaySettings {
             start+=4;
         }
         var view=0, ranges=[] as Array<Number>;
+        var compactView=false;
         if(start<end && chars[start]==31){
             if(td3 || start+4>end){return false;}
-            view=chars[start+1];var count=value(chars,start+2,2);
-            start+=4;
-            if(view<1 || view>3 || count>40 || start+8*count>end){return false;}
-            var lastTop=0;
-            for(var k=0;k<count;k++){
-                var foot=value(chars,start,4),top=value(chars,start+4,4);
-                if(foot<lastTop || top<=foot || top>route.distance){return false;}
-                ranges.add(foot);ranges.add(top);lastTop=top;start+=8;
+            view=chars[start+1];
+            compactView=view>=4 && view<=6;
+            if(view<1 || view>6){return false;}
+            if(compactView){
+                if(start+5>end){return false;}
+                var step=positionStep(chars[start+2]);
+                var count=value(chars,start+3,2);
+                start+=5;
+                if(step==0 || count<1 || start+2*count>end){return false;}
+                view-=3;
+                var prevUnits=0;var lastTop=0;
+                for(var k=0;k<count;k++){
+                    var gap=readDelta(chars,start,end);
+                    if(gap==null){return false;}
+                    var len=readDelta(chars,gap[1],end);
+                    if(len==null){return false;}
+                    var footUnits=prevUnits+gap[0],topUnits=footUnits+len[0];
+                    var foot=expandPosition(footUnits,step,route.distance);
+                    var top=expandPosition(topUnits,step,route.distance);
+                    if(foot<lastTop || top<=foot || top>route.distance){return false;}
+                    ranges.add(foot);ranges.add(top);lastTop=top;prevUnits=topUnits;start=len[1];
+                }
+            }else{
+                var count=value(chars,start+2,2);
+                start+=4;
+                if(count>40 || start+8*count>end){return false;}
+                var lastTop=0;
+                for(var k=0;k<count;k++){
+                    var foot=value(chars,start,4),top=value(chars,start+4,4);
+                    if(foot<lastTop || top<=foot || top>route.distance){return false;}
+                    ranges.add(foot);ranges.add(top);lastTop=top;start+=8;
+                }
             }
         }
         var strategy=null as WorkPlan?;
@@ -121,8 +154,8 @@ class DisplaySettings {
             if(cueEnd+3>end){return false;}
             var size=adaptive?value(chars,cueEnd+1,2):24;
             var offset=cueEnd+(adaptive?3:1);
-            var countAt=offset+size*(adaptive?8:4)+1;
-            if(size<2 || size>56 || countAt+2>end || chars[countAt-1]!=12){return false;}
+            var suffix=offset+size*(adaptive?8:4);
+            if(size<2 || size>56 || suffix>=end){return false;}
             var lastAscent=-1;
             var previous=-1;
             for(var j=0;j<size;j++){
@@ -139,13 +172,35 @@ class DisplaySettings {
                 lastAscent=meters;
                 offset+=4;
             }
-            var count=value(chars,countAt,2);
-            if(count>160 || countAt+2+count*4!=end){return false;}
-            var lastTop=0;
-            for(var i=countAt+2;i<end;i+=4){
-                var summit=value(chars,i,4);
-                if(summit<=lastTop || summit>route.distance){return false;}
-                tops.add(summit);lastTop=summit;
+            if(chars[suffix]==16){ // G: cimas compartidas con los rangos V compactos.
+                if(td3 || !compactView || ranges.size()==0 || suffix+1!=end){return false;}
+                for(var j=1;j<ranges.size();j+=2){tops.add(ranges[j]);}
+            }else if(chars[suffix]==14){ // E: lista de cimas delta-codificada.
+                if(td3 || suffix+4>end){return false;}
+                var step=positionStep(chars[suffix+1]);
+                var count=value(chars,suffix+2,2);
+                var at=suffix+4;
+                if(step==0 || count<1 || at+count>end){return false;}
+                var units=0;var lastTop=0;
+                for(var j=0;j<count;j++){
+                    var delta=readDelta(chars,at,end);
+                    if(delta==null || delta[0]==0){return false;}
+                    units+=delta[0];at=delta[1];
+                    var top=expandPosition(units,step,route.distance);
+                    if(top<=lastTop || top>route.distance){return false;}
+                    tops.add(top);lastTop=top;
+                }
+                if(at!=end){return false;}
+            }else{
+                if(chars[suffix]!=12 || suffix+3>end){return false;}
+                var count=value(chars,suffix+1,2);
+                if(count>160 || suffix+3+count*4!=end){return false;}
+                var lastTop=0;
+                for(var i=suffix+3;i<end;i+=4){
+                    var summit=value(chars,i,4);
+                    if(summit<=lastTop || summit>route.distance){return false;}
+                    tops.add(summit);lastTop=summit;
+                }
             }
         }
         var p=[] as Array<Number>;
@@ -220,9 +275,30 @@ class DisplaySettings {
     }
     function climbsRemaining(d as Float) as Number? {
         if(ascent.size()<2){return null;}
-        var count=0;
-        for(var i=0;i<summits.size();i++){if(summits[i]>d){count++;}}
-        return count;
+        return summits.size()-upperTop(summits,d,1);
+    }
+    // v55: pasos de cuantización y enteros variables, idénticos al emisor web.
+    private function positionStep(index as Number) as Number {
+        if(index==0){return 1;}if(index==1){return 5;}if(index==2){return 10;}
+        if(index==3){return 25;}if(index==4){return 50;}return 0;
+    }
+    private function expandPosition(units as Number,step as Number,distance as Number) as Number {
+        if(units<0 || units>(distance+step-1)/step){return -1;}
+        var pos=units*step;
+        return pos>distance?distance:pos;
+    }
+    private function readDelta(chars as Array<Number>,at as Number,end as Number) as Array<Number>? {
+        var n=0,factor=1;
+        for(var k=0;k<5 && at<end;k++){
+            var digit=chars[at];at++;
+            n+=(digit%18)*factor;
+            if(digit<18){
+                if(k>0 && digit==0){return null;}
+                return [n,at];
+            }
+            factor*=18;
+        }
+        return null;
     }
     private function value(chars as Array<Number>,i as Number,n as Number) as Number {
         var out=0;for(var j=i;j<i+n;j++){out=out*36+chars[j];}return out;

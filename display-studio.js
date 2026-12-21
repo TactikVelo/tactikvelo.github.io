@@ -134,6 +134,64 @@ function encodeCurves(curves,capacity){
   return encoded;
 }
 
+// v55: posiciones delta-codificadas en base 18 dentro del alfabeto base 36.
+// 0..H terminan un entero; I..Z anuncian otro dígito. Distancias en pasos
+// adaptativos, con error máximo de medio paso (salvo meta, siempre acotada).
+const POSITION_STEPS=[1,5,10,25,50];
+function deltaCode(n){
+  let out='';
+  do {const digit=n%18;n=Math.floor(n/18);out+=enc(digit+(n?18:0),1);}while(n);
+  return out;
+}
+function readDelta(code,start,end){
+  let n=0,factor=1;
+  for(let k=0;k<5&&start<end;k++){
+    const digit=parseInt(code[start++],36);
+    n+=(digit%18)*factor;
+    if(digit<18){
+      if(k&&digit===0)break;
+      return {n,next:start};
+    }
+    factor*=18;
+  }
+  throw Error('Posición compacta v55 inválida');
+}
+function quantized(d,distance,step){return d===distance?Math.ceil(distance/step):Math.round(d/step);}
+function expandPosition(q,step,distance){
+  if(q>Math.ceil(distance/step))throw Error('Posición compacta fuera del recorrido');
+  return Math.min(distance,q*step);
+}
+function sortedRanges(ranges,distance){
+  const climbs=Array.isArray(ranges)?ranges.map(c=>({start:Math.round(c.start),end:Math.round(c.end)}))
+    .sort((a,b)=>a.start-b.start):[];
+  if(climbs.some((c,i)=>!Number.isInteger(c.start)||!Number.isInteger(c.end)||c.start<0||c.end<=c.start||
+    c.end>distance||(i&&c.start<climbs[i-1].end)))throw Error('Subidas incompatibles con la pantalla');
+  return climbs;
+}
+function compactRanges(view,climbs,step,distance){
+  if(!view)return '';
+  if(!climbs.length)return 'V'+view+'00';
+  if(climbs.length>=36**2)return null;
+  let previous=0,previousEnd=0,body='';
+  for(const c of climbs){
+    const a=quantized(c.start,distance,step),b=quantized(c.end,distance,step);
+    if(a<previous||(c.start>previousEnd&&a===previous&&previousEnd!==0)||b<=a||expandPosition(b,step,distance)<=expandPosition(a,step,distance))return null;
+    body+=deltaCode(a-previous)+deltaCode(b-a);previous=b;previousEnd=c.end;
+  }
+  return 'V'+(view+3)+enc(POSITION_STEPS.indexOf(step),1)+enc(climbs.length,2)+body;
+}
+function compactSummits(summits,step,distance){
+  if(!summits.length)return 'C00';
+  if(summits.length>=36**2)return null;
+  let previous=0,body='';
+  for(const d of summits){
+    const q=quantized(d,distance,step);
+    if(q<=previous||expandPosition(q,step,distance)<=expandPosition(previous,step,distance))return null;
+    body+=deltaCode(q-previous);previous=q;
+  }
+  return 'E'+enc(POSITION_STEPS.indexOf(step),1)+enc(summits.length,2)+body;
+}
+
 export function encodeDisplay(plan,prefs,profile,cues,work=null,ranges=[]){
   return encodeTerrainDisplay(plan,prefs,profile,cues,null,work,ranges);
 }
@@ -143,37 +201,59 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
   if(ordered.length>160)throw Error('Demasiados puntos para Display Studio (máximo 160). Reduce los avisos o divide el recorrido.');
   if(!/^[A-Z0-9]{3}$/.test(plan.id)||nums.some(n=>!Number.isInteger(n)||n<0||n>35))throw Error('Datos de pantalla inválidos');
   const view=(p.layout==='kj'?1:0)+(p.autoClimb?2:0);
-  let presentation='';
-  if(view){
-    const climbs=Array.isArray(ranges)?ranges.map(c=>({start:Math.round(c.start),end:Math.round(c.end)}))
-      .filter(c=>Number.isInteger(c.start)&&Number.isInteger(c.end)&&c.start>=0&&c.end>c.start&&c.end<=plan.distance)
-      .sort((a,b)=>a.start-b.start):[];
-    if(climbs.length>40||climbs.some((c,i)=>i&&c.start<climbs[i-1].end))throw Error('Subidas incompatibles con la pantalla v54');
-    presentation='V'+view+enc(climbs.length,2)+climbs.map(c=>enc(c.start,4)+enc(c.end,4)).join('');
-  }
-  const header=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+(p.mapFields?'M'+p.mapFields.join(''):'')+presentation;
+  const climbs=view?sortedRanges(ranges,plan.distance):[];
+  const headerBase=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+(p.mapFields?'M'+p.mapFields.join(''):'');
   const marks=ordered.map(c=>c.type+enc(c.d,4)).join('');
   const curves=[];
-  let settings='',peaks='';
+  let settings='',summits=[];
   if(work!==null){
     validateWork(work);
     settings='K1'+WORK_MODES.indexOf(work.mode)+WORK_FIELDS.map(([key,width])=>enc(work[key],width)).join('');
     curves.push({key:'kj',points:workPoints(work.samples,plan.distance),limit:WORK_LIMIT,tolerance:0.5});
   }
   if(terrain){
-    const summits=[...new Set(terrain.summits.map(Math.round))].filter(d=>d>0&&d<=plan.distance);
-    if(summits.length>160)throw Error('Demasiadas cimas para TD2. Desactiva el terreno para usar TD1.');
-    peaks='C'+enc(summits.length,2)+summits.map(x=>enc(x,4)).join('');
+    summits=[...new Set(terrain.summits.map(Math.round))].filter(d=>d>0&&d<=plan.distance).sort((a,b)=>a-b);
     curves.push({key:'gain',points:ascentPoints(terrain,plan.distance),limit:56,tolerance:2});
   }
-  // Reservar perfil, banda, avisos, cimas, cabeceras, contadores y checksum.
-  const fixed=header.length+settings.length+marks.length+peaks.length+(terrain?1:0)+2*curves.length+3;
-  if(fixed+16*curves.length>DISPLAY_LIMIT){
+  const base=headerBase.length+settings.length+marks.length+(terrain?1:0)+2*curves.length+3;
+  const minKnots=2*curves.length;
+  // Dejar sitio para una curva útil; no duplicar cimas ya codificadas en V.
+  const desiredKnots=curves.reduce((sum,c)=>sum+Math.min(8,c.points.length),0);
+  const candidate=(presentation,peaks)=>{
+    if(presentation==null||peaks==null)return null;
+    const fixed=base+presentation.length+peaks.length;
+    return fixed>DISPLAY_LIMIT?null:{presentation,peaks,capacity:Math.floor((DISPLAY_LIMIT-fixed)/8)};
+  };
+  const legacy=climbs.length<=40&&summits.length<=160?candidate(
+    view?'V'+view+enc(climbs.length,2)+climbs.map(c=>enc(c.start,4)+enc(c.end,4)).join(''):'',
+    terrain?'C'+enc(summits.length,2)+summits.map(x=>enc(x,4)).join(''):''
+  ):null;
+  let chosen=legacy?.capacity>=minKnots?legacy:null;
+  // Conservar los códigos v54 de rutas normales. Pasar al formato compacto
+  // si son muchos puertos o si el formato antiguo no deja espacio suficiente.
+  if((view||summits.length>40)&&(!chosen||((climbs.length>40||summits.length>40)&&chosen.capacity<desiredKnots))){
+    const sameTops=!!terrain&&summits.length===climbs.length&&summits.every((d,i)=>d===climbs[i].end);
+    // Race kJ sin subida automática solo necesita las cimas de TD2.
+    const transmitted=view===1&&sameTops?[]:climbs;
+    let fallback=chosen;
+    for(const step of POSITION_STEPS){
+      const presentation=compactRanges(view,transmitted,step,plan.distance);
+      const peaks=!terrain?'':sameTops&&transmitted.length?'G':compactSummits(summits,step,plan.distance);
+      const next=candidate(presentation,peaks);
+      if(!next||next.capacity<minKnots)continue;
+      if(next.capacity>=desiredKnots){chosen=next;break;}
+      if(!fallback||next.capacity>fallback.capacity)fallback=next;
+    }
+    if(!chosen||chosen.capacity<desiredKnots)chosen=fallback;
+  }
+  if(!chosen){
+    if(view||summits.length>40)throw Error('El recorrido supera los 837 caracteres incluso con subidas compactadas. Conservamos todas las subidas: reduce otros datos de pantalla o divide el recorrido.');
     if(work)throw Error('El trabajo y los avisos superan la longitud de 837 caracteres. Reduce los avisos o divide el recorrido.');
     if(terrain)throw Error('TD2 supera la longitud admitida. Desactiva el terreno para usar TD1.');
     throw Error('La pantalla supera el límite de 837 caracteres. Reduce los avisos o restablece la banda.');
   }
-  const knots=encodeCurves(curves,Math.floor((DISPLAY_LIMIT-fixed)/8));
+  const header=headerBase+chosen.presentation,peaks=chosen.peaks;
+  const knots=encodeCurves(curves,chosen.capacity);
   const body=header+(work?settings+knots.kj:'')+marks+(terrain?'B'+knots.gain+peaks:'');
   return body+raceChecksum(body);
 }
@@ -182,7 +262,7 @@ export function decodeDisplay(code,plan) {
   const fields=[+code[6],+code[7]];
   if(fields[0]&&fields[0]===fields[1])throw Error('Campos repetidos');
   const profileEnd=code[9]==='1'?34:10, end=code.length-3;
-  let start=profileEnd,mapFields,work,view;
+  let start=profileEnd,mapFields,work,view,positionResolution=0;
   if(start<end&&code[start]==='M'){
     const band=code.slice(start+1,start+4);
     if(start+4>end||!/^[0-7]{3}$/.test(band)||new Set(band).size!==3)throw Error('Banda de mapa inválida');
@@ -190,14 +270,33 @@ export function decodeDisplay(code,plan) {
     start+=4;
   }
   if(start<end&&code[start]==='V'){
-    const mode=Number(code[start+1]),size=parseInt(code.slice(start+2,start+4),36);
-    if(start+4>end||![1,2,3].includes(mode)||!Number.isInteger(size)||size>40||start+4+size*8>end)throw Error('Vista v54 inválida');
+    let mode=Number(code[start+1]);
+    const compact=mode>=4&&mode<=6;
+    if(![1,2,3,4,5,6].includes(mode)||start+(compact?5:4)>end)throw Error('Vista inválida');
     const climbs=[];
-    start+=4;
-    for(let i=0;i<size;i++,start+=8){
-      const a=parseInt(code.slice(start,start+4),36),b=parseInt(code.slice(start+4,start+8),36);
-      if(a<(climbs.at(-1)?.end??0)||b<=a||b>plan.distance)throw Error('Subida v54 inválida');
-      climbs.push({start:a,end:b});
+    if(compact){
+      const step=POSITION_STEPS[Number(code[start+2])],size=parseInt(code.slice(start+3,start+5),36);
+      start+=5;
+      if(!step||size<1||start+size*2>end)throw Error('Subidas compactas v55 inválidas');
+      positionResolution=step;mode-=3;
+      let previous=0;
+      for(let i=0;i<size;i++){
+        const gap=readDelta(code,start,end),len=readDelta(code,gap.next,end);
+        start=len.next;
+        const a=previous+gap.n,b=a+len.n;
+        const foot=expandPosition(a,step,plan.distance),top=expandPosition(b,step,plan.distance);
+        if(top<=foot||foot<(climbs.at(-1)?.end??0))throw Error('Subida compacta inválida');
+        climbs.push({start:foot,end:top});previous=b;
+      }
+    }else{
+      const size=parseInt(code.slice(start+2,start+4),36);
+      start+=4;
+      if(size>40||start+size*8>end)throw Error('Vista v54 inválida');
+      for(let i=0;i<size;i++,start+=8){
+        const a=parseInt(code.slice(start,start+4),36),b=parseInt(code.slice(start+4,start+8),36);
+        if(a<(climbs.at(-1)?.end??0)||b<=a||b>plan.distance)throw Error('Subida v54 inválida');
+        climbs.push({start:a,end:b});
+      }
     }
     view={layout:mode&1?'kj':'original',autoClimb:!!(mode&2),climbs};
   }
@@ -219,14 +318,31 @@ export function decodeDisplay(code,plan) {
     }else if(code[i]==='B'&&i+3<=end){
       const size=parseInt(code.slice(i+1,i+3),36);
       i+=3;
-      if(size<2||size>56||i+8*size+3>end)throw Error('Longitud del terreno TD2 inválida');
+      if(size<2||size>56||i+8*size+1>end)throw Error('Longitud del terreno TD2 inválida');
       for(let j=0;j<size;j++,i+=8)samples.push({d:parseInt(code.slice(i,i+4),36),gain:parseInt(code.slice(i+4,i+8),36)});
     }else throw Error('Terreno TD2 inválido');
     if(samples[0].d!==0||samples[0].gain!==0||samples.at(-1).d!==plan.distance||
       samples.some((p,n)=>n>0&&(p.d<=samples[n-1].d||p.gain<samples[n-1].gain)))throw Error('Muestras TD2 inválidas');
-    const count=parseInt(code.slice(i+1,i+3),36);
-    if(code[i]!=='C'||count>160||i+3+4*count!==end)throw Error('Cimas TD2 inválidas');
-    const summits=Array.from({length:count},(_,n)=>parseInt(code.slice(i+3+n*4,i+7+n*4),36));
+    let summits=[];
+    if(code[i]==='G'){
+      if(!positionResolution||!view?.climbs.length||i+1!==end)throw Error('Cimas compartidas v55 inválidas');
+      summits=view.climbs.map(c=>c.end);
+    }else if(code[i]==='E'){
+      const step=POSITION_STEPS[Number(code[i+1])],count=parseInt(code.slice(i+2,i+4),36);
+      i+=4;if(!step||count<1||i+count>end)throw Error('Cimas compactas v55 inválidas');
+      positionResolution=Math.max(positionResolution,step);
+      let previous=0;
+      for(let n=0;n<count;n++){
+        const delta=readDelta(code,i,end);i=delta.next;
+        if(!delta.n)throw Error('Cima compacta inválida');
+        previous+=delta.n;summits.push(expandPosition(previous,step,plan.distance));
+      }
+      if(i!==end)throw Error('Longitud de cimas compactas inválida');
+    }else{
+      const count=parseInt(code.slice(i+1,i+3),36);
+      if(code[i]!=='C'||count>160||i+3+4*count!==end)throw Error('Cimas TD2 inválidas');
+      summits=Array.from({length:count},(_,n)=>parseInt(code.slice(i+3+n*4,i+7+n*4),36));
+    }
     if(summits.some((v,n)=>v<=0||v>plan.distance||(n>0&&v<=summits[n-1])))throw Error('Cimas TD2 inválidas');
     terrain={samples,gain:samples.at(-1).gain,summits};
   }
@@ -238,7 +354,7 @@ export function decodeDisplay(code,plan) {
     if(!['F','W'].includes(type)||d>=plan.distance||d<(cues.at(-1)?.d??0)||cues.some(c=>c.d===d&&c.type===type))throw Error('Punto de pantalla inválido');
     cues.push({type,d});
   }
-  return {fields,...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(work?{work}:{}),...(terrain?{terrain}:{})};
+  return {fields,...(positionResolution?{requiredVersion:55,positionResolution}:{}),...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(work?{work}:{}),...(terrain?{terrain}:{})};
 }
 export function nextDisplayCue(cues,type,d) {
   return cues.find(c=>c.type===type&&c.d>=d)??null;

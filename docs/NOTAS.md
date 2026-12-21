@@ -585,3 +585,8 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 - El registro móvil muestra los eventos previstos también en modo fijo, identifica los pendientes y solo registra una toma por confirmación. El simulador no añade nuevos avisos durante la pérdida de referencia.
 - Analytics admite completar una actividad sin potencia con el mismo registro que sí contiene potencia, tras comprobar referencia y tiempos y preservando anotaciones.
 - Se conserva el formato y el campo Connect IQ v54. La validación del campo físico y sus avisos durante navegación real quedan pendientes.
+
+## v68 · Race Display v55, subidas compactas para ultras
+
+- V4/5/6 compactan intervalos; TD2 E compacta cimas y G comparte las de los rangos. Se mantienen los códigos anteriores, la capacidad de 837 caracteres y la integridad de todas las ascensiones; la resolución adaptativa se anuncia.
+- Vista Race kJ sin cambio automático evita duplicar cimas cuando coinciden con el TD2. La banda del mapa web marca el subtotal de potencia incompleto incluso sin K1. [Guía v55](../garmin/race-display/CAMBIOS-v55.md).

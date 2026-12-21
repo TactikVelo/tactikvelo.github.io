@@ -23,7 +23,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v67';
+const APP_VERSION = 'v68';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -4626,7 +4626,7 @@ function displayStudioHtml(){
       <label>Diseño<select id="studio-layout"><option value="original" ${displayPrefs.layout!=='kj'?'selected':''}>Race Original</option><option value="kj" ${displayPrefs.layout==='kj'?'selected':''}>Race kJ</option></select></label>
       <label class="studio-toggle"><input type="checkbox" id="studio-autoclimb" ${displayPrefs.autoClimb?'checked':''}> Subida automática</label>
     </div>
-    <p class="hint race-info">Race kJ y subida automática requieren v54. Los campos opcionales se usan en Race Original. En la vista kJ, las comparaciones necesitan curva de trabajo y potenciómetro.</p>
+    <p class="hint race-info">Race kJ y subida automática requieren v54; los códigos compactos de rutas largas necesitan v55. Los campos opcionales se usan en Race Original. En la vista kJ, las comparaciones necesitan curva de trabajo y potenciómetro.</p>
     <div class="studio-options">
       <label>Perfil<select id="studio-slot">${Object.entries(displayNames).map(([k,v])=>`<option value="${k}" ${k===displaySlot?'selected':''}>${v}</option>`).join('')}</select></label>
       <label>Aspecto<select id="studio-theme"><option value="dark" ${displayPrefs.theme==='dark'?'selected':''}>Oscuro</option><option value="light" ${displayPrefs.theme==='light'?'selected':''}>Claro</option></select></label>
@@ -4760,11 +4760,12 @@ function studioCodeHtml(){
   if(!code)return `<p class="warn">${esc(error)} El código TV1 sigue disponible.</p>`;
   const format=code.slice(0,3);
   const prefs=raceSnapshot.transfer.decoded;
-  const notice=prefs?.view?('Las vistas Race kJ y Subida requieren Race Display v54. Vuelve a copiar TD1/TD2.'+
+  const ultra=prefs?.requiredVersion===55?('Código compacto para rutas largas: requiere Race Display v55. '+(prefs.positionResolution===1?'Posiciones al metro. ':'Paso de '+prefs.positionResolution+' m (error máximo '+prefs.positionResolution/2+' m). ')):'';
+  const notice=ultra+(prefs?.view?((prefs.requiredVersion===55?'':'Las vistas Race kJ y Subida requieren Race Display v54. ')+'Vuelve a copiar TD1/TD2.'+
     (!prefs.work?' Sin curva de trabajo: solo podrás ver el total medido. Revisa el plan en Planner.':'')+
     (prefs.view.autoClimb&&!prefs.view.climbs.length?' No hay subidas detectadas en esta preparación. La pantalla seleccionada se mantiene.':'')):prefs?.work?'':prefs?.fields?.includes(8)
     ? 'El total de kJ en Race Original requiere Race Display v52.1. Si usas una versión anterior, elige otro campo.'
-    : prefs?.mapFields?'La banda personalizada requiere Race Display v52. Para v51 selecciona Banda clásica.':'';
+    : prefs?.mapFields?'La banda personalizada requiere Race Display v52. Para v51 selecciona Banda clásica.':'');
   return `${notice?`<p class="warn">${notice}</p>`:''}<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
     <p id="studio-code-status" role="status" class="hint race-info" hidden></p>
     <details class="race-code-manual"><summary>Ver código ${format}</summary><label class="race-guide-code">Configuración TD1 / TD2 / TD3<textarea id="studio-code" rows="3" readonly>${esc(code)}</textarea></label></details>`;
