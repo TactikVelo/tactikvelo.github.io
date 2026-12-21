@@ -488,3 +488,8 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Llevar y compartir → Trayecto FIT contiene la descarga normal y la vinculada a Race Display (identificador TVxxx), con los pasos de Garmin Connect y compartir cuando el móvil lo admite. El módulo Race Display muestra exclusivamente el plan TV1, configuración TD1/TD2 y los ajustes/previa plegables; los botones TXT desaparecen y se conserva la copia manual si el portapapeles falla.
 - Instantánea compartida por ruta durante la sesión: ambos menús reutilizan el mismo plan y los mismos bytes del FIT vinculado; si se recalcula la ruta, se mantiene y avisa hasta actualizar explícitamente. La descarga normal sigue siendo independiente. La elección TD2 se guarda localmente junto a los perfiles; TD1 continúa como opción de compatibilidad.
 - Imagen de referencia v49 facilitada por el usuario, con color y campos completos, y paleta a color en la simulación web. No se modifican los formatos de intercambio ni el campo Connect IQ instalado; sigue pendiente comprobar la beta instalada (TV1/TD2) y el dispositivo físico.
+
+## v54 · Capacidad de sincronización (corrección sobre la versión publicada v51)
+- Biblioteca local completa con contador de rutas y aviso si falla el almacenamiento. La copia de nube pasa de 6 a 48 MiB de JSON; migración de 8 a 64 MiB de JSONB en servidor preservando estructura y acceso privado. Se mantienen los controles de revisión y las copias existentes.
+- Caso de prueba de diez rutas largas preparadas con sus estrategias y referencias de Analytics. El número de rutas no es un cupo fijo.
+- Garmin v50 es independiente: no se cambia pantalla, firmware o formato de transferencia.
