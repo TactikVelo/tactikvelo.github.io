@@ -1766,3 +1766,12 @@ details.sec > summary.sechead { box-sizing: border-box; gap: .55rem; margin-bott
 .studio-dark .studio-nutrition > div:first-child { background:#241b0e; }
 .studio-dark .studio-nutrition > div:first-child small { color:#ffc66b; }
 .studio-dark .studio-nutrition > div:nth-child(2) { background:#092333; }
+
+.race-replay { margin:.6rem 0; border:1px solid var(--line); }
+.race-replay > summary { background:var(--navy); color:#fff; border-left:4px solid var(--volt); }
+.race-replay .race-guide-body > p:first-child { margin-top:0; }
+.race-replay-times { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:.5rem 0; background:var(--line); gap:1px; border:1px solid var(--line); }
+.race-replay-times div { padding:.45rem; background:var(--surface); }
+.race-replay-times dt { font-weight:700; color:var(--navy); }
+.race-replay-times dd { margin:0; font:700 .8rem var(--mono); }
+.race-return { padding:.65rem; background:var(--card-2); border-left:3px solid var(--volt); }

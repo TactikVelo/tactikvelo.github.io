@@ -493,3 +493,7 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Biblioteca local completa con contador de rutas y aviso si falla el almacenamiento. La copia de nube pasa de 6 a 48 MiB de JSON; migración de 8 a 64 MiB de JSONB en servidor preservando estructura y acceso privado. Se mantienen los controles de revisión y las copias existentes.
 - Caso de prueba de diez rutas largas preparadas con sus estrategias y referencias de Analytics. El número de rutas no es un cupo fijo.
 - Garmin v50 es independiente: no se cambia pantalla, firmware o formato de transferencia.
+
+## v55 · Probar mi ruta en casa
+- Race Display abre la guía del simulador Garmin v50 junto a los códigos del plan. La vista web manual se identifica por separado.
+- Las duraciones de referencia utilizan el total del plan seleccionado y el escenario En tiempo. Los ajustes se aplican desde Connect IQ. Se mantienen los códigos, el campo Garmin y el menú de trayecto.

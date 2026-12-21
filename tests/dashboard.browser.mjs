@@ -243,6 +243,13 @@ try {
     await share.locator('[data-act="race-open"]').click();
     const race=page.locator('dialog[open] .race-dlg');
     assert.equal(await race.locator('.race-preview-panel').evaluate(el=>el.open),false);
+    const replay=race.locator('.race-replay');
+    assert.equal(await replay.evaluate(el=>el.open),false);
+    await replay.locator('summary').first().click();
+    assert.equal(await replay.locator('dt').count(),4);
+    assert.ok(await replay.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.match(await replay.textContent(),/No pulses START/);
+    await replay.locator('summary').first().click();
     assert.equal(await race.locator('.race-studio-panel').evaluate(el=>el.open),false);
     await race.locator('.race-preview-panel > summary').click();
     await race.locator('.race-studio-panel > summary').click();
@@ -494,6 +501,11 @@ try {
       await page.locator('#dialog [data-act="race-open"]').waitFor();
       assert.equal(await page.locator('#dialog [data-act="fit"],#dialog [data-fit-vp]').count(),0);
       assert.equal(await page.locator('#dialog [data-act="race-open"] b').textContent(),'Preparar Race Display');
+      await page.locator('#dialog [data-act="race-replay"]').click();
+      assert.ok(await page.locator('#dialog .race-replay').evaluate(el=>el.open));
+      await page.locator('#dialog [data-race-mode]').selectOption('slow');
+      assert.ok(await page.locator('#dialog .race-replay').evaluate(el=>el.open));
+      await page.locator('#dialog [data-act="race-back"]').click();
       await page.locator('#dialog [data-act="race-open"]').click();
       await page.locator('#dialog .race-preview-panel > summary').click();
       await page.locator('#dialog .race-display').waitFor();

@@ -64,3 +64,17 @@ test('se muestra la imagen v49 y existe en la caché sin conexión',()=>{
   assert.equal(png.readUInt32BE(16),420);
   assert.equal(png.readUInt32BE(20),600);
 });
+
+test('la guía v50 calcula el tiempo de cada plan y conserva sus códigos',()=>{
+  const c=fixture();
+  const panel=c.raceReplayGuide({id:'G20',total:18877},true);
+  assert.match(panel,/race-replay" open/);
+  for(const item of ['TVG20','Simulación · Mi plan','No pulses START','SIM 60X','Real · GPS','31 min 28 s','10 min 29 s','5 min 15 s','2 min 37 s'])assert.ok(panel.includes(item),item);
+  c.openRace();
+  const plan=c.raceSnapshot.plan;
+  assert.match(c.dialog.innerHTML,/race-replay" >/);
+  c.openRace('central',false,true);
+  assert.equal(c.raceSnapshot.plan,plan);
+  assert.match(c.dialog.innerHTML,/race-replay" open/);
+  assert.doesNotMatch(c.dialog.innerHTML,/Descargar FIT/);
+});

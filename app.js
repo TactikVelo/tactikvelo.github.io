@@ -17,7 +17,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v54';
+const APP_VERSION = 'v55';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1138,6 +1138,7 @@ function hubOpen(id, module) {
 function showRaceActions() {
   dialog.innerHTML = `<div class="dlg sheet race-actions"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><b>${esc(S.name)}</b>
     <div class="sheetgrid share-list"><button class="sheetbtn go" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Race Display</b><small>Códigos y configuración</small></span>${ic('chevronright')}</button>
+      <button class="sheetbtn" data-act="race-replay">${ic('route')}<span class="share-text"><b>Probar mi ruta en casa</b><small>Simulación en el Garmin · v50</small></span>${ic('chevronright')}</button>
       <button class="sheetbtn" data-act="hub-enruta">${ic('navmenu')}<span class="share-text"><b>En ruta</b><small>Mapa y seguimiento en el móvil</small></span>${ic('chevronright')}</button>
       <button class="sheetbtn" data-act="llevar">${ic('sharemenu')}<span class="share-text"><b>Llevar y compartir</b><small>Exportaciones de Planner</small></span>${ic('chevronright')}</button></div>
     ${raceInstallGuide()}</div>`;
@@ -4391,13 +4392,40 @@ function refreshRaceStatus() {
     if (alert.hidden) raceSnapshot.timeline = current;
   } catch { alert.hidden = false; }
 }
-function openRace(mode = defaultRaceMode(), regenerate=false) {
+function raceReplayGuide(plan, expanded) {
+  const times=[10,30,60,120].map(rate=>{
+    const secs=Math.max(1,Math.round(plan.total/rate));
+    const duration=secs>=3600?raceClock(secs):secs>=60?Math.floor(secs/60)+' min '+secs%60+' s':secs+' s';
+    return `<div><dt>${rate}×</dt><dd>${duration}</dd></div>`;
+  }).join('');
+  return `<details class="race-install race-replay" ${expanded?'open':''}>
+    <summary><b>Probar mi ruta en casa</b>${ic('chevronright')}</summary>
+    <div class="race-guide-body">
+      <p><b>Garmin · Race Display v50</b><br>Prueba el plan ${esc('TV'+plan.id)} en el Garmin sin ir a la salida ni activar la navegación.</p>
+      <ol class="race-guide-steps">
+        <li>En el móvil abre <b>Connect IQ → TactikVelo Race Display → Configuración</b>. En <b>Modo de uso</b> elige <b>Simulación · Mi plan</b>.</li>
+        <li>Si ya tienes este plan, conserva los códigos. Si cambias de ruta, copia abajo el <b>TV1</b> en «Código del plan» y el <b>TD</b> del mismo plan en «Configuración» para ver el perfil y los avisos disponibles.</li>
+        <li>En <b>Escenario de prueba</b> elige En tiempo, Adelantado o Retrasado. Para empezar, selecciona <b>En tiempo</b> y <b>60×</b> en Velocidad de simulación. Guarda y sincroniza.</li>
+        <li>Abre el campo en el Garmin con el cronómetro a cero. <b>No pulses START.</b> Busca <b>SIM 60X</b>. Los vatios son simulados y la NP tarda unos 10 segundos en aparecer a esa velocidad.</li>
+      </ol>
+      <b>Duración aproximada en «En tiempo»</b>
+      <dl class="race-replay-times">${times}</dl>
+      <p class="race-return">Antes de salir, vuelve a <b>Real · GPS</b> en Connect IQ, guarda y sincroniza.</p>
+      <details class="race-guide-part"><summary>¿Solo ves las dos casillas de códigos?</summary>
+        <p>Cierra Connect IQ por completo y vuelve a abrirla. Si faltan los selectores, comprueba que has actualizado el campo a v50 y sincroniza el Garmin.</p>
+      </details>
+      <p>Para practicar sin usar tus códigos elige <b>Demostración · Ruta ficticia</b>.</p>
+    </div>
+  </details>`;
+}
+function openRace(mode = defaultRaceMode(), regenerate=false, replay=false) {
   const fromHub = Boolean(dialog.querySelector('.race-actions, .race-dlg[data-origin="hub"]'));
   const origin = fromHub ? 'hub' : 'share';
   const back = `<button class="btn block ghost" data-act="race-back">${fromHub ? 'Volver a Race Display' : 'Volver a compartir'}</button>`;
   const old = dialog.querySelector('.race-dlg');
   const previous = old && raceSnapshot?.plan.distance === Math.round(S.track.distance)
     ? { pos: old.querySelector('#race-pos')?.value, delay: old.querySelector('#race-delay')?.value } : null;
+  const replayOpen=replay || old?.querySelector('.race-replay')?.open;
   const studioOpen=old?.querySelector('.race-studio-panel')?.open;
   const previewOpen=old?.querySelector('.race-preview-panel')?.open;
   const guideOpen = old?.querySelector('.race-install-help')?.open;
@@ -4416,6 +4444,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false) {
       <p class="race-summary"><b>${esc('TV'+plan.id)} · ${raceClock(plan.total)}</b> · ${km(plan.distance)} km · <span class="race-count">${plan.rows.length} controles</span></p>
       ${plan.maxError>15?`<p class="warn race-info">Horario simplificado: margen estimado de hasta ${plan.maxError} s en marcha.</p>`:''}
       <div class="race-update warn" role="status" hidden>Planner ha recalculado el horario o los puntos de la estrategia. Se conservan los códigos del plan anterior.<button type="button" class="btn block" data-act="race-refresh">Actualizar plan y códigos</button></div>
+      ${raceReplayGuide(plan,replayOpen)}
       <div class="race-code-tools">
         <b>Código del plan · TV1</b>
         <p class="hint race-info">En Connect IQ → TactikVelo → Ajustes, pega en <b>Codigo del plan TV1</b>. Incluye la ubicación aproximada de salida.</p>
@@ -4426,7 +4455,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false) {
       <div class="race-code-tools"><b>Configuración de pantalla</b><div id="studio-transfer">${studioCodeHtml()}</div></div>
       <p class="hint race-info">Guarda los ajustes en Connect IQ y sincroniza tu Garmin. No necesitas guardar los códigos como archivos.</p>
       <details class="race-install race-studio-panel"><summary><b>Personalizar pantalla</b>${ic('chevronright')}</summary>${displayStudioHtml()}</details>
-      <details class="race-install race-preview-panel"><summary><b>Vista previa y simulación</b>${ic('chevronright')}</summary>
+      <details class="race-install race-preview-panel"><summary><b>Vista previa en la web</b>${ic('chevronright')}</summary>
         <div id="race-preview">${racePreviewHtml(plan,position,delta)}</div>
         <label class="race-range">Simular posición <input id="race-pos" type="range" min="0" max="${plan.distance}" value="${position}"></label>
         <label class="race-range">Simular desfase <output id="race-delta-value">${raceDeltaLabel(delta).value}</output><input id="race-delay" type="range" min="-300" max="300" value="${delta}"></label>
@@ -4442,7 +4471,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false) {
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
   refreshRaceStatus();
-  dialog.querySelector('[data-race-mode]')?.focus({preventScroll:true});
+  dialog.querySelector(replay?'.race-replay > summary':'[data-race-mode]')?.focus({preventScroll:true});
 }
 async function copyRacePlan() {
   const snapshot = raceSnapshot, status = dialog.querySelector('#race-copy-status');
@@ -5470,6 +5499,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'qv-wake') { const on = !store.get('tv-wake', false); store.set('tv-wake', on); if (on) await qvWake(); else qvRelease(); renderQuick(); }
   else if (act === 'change-route') returnHome();
   else if (act === 'race-open') openRace();
+  else if (act === 'race-replay') openRace(defaultRaceMode(),false,true);
   else if (act === 'fit-menu') openFitMenu();
   else if (act === 'race-fit-refresh') openFitMenu(true);
   else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);raceSnapshot.useTerrain=false;displayState.terrain=false;studioRefresh();}
