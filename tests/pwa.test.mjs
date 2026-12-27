@@ -45,7 +45,7 @@ test('TactikVelo es independiente: ningún archivo sale de la carpeta ni nombra 
   const malos = [];
   for (const f of archivos()) {
     const s = read(f);
-    const hondo = f.split('/').length - 1;   // niveles de carpeta del archivo: más «../» que eso sale del proyecto
+    const hondo = f.split(/[\\/]/).length - 1;   // niveles de carpeta, también en Windows
     for (const m of s.matchAll(/(?:(?:src|href|from|import)\s*[=(]?\s*['"]|url\(\s*['"]?)((?:\.\.\/)+)/g)) {
       if (m[1].length / 3 > hondo) malos.push(`${f}: sale del proyecto (${m[1]})`);
     }
@@ -77,9 +77,9 @@ test('sin conexión: el service worker guarda todo lo que carga la app', () => {
 // La versión visible tiene que identificar la misma entrega que la caché sin conexión.
 test('la versión de la interfaz coincide con la versión de la caché', () => {
   const app = read('app.js'), sw = read('sw.js');
-  const version = app.match(/const APP_VERSION = '(v[0-9]+)'/);
+  const version = app.match(/const APP_VERSION = '(v[0-9]+(?:\.[0-9]+)?)'/);
   assert.ok(version, 'falta una versión de aplicación válida');
-  assert.equal(sw.match(/const CACHE = 'tv-(v[0-9]+)'/)?.[1], version[1]);
+  assert.equal(sw.match(/const CACHE = 'tv-(v[0-9]+(?:\.[0-9]+)?)'/)?.[1], version[1]);
   assert.match(app, /brandstatic'\)\?\.insertAdjacentHTML\('beforeend', versionHtml\(\)\)/);
   assert.match(app, /menu-top[^\n]*\$\{versionHtml\(\)\}/);
 });

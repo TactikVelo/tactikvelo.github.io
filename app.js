@@ -25,7 +25,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v80';
+const APP_VERSION = 'v80.1';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1129,6 +1129,8 @@ function hubAnalytics() {
 function hubModule(period, name, task, action, icon, active = false) {
   return `<button type="button" class="hub-module${active ? ' active' : ''}" data-act="${action}"><span><small>${period}</small><b>${name}</b><span>${task}</span></span><i>${ic(icon)}</i>${ic('chevronright')}</button>`;
 }
+// «Seguir aquí» solo descarta el aviso durante esta apertura de la aplicación.
+let showLegacyNotice = true;
 function renderHome() {
   windAnimStop();
   planChrome(false);
@@ -1140,6 +1142,14 @@ function renderHome() {
   const ready = !!lastRoute && last.stage === 'plan';
   const history = hubAnalytics().filter(a => rec.some(r => r.id === a.id)).slice(0, 3);
   main.innerHTML = `<div class="welcome hub">
+    ${showLegacyNotice ? `<section class="hub-legacy" aria-labelledby="legacy-title">
+      <h2 id="legacy-title">TactikVelo ha cambiado de dirección</h2>
+      <p>Estás en la versión anterior. Las rutas guardadas en este navegador siguen aquí y no se copian automáticamente a la nueva web.</p>
+      <div class="hub-legacy-actions">
+        <a class="btn small primary" href="https://tactikvelo.pages.dev/?origen=anterior" target="_blank" rel="noopener noreferrer" aria-label="Abrir la nueva web en otra pestaña">Abrir la nueva web ${ic('chevronright')}</a>
+        <button type="button" class="btn small" data-act="stay-here">Seguir aquí</button>
+      </div>
+    </section>` : ''}
     <div class="hub-toolbar"><h2 id="welcome-title">Tu ruta. Tu estrategia.</h2><button class="btn small" data-act="recent">${ic('hist')} Mis rutas</button></div>
     ${lastRoute ? `<section class="welcome-resume hub-hero" aria-label="Última ruta">
       <div class="hub-copy"><div class="welcome-resume-head"><span class="eyebrow">${ready ? 'Último plan guardado' : 'En preparación'}</span><button type="button" class="welcome-dismiss" data-act="forget" aria-label="Ocultar última ruta" title="Ocultar última ruta">${ic('close')}</button></div>
@@ -1547,7 +1557,7 @@ function simulateRace(demo) {
 const APP_URL = () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let INSTALL_EVT = null;
-const installRow = () => (isStandalone() ? '' : `<div class="installrow"><span class="ic-lg">${ic('phone')}</span><span><b>Instala TactikVelo en el móvil</b><small>Como una app más en tu móvil.</small></span><button class="btn small" data-act="install">Instalar</button></div>`);
+const installRow = () => (isStandalone() ? '' : `<div class="installrow"><span class="ic-lg">${ic('phone')}</span><span><b>Instalar la versión anterior</b><small>Para acceder a las rutas de este navegador.</small></span><button class="btn small" data-act="install">Instalar</button></div>`);
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); INSTALL_EVT = e; });
 window.addEventListener('appinstalled', () => { INSTALL_EVT = null; document.querySelector('.installrow')?.remove(); toast('App instalada'); });
 async function installApp() {
@@ -6954,6 +6964,11 @@ document.addEventListener('click', async (e) => {
   if (act === 'tactica-create-configured') { dialog.close(); return tacticaStart(); }
   if (act === 'tactica-review-tomas') { if (dialog.open) dialog.close(); return goTo('f-tomas'); }
   if (act === 'file') document.getElementById('file').click();
+  else if (act === 'stay-here') {
+    showLegacyNotice = false;
+    b.closest('.hub-legacy').remove();
+    main.querySelector('.hub-toolbar [data-act="recent"]')?.focus({ preventScroll: true });
+  }
   else if (act === 'install') installApp();
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
   else if (act === 'recent') showRecent();

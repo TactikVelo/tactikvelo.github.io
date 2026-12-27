@@ -18,7 +18,7 @@ const server = createServer(async (req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin = 'http://127.0.0.1:'+server.address().port;
-const appVersion=(await readFile(resolve(root,'app.js'),'utf8')).match(/const APP_VERSION = '(v[0-9]+)'/)[1];
+const appVersion=(await readFile(resolve(root,'app.js'),'utf8')).match(/const APP_VERSION = '(v[0-9]+(?:\.[0-9]+)?)'/)[1];
 let browser;
 try {
   browser = await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'}),headless:true});
@@ -30,6 +30,16 @@ try {
     await page.goto(origin);
     const welcome=page.locator('.welcome');
     await welcome.locator('#welcome-title').waitFor();
+    const notice=welcome.locator('.hub-legacy');
+    const currentSite=notice.getByRole('link',{name:/Abrir la nueva web/});
+    assert.ok(await notice.isVisible());
+    assert.match(await notice.innerText(),/no se copian automáticamente/);
+    assert.equal(await currentSite.getAttribute('href'),'https://tactikvelo.pages.dev/?origen=anterior');
+    assert.equal(await currentSite.getAttribute('target'),'_blank');
+    assert.ok(await notice.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await notice.getByRole('button',{name:'Seguir aquí'}).click();
+    assert.ok(await notice.isHidden());
+    assert.equal(page.url(),origin+'/');
     assert.ok(await page.locator('#accountbtn').isHidden(), 'Sin servicio de nube el acceso de cuenta no ocupa espacio');
     const homeVersion=page.locator('header.top .app-version');
     assert.ok(await homeVersion.isVisible());
